@@ -47,7 +47,14 @@ impl WeightFormat {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum ComputePrecision {
+    F32,
+    F16,
+}
+
 struct Manifest {
+    compute_precision: ComputePrecision,
     weight_format: WeightFormat,
     model: Value,
     characters: Vec<char>,
@@ -98,7 +105,13 @@ impl Manifest {
             Some(Some("f16")) if kind == "reranker" => WeightFormat::F16,
             _ => return Err(invalid("unsupported weight format")),
         };
+        let compute_precision = match raw.get("compute_precision").map(Value::as_str) {
+            None | Some(Some("fp32")) => ComputePrecision::F32,
+            Some(Some("fp16")) if kind == "reranker" => ComputePrecision::F16,
+            _ => return Err(invalid("unsupported compute precision")),
+        };
         Ok(Self {
+            compute_precision,
             weight_format,
             checkpoint_sha256: json::text(&raw["checkpoint_sha256"])?.to_owned(),
             model: raw["model"].take(),
@@ -229,4 +242,44 @@ fn normalization(logits: &[f32], active_end: usize) -> Result<(f32, f32)> {
         return Err(invalid("nonfinite model scores"));
     }
     Ok((max, sum))
+}
+
+#[cfg(test)]
+mod precision_tests {
+    use super::*;
+
+    #[test]
+    fn manifests_preserve_default_precision_and_validate_explicit_choices() {
+        let directory =
+            std::env::temp_dir().join(format!("si-neural-precision-{}", std::process::id()));
+        std::fs::create_dir(&directory).unwrap();
+        let check = |kind: &str, precision: Option<Value>| {
+            let mut data = serde_json::json!({
+                "schema": 1, "kind": kind, "model": {}, "characters": [],
+                "tensors": {}, "length_penalty": 1.0, "checkpoint_sha256": "synthetic"
+            });
+            if let Some(value) = precision {
+                data["compute_precision"] = value;
+            }
+            std::fs::write(directory.join("model.json"), data.to_string()).unwrap();
+            Manifest::open(&directory, kind)
+        };
+        assert!(check("reranker", None).unwrap().compute_precision == ComputePrecision::F32);
+        assert!(
+            check("reranker", Some(Value::from("fp16")))
+                .unwrap()
+                .compute_precision
+                == ComputePrecision::F16
+        );
+        assert!(
+            check("reranker", Some(Value::from("fp32")))
+                .unwrap()
+                .compute_precision
+                == ComputePrecision::F32
+        );
+        assert!(check("reranker", Some(Value::from("fp8"))).is_err());
+        assert!(check("pinyin", Some(Value::from("fp16"))).is_err());
+        std::fs::remove_file(directory.join("model.json")).unwrap();
+        std::fs::remove_dir(directory).unwrap();
+    }
 }

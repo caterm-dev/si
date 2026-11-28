@@ -833,6 +833,18 @@ For the independent static landing page, use the build, browser, localization, a
 
 ## Offline corpus and ranking checks
 
+The bundled Large model selects mixed-precision projections through
+`compute_precision: "fp16"`. Run `cargo test --locked -p si-neural --lib`
+for model/thread ownership, native half operands, FP32 outputs, activation-row
+copies and FP32 fallback for out-of-range half activations. Also run
+`cargo test --locked -p si-neural --lib --features portable-matmul` to check the
+portable fallback. Small and manifests without an explicit precision retain
+FP32 computation. For a Large update, compare the same synthetic regression
+queries and model bytes against a temporary manifest with
+`compute_precision: "fp32"`, checking per-query reference rank and first choice,
+Top-1/3/5 and MRR. Measure warmed resident scoring and full native conversion
+separately. Host UI and live model switching still require the checks above.
+
 The [15.6M student workspace](../llm/reranker_large/README.md) has explicit
 `./llm/reranker_large/scripts/size.sh`, `check.sh` and `smoke.sh` commands.
 Its `tests/test_distillation_data.py` uses authored synthetic conversations to

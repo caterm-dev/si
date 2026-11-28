@@ -14,6 +14,10 @@ impl Linear {
         })
     }
 
+    fn prepare_half(&mut self) {
+        self.weights.prepare_half();
+    }
+
     fn run(&self, x: &Matrix) -> Matrix {
         let mut value = x.project(&self.weights);
         for row in value.values.chunks_exact_mut(value.cols) {
@@ -103,6 +107,13 @@ impl Attention {
             )?,
             heads,
         })
+    }
+
+    fn prepare_half(&mut self) {
+        self.q.prepare_half();
+        self.k.prepare_half();
+        self.v.prepare_half();
+        self.out.prepare_half();
     }
 
     pub fn key_values(&self, x: &Matrix) -> KeyValue {
@@ -234,6 +245,12 @@ impl Block {
         })
     }
 
+    pub fn prepare_half(&mut self) {
+        self.attention.prepare_half();
+        self.fc.prepare_half();
+        self.out.prepare_half();
+    }
+
     #[cfg(feature = "pinyin-generation")]
     pub fn cross_key_values(&self, memory: &Matrix) -> KeyValue {
         self.cross
@@ -287,6 +304,7 @@ mod tests {
                 rows: 2,
                 cols: 2,
                 values: vec![0.75, 0.25, -0.25, 0.5],
+                half: None,
             },
             bias: vec![0.2, -0.1],
         };
@@ -301,6 +319,7 @@ mod tests {
             rows: 5,
             cols: 2,
             values: vec![1.0, -1.0, 0.0, 1.0, 1.0, 2.0, 2.0, 1.0, -1.0, 1.0],
+            half: None,
         };
         let paths = vec![
             vec![0],

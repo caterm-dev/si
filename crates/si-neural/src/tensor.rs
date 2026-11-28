@@ -1,4 +1,7 @@
-//! Contiguous row-major FP32 matrices for the two inference graphs.
+//! FP32 states and model-owned optional half-precision projection weights.
+
+mod half;
+use half::HalfWeights;
 
 use std::collections::BTreeMap;
 use std::io::{self, BufReader, Read};
@@ -10,6 +13,7 @@ pub(crate) struct Matrix {
     pub rows: usize,
     pub cols: usize,
     pub values: Vec<f32>,
+    pub(super) half: Option<HalfWeights>,
 }
 
 impl Matrix {
@@ -18,6 +22,7 @@ impl Matrix {
             rows,
             cols,
             values: vec![0.0; rows * cols],
+            half: None,
         }
     }
 
@@ -38,6 +43,7 @@ impl Matrix {
             rows: values.len() / self.cols,
             cols: self.cols,
             values,
+            half: None,
         }
     }
 
@@ -48,9 +54,20 @@ impl Matrix {
         }
     }
 
+    pub fn prepare_half(&mut self) {
+        self.half = HalfWeights::new(&self.values);
+    }
+
     pub fn project(&self, weights: &Self) -> Self {
         assert_eq!(self.cols, weights.cols);
         let mut output = Self::zeros(self.rows, weights.rows);
+        if weights
+            .half
+            .as_ref()
+            .is_some_and(|half| half.multiply(self, &mut output))
+        {
+            return output;
+        }
         multiply(self, weights, &mut output);
         output
     }
@@ -209,6 +226,7 @@ impl Weights {
             rows,
             cols,
             values: self.read(name, &[rows, cols])?,
+            half: None,
         })
     }
 
@@ -221,5 +239,72 @@ impl Weights {
             return Err(invalid("unexpected tensors in weight bundle"));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scalar(value: f32) -> Matrix {
+        Matrix {
+            rows: 1,
+            cols: 1,
+            values: vec![value],
+            half: None,
+        }
+    }
+
+    #[test]
+    fn half_projection_owns_weights_across_models_and_threads() {
+        let mut first = scalar(2.0);
+        let mut second = scalar(-3.0);
+        first.prepare_half();
+        second.prepare_half();
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..8 {
+                        let input = scalar(0.5);
+                        assert_eq!(input.project(&first).values, vec![1.0]);
+                        assert_eq!(input.project(&second).values, vec![-1.5]);
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn half_projection_falls_back_for_unrepresentable_activations() {
+        let mut weights = scalar(1.0);
+        weights.prepare_half();
+        assert_eq!(scalar(70_000.0).project(&weights).values, vec![70_000.0]);
+    }
+
+    #[test]
+    fn selected_activation_rows_do_not_reuse_packed_weights() {
+        let mut weights = scalar(1.0);
+        weights.prepare_half();
+        let mut row = weights.select_rows([0]);
+        assert!(row.half.is_none());
+        row.values[0] = 4.0;
+        assert_eq!(scalar(2.0).project(&row).values, vec![8.0]);
+    }
+
+    #[cfg(all(
+        target_os = "macos",
+        target_arch = "aarch64",
+        not(feature = "portable-matmul")
+    ))]
+    #[test]
+    fn native_projection_uses_half_operands_with_float_output() {
+        let mut weights = scalar(1.0);
+        weights.prepare_half();
+        assert!(weights.half.is_some());
+        assert_eq!(scalar(1.0003).project(&weights).values, vec![1.0]);
+        assert_eq!(
+            scalar(0.0001).project(&weights).values[0],
+            widen_half(0x068e)
+        );
     }
 }

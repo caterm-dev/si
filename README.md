@@ -72,9 +72,13 @@ acceptance; Return still submits the original spelling.
 
 **Local model ranking** is on by default and can be turned off under Typing.
 Small is the default. Enable **Use large ranking model** in the same pane to
-use the 15.6M weight-edited student. The app stores its weights in FP16
-(31,184,640 bytes) and expands them to FP32 at startup. Both models use the
-same statistical fusion and candidate limits. [Large model provenance](Data/RerankerLarge/NOTICE.md)
+use the 15.6M weight-edited student. Its FP16 bundle (31,184,640 bytes)
+selects FP16 matrix operands with FP32 outputs on Apple Silicon. Normalization
+and attention reductions retain FP32 precision; candidate log probabilities
+accumulate in FP64.
+Rust prepares model-owned half weights at startup and retains FP32 weights for
+embedding lookup and fallback. Other platforms and portable builds use FP32.
+Both models use the same statistical fusion and candidate limits. [Large model provenance](Data/RerankerLarge/NOTICE.md)
 
 The [bundled small character model](Data/RerankerSmall/README.md) is the step-11,000
 checkpoint from the first 20-million-target chat continuation stage. It scores up to 12 eligible whole-input

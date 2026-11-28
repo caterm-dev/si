@@ -38,7 +38,7 @@
   },
   "files": {
     "NOTICE.md": "4eb8f2aa338e2f83dd291d6c6a9e04d2e01abbf3aaca5f31e0df932282512def",
-    "model.json": "716ab14448961b56aeaf8f97b0d85352c87e9783332d02a9d190b8ad2a0c82ec",
+    "model.json": "d5e5a61eade38b834f83e49479d613dc14df3c36fa9761aab3d810f5695c7e33",
     "notices/Qwen-LICENSE.txt": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
     "notices/corpus/dialogue/input-manifest.json": "289c7f494f875c01bfdd09bf71f07a769cc7064529cc2101af1184eda1d1873b",
     "notices/corpus/dialogue/licenses/crosswoz-LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",

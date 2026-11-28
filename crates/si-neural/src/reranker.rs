@@ -80,9 +80,9 @@ impl Reranker {
             manifest.tensors,
             manifest.weight_format,
         )?;
-        let embedding = w.matrix("embedding.weight", c.vocab_size, c.width)?;
+        let mut embedding = w.matrix("embedding.weight", c.vocab_size, c.width)?;
         let positions = w.matrix("positions.weight", c.context, c.width)?;
-        let blocks = (0..c.layers)
+        let mut blocks: Vec<Block> = (0..c.layers)
             .map(|i| {
                 Block::load(
                     &mut w,
@@ -96,6 +96,12 @@ impl Reranker {
             .collect::<Result<_>>()?;
         let norm = Norm::load(&mut w, "norm", c.width)?;
         w.finish()?;
+        if manifest.compute_precision == crate::ComputePrecision::F16 {
+            embedding.prepare_half();
+            for block in &mut blocks {
+                block.prepare_half();
+            }
+        }
         Ok(Self {
             checkpoint_sha256: manifest.checkpoint_sha256,
             tokenizer,
@@ -315,6 +321,7 @@ mod tests {
             checkpoint_sha256: String::new(),
             tokenizer: Tokenizer::new(vec!['甲', '乙'], CHAR_OFFSET + 2).unwrap(),
             embedding: Matrix {
+                half: None,
                 rows: CHAR_OFFSET + 2,
                 cols: 2,
                 values: (0..CHAR_OFFSET + 2)
@@ -322,6 +329,7 @@ mod tests {
                     .collect(),
             },
             positions: Matrix {
+                half: None,
                 rows: 4,
                 cols: 2,
                 values: vec![0.6, 0.0, 0.0, 0.6, 0.25, 0.5, 0.9, 0.0],

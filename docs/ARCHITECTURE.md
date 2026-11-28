@@ -248,7 +248,18 @@ The native bridge loads Small and Large at startup and shares both immutable
 scorers with user snapshots. The per-request selection (off, small or large)
 uses the session configuration captured for that candidate request. Switching
 models invalidates outstanding results. Large stores little-endian binary16
-weights, which Rust widens to FP32 during loading. Each scorer owns its BOS cache.
+weights and declares `compute_precision: "fp16"` in its model manifest. On
+Apple Silicon, immutable model-owned packed half weights drive Accelerate BNNS
+matrix multiplication with FP16 operands and FP32 outputs. Layer normalization,
+attention reductions and nonlinearities remain FP32; candidate log
+probabilities accumulate in FP64.
+FP32 source weights remain available for embedding lookup and fallback; this
+is a speed optimization, without a claim of halved resident memory. Packing
+happens during model loading. Each thread owns reusable input/workspace scratch
+released at thread exit, with no address-keyed global weight cache. Failed or
+unrepresentable half operations fall back to FP32. Other platforms and
+`portable-matmul` builds use FP32. Missing manifest precision defaults to FP32,
+so existing bundles retain their compute policy. Each scorer owns its BOS cache.
 The bridge uses the selected scorer and returns the signed adjustment separately from lexical and
 contextual scores. Secure input disables inference, and the engine falls back
 to statistical ordering if the model cannot score the pool. The tracked app
@@ -1051,7 +1062,7 @@ DMGs use compressed UDZO with an explicit HFS+ filesystem. This avoids inheritin
 
 ## Offline model experiments
 
-The standalone `si-neural` crate loads exported FP32 weights to run both models
+The standalone `si-neural` crate loads exported FP32/FP16 weights to run both models
 locally. Rust owns Unicode-scalar tokenization, pre-normalized attention,
 encoder/decoder generation and conditional candidate scoring. On macOS it uses Accelerate matrix multiplication and the portable implementation provides
 a reference without platform libraries. Model exports and parity checks are

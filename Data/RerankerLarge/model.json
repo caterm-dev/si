@@ -8258,5 +8258,6 @@
       "model_sentence_reward_cap_bits": 8.0
     }
   },
-  "weight_format": "f16"
+  "weight_format": "f16",
+  "compute_precision": "fp16"
 }
