@@ -33,16 +33,10 @@ struct AppLearningSettingsPage: View {
             Text("Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and keeps saved models.")
                 .font(.callout).foregroundStyle(.secondary)
             ForEach(settings.profiles) { profile in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(profile.bundle)
-                        Text(L10n.format("%ld words · %ld word grams", profile.words, profile.grams))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Delete", role: .destructive) { deleting = profile.bundle; confirmDelete = true }
-                        .accessibilityLabel(L10n.format("Delete App Learning for %@", profile.bundle))
-                        .disabled(settings.isClearing)
+                AppLearningProfileRow(bundle: profile.bundle, words: profile.words, grams: profile.grams,
+                                      isClearing: settings.isClearing, settings: settings) {
+                    deleting = profile.bundle
+                    confirmDelete = true
                 }
             }
             Button("Clear All App Learning Data…", role: .destructive) { clearAll = true }

@@ -254,7 +254,7 @@ class AppScoringTests(unittest.TestCase):
             old_pin=file_hash(old/'manifest.json')
             app=copy.deepcopy(legacy);app['stage']='distill';app['scoring'].update(protocol=APP_PROTOCOL,app=PARAMS)
             write_json(root/'app.json',app)
-            engine=(REPO/'config/si.conf').read_text().replace('model_candidate_limit = 12','model_candidate_limit = 4')
+            engine=(REPO/'config/si.conf').read_text().replace('model_candidate_limit = 16','model_candidate_limit = 4')
             (root/'si.conf').write_text(engine)
             (root/'words.csv').write_text("text,reading,weight\n登录,deng'lu,100\n登陆,deng'lu,90\n开会,kai'hui,100\n开慧,kai'hui,90\n")
             def cli(*args):subprocess.run([str(binary),*map(str,args)],check=True,capture_output=True)

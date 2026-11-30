@@ -1,1 +1,3 @@
 {"id":"hard-case-shu-planting-context","input":"shu","context":"院子太晒，最好沿着围墙多种几棵","references":["树"],"category":"contextual-homophones","languages":["zh-Hans","en"],"origin":"reported-regression"}
+{"id":"hard-case-dubudao-du-reading","input":"dubudao","context":"","references":["读不到"],"category":"polyphonic-readings","languages":["zh-Hans","en"],"origin":"reported-regression"}
+{"id":"hard-case-doubudao-dou-reading","input":"doubudao","context":"","references":["都不到"],"category":"polyphonic-readings","languages":["zh-Hans","en"],"origin":"requested-control"}

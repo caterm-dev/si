@@ -13,7 +13,7 @@ keys through.
 ## Local model ranking
 
 **Local model ranking** is a separate Typing option enabled by default. With it on,
-Rust evaluates the first 12 eligible ordinary whole-input candidates in statistical
+Rust evaluates the first 16 eligible ordinary whole-input candidates in statistical
 order, without a score-gap cutoff. Completions, verbatim paths, personal phrases
 and spelling corrections are not sent to model inference. Candidates use at most
 16 model tokens and share up to 16 trailing context tokens from the current
@@ -196,15 +196,16 @@ accuracy improvement follows from these offline stages.
 
 ## Statistical score and presentation
 
-Ordinary base grams reward each word position using exactly one matching record:
-the last-two-word trigram, otherwise the last-word bigram, otherwise zero.
+Ordinary base grams evaluate the last-two-word trigram and last-word bigram
+independently at each word position, using the larger reward without summing them.
 With `p = P(word)`, `q = count(history, word) / sum_next count(history, next)`
 and `c = count(history, word)`, the bit reward is
 `clamp(log2(q/p), 0, cap) * c/(c+k)`; bigrams also multiply by `d`.
-The defaults are `k=10`, `cap=5`, `d=0.7` under `[statistical_scoring]` in
-`config/si.conf`. The cap applies before confidence and discount. A matched
-trigram with zero reward still prevents bigram fallback. Higher stored orders
-do not change the three-word ceiling, and short histories still discount
+The defaults are `k=10`, `cap=8`, `d=0.7` under `[statistical_scoring]` in
+`config/si.conf`. The cap applies before confidence and discount. A sparse or
+zero-reward trigram does not block a stronger bigram. Each order is evaluated
+against the same prior, independently in the base and personalized lanes.
+Higher stored orders do not change the three-word ceiling, and short histories still discount
 bigrams. User-boosted priors use the same reward formula in the personalized
 lane; the separate user-model gram interpolation retains its existing policy.
 
@@ -213,12 +214,23 @@ Let `s = min(outgoing_count(last_word), incoming_count(next_exact_word_ID))`.
 The penalty is `B * max(0, s-m)/(s+k_backoff)` bits, with defaults
 `B=1`, `m=32`, `k_backoff=100`. This multiplies the unigram by
 `alpha = 2^(-penalty)`. Sparse histories and successor tokenizations absent from
-the corpus remain neutral. Missing higher orders never penalize a matching bigram.
+the corpus remain neutral. A match at either order suppresses this penalty even
+if its reward is zero.
 Both the base and personalized lanes and preceding-field history mixtures use
 the same base adjustment; user-model gram boosts remain separate. Prefixes use
 only consumed spelling. A zero backoff cap restores the former missing-record
 behavior. Observed rewards keep their existing policy, so this is not a fully
 normalized backoff probability model.
+
+On November 30, 2026, a local comparison held maximum-of-bigram/trigram scoring,
+the Release CLI, dictionary/gram snapshots and all other settings fixed while
+raising the reward cap from 5 to 8 bits. On the 1,020-query authored recall suite,
+with correction off and no neural model or personal state, full-pool hits changed
+from 839 to 841, Recall@9 hits from 756 to 759, and first-choice hits from 442 to
+447. Five references became first and none ceased to be first; two entered the
+pool and none left. Ten other references moved to worse ranks, with no losses
+across the top-nine boundary. These are statistical-search regression results
+on local resources, not representative quality, neural-fusion or host validation.
 
 The local `chiyoushijian` investigation found no exact `吃有时间` substring in
 the three `si-corpus/*/text.txt` inputs selected by `si-corpus-ingest.sh`.

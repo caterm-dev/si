@@ -13,14 +13,48 @@ public actor AppLearningStore {
         public let grams: Int
     }
 
-    public enum Failure: Error { case storage }
+    public enum Failure: Error { case storage, staleSnapshot }
+    private struct OpenSnapshot {
+        let bundle: String
+        let epoch: UInt64
+        let reader: RustAppLearningData
+    }
     private let root: URL
     private var sessions: [String: RustAppLearning] = [:]
+    private var snapshots: [UUID: OpenSnapshot] = [:]
     private var epoch: UInt64 = 0
 
     public init(root: URL) { self.root = root }
 
     public func generation() -> UInt64 { epoch }
+
+    public func openData(bundle: String) throws -> UUID {
+        try validateRoot()
+        guard let reader = RustAppLearningData(directory: directory(for: bundle), bundle: bundle) else { throw Failure.storage }
+        let id = UUID()
+        snapshots[id] = OpenSnapshot(bundle: bundle, epoch: epoch, reader: reader)
+        return id
+    }
+
+    public func closeData(_ snapshot: UUID) { snapshots[snapshot] = nil }
+
+    public func dataPage(_ snapshot: UUID, kind: AppLearningDataKind, search: String = "",
+                         ascending: Bool = false, offset: Int = 0) throws -> AppLearningDataPage {
+        guard let opened = snapshots[snapshot], opened.epoch == epoch else { throw Failure.staleSnapshot }
+        return try opened.reader.page(kind: kind, search: search, ascending: ascending, offset: offset)
+    }
+
+    public func deleteData(_ snapshot: UUID, kind: AppLearningDataKind, id: Int) throws {
+        guard let opened = snapshots[snapshot], opened.epoch == epoch else { throw Failure.staleSnapshot }
+        // Reject snapshots captured/queued before this management action, including clear/recreate.
+        epoch &+= 1
+        snapshots.removeAll()
+        do {
+            try opened.reader.delete(kind: kind, id: id, session: sessions[opened.bundle])
+        } catch RustAppLearningData.Failure.stale {
+            throw Failure.staleSnapshot
+        } catch { throw Failure.storage }
+    }
 
     public func observe(bundle: String, paragraphs: [String], expectedGeneration: UInt64? = nil) throws -> Bool {
         guard expectedGeneration == nil || expectedGeneration == epoch else { throw Failure.storage }
@@ -58,10 +92,11 @@ public actor AppLearningStore {
         }.sorted { $0.bundle < $1.bundle }
     }
 
-    public func resetSessions() { epoch &+= 1; sessions.removeAll() }
+    public func resetSessions() { epoch &+= 1; sessions.removeAll(); snapshots.removeAll() }
 
     public func clear(bundle: String? = nil) throws {
         epoch &+= 1
+        snapshots.removeAll()
         if let bundle {
             sessions[bundle] = nil
             let path = directory(for: bundle)

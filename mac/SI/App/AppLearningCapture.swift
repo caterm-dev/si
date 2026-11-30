@@ -1,6 +1,9 @@
 import ApplicationServices
 import Carbon
 import Foundation
+#if SWIFT_PACKAGE
+import SICore
+#endif
 
 /// A focused-window AX read. No screenshots, clipboard, actions, raw-file exports or app activation.
 actor AppLearningCapture {
@@ -80,7 +83,8 @@ actor AppLearningCapture {
                 let classes = try attribute(value, "AXDOMClassList") as? [String] ?? []
                 if classes.contains("sr-only") || classes.contains("visually-hidden") { continue }
                 if ["AXStaticText", "AXTextArea", "AXTextField", "AXSearchField", "AXListMarker"].contains(role) {
-                    try appendText(string(try attribute(value, kAXValueAttribute)), to: &paragraphs)
+                    let text = try AppLearningTextContent.read(role: role) { try attribute(value, $0) }
+                    try appendText(text, to: &paragraphs)
                     continue
                 }
                 var count = 0

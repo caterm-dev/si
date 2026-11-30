@@ -94,6 +94,36 @@ typedef struct SIUserEntryView {
     uint32_t index; /* UINT32_MAX means no reading. */
     uint64_t count;
 } SIUserEntryView;
+/* App-data snapshots are independent of the conversion engine and open only existing profiles.
+   Confine snapshots/pages to the storage worker. Strings use exact UTF-8 byte lengths. */
+typedef struct SIAppData SIAppData;
+typedef struct SIAppDataPage SIAppDataPage;
+typedef struct SIAppDataSummary {
+    uint64_t revision;
+    uint64_t updated;
+    size_t words;
+    size_t grams;
+} SIAppDataSummary;
+typedef struct SIAppDataEntryView {
+    size_t id; /* Snapshot-local, kind-local ordinal. Never reuse after refresh. */
+    uint64_t count;
+    size_t word_count;
+} SIAppDataEntryView;
+SIAppData *si_app_data_open(const char *directory, const char *bundle);
+void si_app_data_close(SIAppData *data);
+bool si_app_data_summary(const SIAppData *data, SIAppDataSummary *summary);
+/* kind: 0 vocabulary, 1 grams. At most 100 rows. NULL indicates an error.
+   Pages own their rows independently of the snapshot; release every returned page. */
+SIAppDataPage *si_app_data_page(SIAppData *data, uint8_t kind, const uint8_t *search,
+                              size_t search_bytes, bool ascending, size_t offset, size_t limit);
+void si_app_data_page_free(SIAppDataPage *page);
+size_t si_app_data_page_total(const SIAppDataPage *page);
+bool si_app_data_page_entry(const SIAppDataPage *page, size_t index, SIAppDataEntryView *view);
+/* Returned slices borrow page until page_free. */
+bool si_app_data_page_word(const SIAppDataPage *page, size_t index, size_t token, SIUserEntryView *view);
+/* session may be NULL while learning is off. Returns 1 success, 0 stale, -1 failure.
+   Word deletion also removes referencing grams and remaps surviving word IDs atomically. */
+int32_t si_app_data_delete(const SIAppData *data, SIAppLearning *session, uint8_t kind, size_t id);
 /* Returned slices borrow engine. Edits compare the exact old entry under the profile lock. */
 bool si_engine_user_entry(const SIEngine *engine, size_t offset, SIUserEntryView *view);
 bool si_engine_edit_user_entry(const char *profile, const SIUserEntryView *old_entry,

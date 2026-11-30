@@ -359,11 +359,12 @@ fn small_reranker_uses_loaded_configuration_without_reading_it_during_conversion
 }
 
 #[test]
-fn small_reranker_scores_twelve_homophones_and_penalizes_the_thirteenth() -> io::Result<()> {
+fn small_reranker_scores_sixteen_homophones_and_penalizes_the_seventeenth() -> io::Result<()> {
     let directory = Scratch::new()?;
     let mut lexicon = Lexicon::new();
     for text in [
-        "诗", "施", "狮", "尸", "师", "失", "湿", "时", "十", "史", "始", "是", "市",
+        "诗", "施", "狮", "尸", "师", "失", "湿", "时", "十", "史", "始", "是", "市", "世", "式",
+        "试", "视",
     ] {
         add(&mut lexicon, ZH, "shi", text, 100);
     }
@@ -385,12 +386,12 @@ fn small_reranker_scores_twelve_homophones_and_penalizes_the_thirteenth() -> io:
             reranker: Some(&reranker),
         },
     );
-    assert_eq!(baseline.len(), 14);
+    assert_eq!(baseline.len(), 18);
     assert_eq!(ranked.len(), baseline.len());
-    let texts: Vec<_> = baseline[..12].iter().map(|row| row.text.as_str()).collect();
+    let texts: Vec<_> = baseline[..16].iter().map(|row| row.text.as_str()).collect();
     let neural = si_neural::Reranker::open(&model)?;
     let with = neural
-        .bounded_sequence_scores(context, &texts, 16, 12)?
+        .bounded_sequence_scores(context, &texts, 16, 16)?
         .unwrap()
         .scores;
     let bits: Vec<_> = with
@@ -405,7 +406,7 @@ fn small_reranker_scores_twelve_homophones_and_penalizes_the_thirteenth() -> io:
     }
     let unscored = ranked
         .iter()
-        .position(|row| row.text == baseline[12].text)
+        .position(|row| row.text == baseline[16].text)
         .unwrap();
     let worst = ranked
         .iter()
@@ -982,7 +983,7 @@ fn gram_history_and_continuation_mass_span_languages() -> io::Result<()> {
 
     let unigram = 0.25_f64;
     let reward = |count: f64, mass: f64, discount: f64| {
-        (count / mass / unigram).log2().clamp(0.0, 5.0) * count / (count + 10.0) * discount
+        (count / mass / unigram).log2().clamp(0.0, 8.0) * count / (count + 10.0) * discount
     };
     let mixed_bigram = reward(64.0, 96.0, 0.7);
     let same_language_bigram = reward(32.0, 96.0, 0.7);
@@ -1028,8 +1029,7 @@ fn gram_history_and_continuation_mass_span_languages() -> io::Result<()> {
 }
 
 #[test]
-fn base_grams_use_one_trigram_or_discounted_bigram_and_sparse_missing_matches_are_neutral()
--> io::Result<()> {
+fn base_grams_use_the_larger_reward_and_sparse_missing_matches_are_neutral() -> io::Result<()> {
     let directory = Scratch::new()?;
     let mut lexicon = Lexicon::new();
     let first = add(&mut lexicon, ZH, "xian", "先", 100);
@@ -1062,10 +1062,10 @@ fn base_grams_use_one_trigram_or_discounted_bigram_and_sparse_missing_matches_ar
         };
         for (input, text, expected) in [
             ("kanshu", "看书", 2.0 * base + bigram),
-            ("xiankanshu", "先看书", 3.0 * base),
+            ("xiankanshu", "先看书", 3.0 * base + bigram),
             ("xiankanshu", "先看树", 3.0 * base + trigram),
             ("zaikanshu", "再看书", 3.0 * base + bigram),
-            ("zaixiankanshu", "再先看书", 4.0 * base),
+            ("zaixiankanshu", "再先看书", 4.0 * base + bigram),
             ("xiankansh", "先看树", 3.0 * base + trigram - 5.0),
         ] {
             let rows = convert(input);
@@ -1086,7 +1086,7 @@ fn base_grams_use_one_trigram_or_discounted_bigram_and_sparse_missing_matches_ar
                 < 1e-12
         );
         for (preceding, text, expected) in [
-            ("先看", "书", 0.0),
+            ("先看", "书", bigram),
             ("先看", "树", trigram),
             ("再看", "书", bigram),
             ("再", "书", 0.0),
@@ -1106,6 +1106,59 @@ fn base_grams_use_one_trigram_or_discounted_bigram_and_sparse_missing_matches_ar
                 "{preceding}: {text}"
             );
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn sparse_positive_trigrams_do_not_block_stronger_bigrams() -> io::Result<()> {
+    let directory = Scratch::new()?;
+    let mut lexicon = Lexicon::new();
+    let first = add(&mut lexicon, ZH, "xian", "先", 100);
+    let look = add(&mut lexicon, ZH, "kan", "看", 100);
+    let book = add(&mut lexicon, ZH, "shu", "书", 100);
+    let tree = add(&mut lexicon, ZH, "shu", "树", 100);
+    add(&mut lexicon, ZH, "zai", "再", 100);
+    let mut grams = GramBuilder::new();
+    grams.add(&[look, book], 500).unwrap();
+    grams.add(&[look, tree], 500).unwrap();
+    grams.add(&[first, look, book], 2).unwrap();
+    let resources = directory.resources(&mut lexicon, Some(grams))?;
+    let config = engine_config(&directory, &[("segmentation_history_limit", "1")])?;
+    let engine = CandidateEngine::new_with_config(&resources, None, config);
+    let base = 0.2_f64.log2();
+    let bigram = (0.5_f64 / 0.2).log2() * 500.0 / 510.0 * 0.7;
+    let trigram = (1.0_f64 / 0.2).log2() * 2.0 / 12.0;
+    assert!(trigram > 0.0 && trigram < bigram);
+    for preview in [false, true] {
+        for (input, cost, consumed) in [
+            ("xiankanshu", 0.0, 10),
+            ("xiankansh", 5.0, 9),
+            ("xiankanshuzai", 0.0, 10),
+        ] {
+            let rows = engine.convert(
+                input,
+                CHINESE,
+                preview,
+                &[],
+                ConversionPreferences::default(),
+            );
+            let row = find(&rows, "先看书", CandidateLanguage::Chinese, consumed);
+            assert!((row.score_bits.unwrap() - (3.0 * base + bigram - cost)).abs() < 1e-12);
+            assert_literal(rows.last().unwrap(), input);
+        }
+        let rows = engine.convert_with_context(
+            "shu",
+            CHINESE,
+            preview,
+            &[],
+            ConversionPreferences::default(),
+            "先看",
+        );
+        assert!(
+            (find(&rows, "书", CandidateLanguage::Chinese, 3).context_adjustment - bigram).abs()
+                < 1e-12
+        );
     }
     Ok(())
 }
@@ -4712,12 +4765,12 @@ fn preceding_top_k_mixes_probabilities_and_temperature_changes_homophone_ranking
             );
             for (text, count) in [("树", 10.0), ("数", 11.0), ("书", 9.0)] {
                 let prior = count / total;
-                // A/B have no matching record. C uses only the observed trigram,
-                // capped before its joint-count confidence; no bigram is added.
+                // A/B have no matching record. C's trigram beats its bigram;
+                // the two rewards are not added together.
                 let a = prior;
                 let b = prior;
                 let c = if text == "树" {
-                    prior * (5.0_f64 * 32.0 / 42.0).exp2()
+                    prior * (8.0_f64 * 32.0 / 42.0).exp2()
                 } else {
                     prior
                 };

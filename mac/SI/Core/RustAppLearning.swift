@@ -4,7 +4,7 @@ import CSIRust
 /// Storage-only Rust session. Its owning storage actor serializes every call and release.
 public final class RustAppLearning {
     public static let maximumSnapshotBytes = Int(si_app_learning_snapshot_byte_limit())
-    private let handle: OpaquePointer
+    let handle: OpaquePointer
 
     public init?(directory: URL, bundle: String) {
         guard let handle = RustConversion.shared?.openAppLearning(at: directory, bundle: bundle) else { return nil }

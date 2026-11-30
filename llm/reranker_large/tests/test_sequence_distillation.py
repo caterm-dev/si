@@ -89,7 +89,7 @@ class SequenceDistillationTests(unittest.TestCase):
             config['scoring'].update(protocol=APP_PROTOCOL,app=PARAMS)
             config['distillation'].update(objective=SEQUENCE_KD,label_weight=0.)
             write_json(root/'sequence.json',config)
-            native=(REPO/'config/si.conf').read_text().replace('model_candidate_limit = 12','model_candidate_limit = 4')
+            native=(REPO/'config/si.conf').read_text().replace('model_candidate_limit = 16','model_candidate_limit = 4')
             native=native.replace('model_context_token_limit = 16','model_context_token_limit = 8')
             native=native.replace('model_candidate_token_limit = 16','model_candidate_token_limit = 8')
             (root/'si.conf').write_text(native)

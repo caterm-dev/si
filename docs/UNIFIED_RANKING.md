@@ -7,11 +7,12 @@ The Rust engine loads a count-based `.silex` lexicon and can load a paired
 completions and constructed paths using word frequencies and spelling costs.
 Frequencies divide each word's count by the total across languages in its
 lexicon. Base grams add a capped, joint-count-weighted log-probability-ratio
-reward. Each position uses its highest matching trigram, otherwise a discounted
-bigram, otherwise a bounded confidence-gated backoff penalty when both words
+reward. Each position uses the larger matching trigram or discounted bigram
+reward, without summing them. When neither matches, a bounded confidence-gated
+backoff penalty applies when both words
 have enough exact-token corpus evidence. Sparse missing records stay neutral.
-A matching record with zero reward still blocks lower
-orders. Defaults `k=10`, `cap=5` bits and `d=0.7` live under
+A sparse or zero-reward trigram cannot block a stronger bigram.
+Defaults `k=10`, `cap=8` bits and `d=0.7` live under
 `[statistical_scoring]` in `config/si.conf`. User grams retain their separate
 bounded probability boosts. Word IDs stay in the same history
 through Chinese and English transitions. See [Rust conversion](ARCHITECTURE.md#rust-conversion).

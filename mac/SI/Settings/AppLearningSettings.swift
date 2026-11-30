@@ -2,6 +2,7 @@ import ApplicationServices
 import Foundation
 import Observation
 #if SWIFT_PACKAGE
+import SICore
 import SIStorage
 import SILocalization
 #endif
@@ -22,6 +23,7 @@ final class AppLearningSettings {
     }
     private(set) var permissionGranted = false
     private(set) var generation: UInt64 = 0
+    private(set) var dataRevision: UInt64 = 0
     private(set) var profiles: [AppLearningStore.Profile] = []
     private(set) var errorMessage: String?
     private(set) var isClearing = false
@@ -81,11 +83,28 @@ final class AppLearningSettings {
         isClearing = true
         generation &+= 1
         onConfigurationChanged?()
-        defer { isClearing = false }
+        defer { isClearing = false; dataRevision &+= 1 }
         do {
             try await store.clear(bundle: bundle)
             errorMessage = nil
             profiles = try await store.profiles()
         } catch { failed() }
+    }
+
+    func deleteData(snapshot: UUID, kind: AppLearningDataKind, id: Int) async throws {
+        guard !isClearing else { throw AppLearningStore.Failure.staleSnapshot }
+        isClearing = true
+        generation &+= 1
+        onConfigurationChanged?()
+        defer { isClearing = false; dataRevision &+= 1 }
+        do {
+            try await store.deleteData(snapshot, kind: kind, id: id)
+            profiles = try await store.profiles()
+        } catch AppLearningStore.Failure.staleSnapshot {
+            throw AppLearningStore.Failure.staleSnapshot
+        } catch {
+            failed()
+            throw error
+        }
     }
 }

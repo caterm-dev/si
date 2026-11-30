@@ -691,13 +691,15 @@ impl ScoreSession<'_, '_> {
         next: Option<WordId>,
     ) -> Scores {
         let config = self.model.config.statistical_scoring;
-        if let Some(gram) =
-            highest_base_gram(&mut self.contexts.base, self.model.base, history, next)
-        {
-            return Scores {
-                base: reward_base_gram(priors.base, gram, config),
-                personalized: reward_base_gram(priors.personalized, gram, config),
-            };
+        if let Some(scores) = best_base_gram_probabilities(
+            &mut self.contexts.base,
+            self.model.base,
+            history,
+            next,
+            priors,
+            config,
+        ) {
+            return scores;
         }
         let (Some(grams), Some(next), Some(key)) =
             (self.model.base.grams, next, context_keys(history).next())
@@ -830,31 +832,42 @@ where
         })
 }
 
-fn highest_base_gram<'data>(
+fn best_base_gram_probabilities<'data>(
     cache: &mut ContextCache<'data>,
     corpus: Corpus<'data>,
     history: HistoryIds,
     id: Option<WordId>,
-) -> Option<BaseGram> {
+    priors: Scores,
+    config: StatisticalScoringConfig,
+) -> Option<Scores> {
     let grams = corpus.grams?;
     let id = id?;
-    // Exactly one matching trigram, otherwise one bigram. Higher stored orders
-    // do not change the fixed trigram ceiling or the bigram discount.
+    // Compare both orders against the original priors without stacking rewards.
+    // Higher stored orders do not change the ceiling or the bigram discount.
     let history = HistoryIds {
         len: history.len.min(2),
         ..history
     };
-    for key in context_keys(history).rev() {
+    let mut best = None;
+    for key in context_keys(history) {
         let row = prepare_context(cache, grams, key);
         if let Some(count) = row.context.count(id).filter(|&count| count > 0) {
-            return Some(BaseGram {
+            let gram = BaseGram {
                 count: count as f64,
                 mass: row.mass,
                 order: key.len + 1,
-            });
+            };
+            // A matched zero-reward record remains evidence against applying
+            // the separate unseen-transition penalty.
+            let scores = best.get_or_insert(priors);
+            scores.base = scores.base.max(reward_base_gram(priors.base, gram, config));
+            scores.personalized =
+                scores
+                    .personalized
+                    .max(reward_base_gram(priors.personalized, gram, config));
         }
     }
-    None
+    best
 }
 
 fn context_keys(history: HistoryIds) -> impl DoubleEndedIterator<Item = ContextKey> {
@@ -910,11 +923,52 @@ fn prepare_context<'cache, 'data>(
 #[cfg(test)]
 mod tests {
     use super::{
-        BaseGram, Corpus, History, HistoryIds, Scores, StartHistory, boost_user_gram,
-        boost_user_unigram, probability_bits, reward_base_gram, start_reward,
+        BaseGram, Corpus, History, HistoryIds, Scores, StartHistory, best_base_gram_probabilities,
+        boost_user_gram, boost_user_unigram, probability_bits, reward_base_gram, start_reward,
     };
     use crate::resources::EngineConfig;
-    use si_lexicon::Lexicon;
+    use si_gram::GramBuilder;
+    use si_lexicon::{Lexicon, WordId};
+
+    #[test]
+    fn base_and_personalized_priors_can_choose_different_gram_orders() {
+        let lexicon = Lexicon::new();
+        let [first, last, next, other] = [0, 1, 2, 3].map(WordId);
+        let mut grams = GramBuilder::new();
+        grams.add(&[last, next], 500).unwrap();
+        grams.add(&[last, other], 99_500).unwrap();
+        grams.add(&[first, last, next], 2).unwrap();
+        let grams = grams.finish().unwrap();
+        let corpus = Corpus {
+            lexicon: &lexicon,
+            grams: Some(&grams),
+            history_limit: 3,
+            total_count: 1.0,
+        };
+        let config = EngineConfig::default().statistical_scoring;
+        let history = HistoryIds::default()
+            .with_word(Some(first), 3)
+            .with_word(Some(last), 3);
+        let priors = Scores {
+            base: 0.001,
+            personalized: 0.1,
+        };
+        let result = best_base_gram_probabilities(
+            &mut Default::default(),
+            corpus,
+            history,
+            Some(next),
+            priors,
+            config,
+        )
+        .unwrap();
+        let base_gain = probability_bits(result.base) - priors.base.log2();
+        let personal_gain = probability_bits(result.personalized) - priors.personalized.log2();
+        let bigram_gain = 5.0_f64.log2() * 500.0 / 510.0 * 0.7;
+        let trigram_gain = 10.0_f64.log2() * 2.0 / 12.0;
+        assert!((base_gain - bigram_gain).abs() < 1e-12);
+        assert!((personal_gain - trigram_gain).abs() < 1e-12);
+    }
 
     #[test]
     fn configured_statistical_priors_and_caps_control_their_probability_components() {
@@ -977,7 +1031,7 @@ mod tests {
             };
             let gain =
                 |gram| probability_bits(reward_base_gram(prior, gram, config)) - prior.log2();
-            let expected = 5.0 * count / (count + 10.0);
+            let expected = 8.0 * count / (count + 10.0);
             assert!((gain(gram) - expected).abs() < 1e-12);
             assert!((gain(BaseGram { order: 2, ..gram }) - expected * 0.7).abs() < 1e-12);
         }
@@ -996,6 +1050,30 @@ mod tests {
             let result = reward_base_gram(prior, gram, config);
             assert!(result >= prior && result <= prior.max(0.5));
             assert!(probability_bits(result).is_finite());
+        }
+    }
+
+    #[test]
+    fn strong_collocations_remain_distinct_above_five_bits_with_bounded_confidence() {
+        let config = EngineConfig::default().statistical_scoring;
+        let prior = 1.0 / 1_024.0;
+        for count in [2.0, 500.0] {
+            for order in [2, 3] {
+                let gain = |lift: f64| {
+                    let gram = BaseGram {
+                        count,
+                        mass: count / (prior * lift.exp2()),
+                        order,
+                    };
+                    probability_bits(reward_base_gram(prior, gram, config)) - prior.log2()
+                };
+                assert!(gain(5.0) < gain(6.0));
+                assert!(gain(6.0) < gain(7.0));
+                assert!(gain(7.0) < gain(8.0));
+                assert!((gain(8.0) - gain(10.0)).abs() < 1e-12);
+                let discount = if order == 2 { 0.7 } else { 1.0 };
+                assert!((gain(8.0) - 8.0 * count / (count + 10.0) * discount).abs() < 1e-12);
+            }
         }
     }
 

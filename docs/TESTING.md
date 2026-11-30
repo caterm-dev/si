@@ -87,12 +87,16 @@ files, and concurrent imports.
 
 Scoring fixtures verify shared Chinese and English unigram totals, equal
 unigram scores at equal counts, cross-language word histories and continuation
-totals, trigram-first reward scoring, and ranking with preceding text. Base gram
+totals, maximum trigram/bigram reward scoring, and ranking with preceding text. Base gram
 fixtures check joint-count confidence, the cap before weighting, discounted
-bigram fallback, neutral sparse absent/weaker records and a matched zero-reward
-trigram blocking fallback. Exact, completion, prefix and preceding-field cases
+bigram rewards, neutral sparse absent/weaker records, and sparse positive or
+zero-reward trigrams retaining stronger bigram evidence without stacking rewards.
+Exact, completion, prefix and preceding-field cases
 keep the same consumed spans; stored four-grams do not bypass the trigram limit.
 Configuration fixtures validate all three reward parameters and disabled rewards.
+Strong-collocation fixtures distinguish 5-, 6-, 7- and 8-bit raw lifts, saturate
+above the default 8-bit cap, and preserve joint-count confidence and the bigram
+discount for sparse and frequent observations.
 Offline pool-inspection fixtures recover a gram winner whose initial history
 was lost by the ordinary beam, compare exact ordering and scores against complete
 small lattices (including ties and field/sentence-start context), and verify
@@ -430,8 +434,8 @@ verifies that
 context can overcome moderate statistical gaps but not the configured bound.
 A rare-homophone regression verifies that a higher unconditional-to-conditional
 lift cannot override the higher conditional probability of `好吗` over `号吗`.
-The pool-limit test retains all thirteen homophones while scoring only twelve
-and assigning the thirteenth the lowest pool adjustment. The same policy covers
+The pool-limit test retains all seventeen homophones while scoring only sixteen
+and assigning the seventeenth the lowest pool adjustment. The same policy covers
 BOS-only scoring, completions and configured pool limits.
 Configuration tests load custom parameters, remove the file before conversion,
 and cover zero weight, invalid/nonfinite values and missing/unknown fields.
@@ -686,6 +690,18 @@ System permission dialogs, revocation, Settings keyboard/VoiceOver and live appe
 After removing the temporary inspection tools, the Debug app build and localization/App Learning settings/storage suites passed. The full Swift run still reported ranking/vocabulary expectations and the Input History restore-tool failure. No installation or native input-menu verification was performed.
 
 ## App Learning
+
+Run `./scripts/test.sh --filter AppLearningTextContentTests` for the static-text name fallback. Synthetic fixtures cover title-only/description-only messages, original value priority, attributed and exact Unicode/whitespace preservation, missing data, real read-error propagation and no name fallback for editable fields, list markers, buttons or containers. An isolated executable using the production capture/helper sources and synthetic AX substitutes also checks title/description-only message traversal, excluded button subtrees, hidden/secure text, input placeholders, paragraph joining, 6,000 nodes, 1,000 nested groups, exact 512-KiB acceptance and rejection of oversized value/fallback text. No real chat content belongs in these fixtures.
+
+For native verification, use a synthetic chat/document in WeChat or another provider exposing static text via its accessible name. Verify title-only and description-only body text enters the app model after an eligible sample, while button labels and empty-input placeholders do not. Compare exact attributes when possible; a formatted Computer Use AX tree can show body text without identifying whether it came from AXValue, AXTitle or AXDescription. The November 30, 2026 compatibility change addresses the value-only omission, but the reported WeChat message's underlying attribute and installed sampling behavior remain unverified because the standalone diagnostic process lacks AX permission. Do not infer SI's permission status from that independent process. The five new Swift tests (including six role cases), the isolated production-traversal synthetic checks and the Debug app build passed. The full Swift suite completed with the same 46 reported issues, including eight known issues, in Input History restore, presentation ordering and vocabulary/ranking suites as the preceding browser revision. No installation or real AX capture was performed for this change.
+
+For Saved App Data presentation, verify that installed apps show their localized name and icon, with word/gram counts and no visible bundle ID. An app that macOS cannot resolve must show a generic icon and localized **Unavailable Application** label. Check per-app deletion, keyboard navigation, VoiceOver delete labels using app names, and light/dark appearance. These native presentation checks have not yet been performed for this revision.
+
+On November 28, 2026, the Saved App Data name/icon revision passed the Debug app build, App Learning storage/settings/activity suites, application discovery tests, localization tests and localization plist validation. The full Swift run completed with failures in Input History restore, candidate presentation ordering and core vocabulary/ranking expectations (46 reported issues, including eight known issues); the full suite did not pass. No installation or native presentation/VoiceOver checks were performed.
+
+For **View Data…**, use synthetic app models and verify a separate resizable window for each app, with one reused window per app and no visible bundle ID. Browse Vocabulary/Word Grams, exact primary readings, ordered token sequences, count sort in both directions, text/reading search and Previous/Next over more than 100 entries. Inspect with learning off and AX trust absent; no sampling, consent changes, permission request or absent-profile creation should occur. Check keyboard table selection, tab order, VoiceOver column/button labels and deletion confirmation, English/Simplified Chinese, light/dark appearance and a long word/sequence at the minimum window size. Delete one gram and confirm all words and other gram orders remain. Delete a word and confirm referencing grams disappear while surviving words/readings/counts remain. Confirm repeated surfaces with different primary readings remain distinct. Update the saved model after opening, then attempt deletion: require Refresh and preserve the new data. Clear/recreate the app profile while the window is open and verify stale rows cannot delete newly created entries. Close a window during a read and verify no late results reopen it. Closing Settings/details must leave the IMK server alive.
+
+On November 29, 2026, the data-browser revision passed all 24 Rust app-model tests (including six new inspection/deletion fixtures), the full Rust workspace tests, strict workspace/all-target Clippy, Cargo format checks, the Debug app build and focused Swift App Learning/application discovery/localization suites (including five new browser/storage tests). The full Swift run still reported 46 issues including eight known issues in Input History restore, presentation ordering and core vocabulary/ranking expectations; the new browser and deletion suites passed. An isolated synthetic renderer (no IMK server or real app reads) generated vocabulary/gram views in English/Simplified Chinese and light/dark appearance. Final 760×480 minimum-size vocabulary/gram snapshots were visually inspected, including selected rows and full count-sort labels. No input-method installation, native keyboard interaction, live host or VoiceOver verification was performed for this revision.
 
 Run `cargo test --locked -p si-engine resources::user::app --lib`, `./scripts/test.sh --filter 'AppLearning|LocalizationTests'`, the full documented Cargo/Swift checks and `./scripts/build.sh`. Also run `cargo test --locked -p si-engine resources::learning_config --lib` for `[app]` parsing/default/validation checks. Rust synthetic fixtures cover configured maximum gram orders, custom snapshot byte limits with preservation on overflow, paired model pruning, lower-capacity reopen, impossible-capacity preservation and interrupted pruned publication, unchanged/reordered snapshots, previous-only paragraph occurrence differences, append-only edits, complete empty snapshots, restart behavior, fixed private files, stale writers/capacities, legacy a/b migration, interrupted publication boundaries, retry idempotence and corrupt staging rejection. Swift fixtures cover activity-triggered first sampling, continuous activity throttling, cooldown event discard, idle periods, delayed polls, restart cooldown preservation, invalid idle durations, independent default-off consent, permission gating, pause/retry, separate app directories, fixed paired files, empty snapshots, per-app/global clear and rejection of pre-clear captures. Models have no candidate-search connection.
 

@@ -1,4 +1,5 @@
 //! Storage-only app learning: compare one previous snapshot and append new paragraphs.
+pub mod data;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Write};

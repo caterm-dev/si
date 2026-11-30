@@ -12,7 +12,7 @@ pub extern "C" fn si_app_learning_snapshot_byte_limit() -> usize {
 
 pub struct SIAppLearning {
     base: Arc<EngineResources>,
-    session: AppLearningSession,
+    pub(crate) session: AppLearningSession,
 }
 
 /// # Safety

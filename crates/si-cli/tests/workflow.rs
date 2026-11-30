@@ -425,12 +425,12 @@ fn candidates_accept_preceding_text_for_pinyin_correction() -> io::Result<()> {
         "sentences.txt",
     ])?;
     // A deliberately larger cap exercises correction routing. The default
-    // 3.5-bit bigram ceiling cannot overcome this valid spelling's edit cost.
+    // 5.6-bit bigram ceiling cannot overcome this valid spelling's edit cost.
     scratch.write(
         "reward.conf",
         &include_str!("../../../config/si.conf")
             .replace(
-                "base_word_gram_reward_cap_bits = 5",
+                "base_word_gram_reward_cap_bits = 8",
                 "base_word_gram_reward_cap_bits = 32",
             )
             .replace(

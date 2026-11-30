@@ -370,6 +370,7 @@
 "Reading app text" = "Reading app text";
 
 "Saved App Data" = "Saved App Data";
+"Unavailable Application" = "Unavailable Application";
 
 "Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and keeps saved models." = "Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and keeps saved models.";
 
@@ -386,3 +387,32 @@
 "Delete this app’s learning data?" = "Delete this app’s learning data?";
 "Use large ranking model" = "Use large ranking model";
 "Turn off to use the small model." = "Turn off to use the small model.";
+
+/* App Learning data browser */
+"App Learning Data — %@" = "App Learning Data — %@";
+"View Data…" = "View Data…";
+"View App Learning data for %@" = "View App Learning data for %@";
+"Last Updated" = "Last Updated";
+"Data Type" = "Data Type";
+"Vocabulary (.silex)" = "Vocabulary (.silex)";
+"Word Grams (.sigram)" = "Word Grams (.sigram)";
+"Search words or readings" = "Search words or readings";
+"Sort by Count" = "Sort by Count";
+"Most Frequent First" = "Most Frequent First";
+"Least Frequent First" = "Least Frequent First";
+"Text" = "Text";
+"Reading" = "Reading";
+"Order" = "Order";
+"Observations" = "Observations";
+"Opening app data…" = "Opening app data…";
+"No App Data" = "No App Data";
+"Try another search or refresh saved data." = "Try another search or refresh saved data.";
+"Showing %ld–%ld of %ld" = "Showing %ld–%ld of %ld";
+"Delete Selected…" = "Delete Selected…";
+"Delete selected app data?" = "Delete selected app data?";
+"Deleting this word also deletes every word gram that references it. Future app samples can learn it again." = "Deleting this word also deletes every word gram that references it. Future app samples can learn it again.";
+"Only this word gram is deleted; vocabulary and other grams are kept. Future app samples can learn it again." = "Only this word gram is deleted; vocabulary and other grams are kept. Future app samples can learn it again.";
+"Counts are learning observations, not candidate selections. Search and paging use a fixed snapshot; Refresh opens the latest saved data." = "Counts are learning observations, not candidate selections. Search and paging use a fixed snapshot; Refresh opens the latest saved data.";
+"App data could not be opened or has changed. Refresh to try again." = "App data could not be opened or has changed. Refresh to try again.";
+"App data changed. Refresh before deleting an entry." = "App data changed. Refresh before deleting an entry.";
+"The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings." = "The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings.";

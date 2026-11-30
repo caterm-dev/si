@@ -370,6 +370,7 @@
 "Reading app text" = "正在读取应用文字";
 
 "Saved App Data" = "已保存的应用数据";
+"Unavailable Application" = "应用不可用";
 
 "Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and keeps saved models." = "仅保存派生词汇、词组统计和应用元数据，不保存原始 AX 快照或原文段落。数据保留在这台 Mac 上，直到你主动删除；关闭应用学习会停止采样并保留已保存的模型。";
 
@@ -386,3 +387,32 @@
 "Delete this app’s learning data?" = "删除此应用的学习数据？";
 "Use large ranking model" = "使用大排序模型";
 "Turn off to use the small model." = "关闭后使用小模型。";
+
+/* App Learning data browser */
+"App Learning Data — %@" = "应用学习数据 — %@";
+"View Data…" = "查看数据…";
+"View App Learning data for %@" = "查看 %@ 的应用学习数据";
+"Last Updated" = "上次更新";
+"Data Type" = "数据类型";
+"Vocabulary (.silex)" = "词汇 (.silex)";
+"Word Grams (.sigram)" = "词组统计 (.sigram)";
+"Search words or readings" = "搜索词语或读音";
+"Sort by Count" = "按次数排序";
+"Most Frequent First" = "次数从多到少";
+"Least Frequent First" = "次数从少到多";
+"Text" = "文本";
+"Reading" = "读音";
+"Order" = "阶数";
+"Observations" = "观察次数";
+"Opening app data…" = "正在打开应用数据…";
+"No App Data" = "没有应用数据";
+"Try another search or refresh saved data." = "请更换搜索内容，或刷新已保存的数据。";
+"Showing %ld–%ld of %ld" = "显示第 %ld–%ld 条，共 %ld 条";
+"Delete Selected…" = "删除所选条目…";
+"Delete selected app data?" = "删除所选应用数据？";
+"Deleting this word also deletes every word gram that references it. Future app samples can learn it again." = "删除此词语时，也会删除所有引用它的词组统计。后续应用采样可能再次学到它。";
+"Only this word gram is deleted; vocabulary and other grams are kept. Future app samples can learn it again." = "仅删除此条词组统计，保留词汇和其他词组统计。后续应用采样可能再次学到它。";
+"Counts are learning observations, not candidate selections. Search and paging use a fixed snapshot; Refresh opens the latest saved data." = "次数表示学习观察次数，而非候选选择次数。搜索和翻页使用固定快照；点击“刷新”可打开最新保存的数据。";
+"App data could not be opened or has changed. Refresh to try again." = "无法打开应用数据，或数据已更改。请刷新后重试。";
+"App data changed. Refresh before deleting an entry." = "应用数据已更改。请先刷新，再删除条目。";
+"The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings." = "无法删除条目。请刷新以检查已保存的数据。应用学习已暂停，请在设置中点击“重试应用学习”。";
