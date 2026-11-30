@@ -7,7 +7,9 @@ import SICore
 @MainActor
 @Observable
 final class LanguageSettings {
-    static let shared = LanguageSettings(defaults: SettingsDefaults.shared)
+    static let shared = LanguageSettings(defaults: SettingsDefaults.shared, prepareRankingModel: {
+        CandidateEngine.prepareRankingModel(enabled: $0, useLargeModel: $1)
+    })
     static let englishKey = "languages.english"
     static let chineseKey = "languages.simplifiedChinese"
     static let punctuationKey = "typing.punctuationBehavior"
@@ -58,14 +60,20 @@ final class LanguageSettings {
     var useLargeModel: Bool {
         didSet {
             defaults.set(useLargeModel, forKey: Self.largeModelKey)
-            if oldValue != useLargeModel { configurationGeneration &+= 1 }
+            if oldValue != useLargeModel {
+                configurationGeneration &+= 1
+                prepareRankingModel()
+            }
         }
     }
 
     var localModelRankingEnabled: Bool {
         didSet {
             defaults.set(localModelRankingEnabled, forKey: Self.localModelRankingKey)
-            if oldValue != localModelRankingEnabled { configurationGeneration &+= 1 }
+            if oldValue != localModelRankingEnabled {
+                configurationGeneration &+= 1
+                prepareRankingModel()
+            }
         }
     }
 
@@ -97,6 +105,7 @@ final class LanguageSettings {
     }
 
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let updateRankingModel: (Bool, Bool) -> Void
 
     var enabledLanguages: Set<InputLanguage> {
         var languages = Set<InputLanguage>()
@@ -105,8 +114,13 @@ final class LanguageSettings {
         return languages
     }
 
-    init(defaults: UserDefaults = .standard) {
+    func prepareRankingModel() {
+        updateRankingModel(localModelRankingEnabled, useLargeModel)
+    }
+
+    init(defaults: UserDefaults = .standard, prepareRankingModel: @escaping (Bool, Bool) -> Void = { _, _ in }) {
         self.defaults = defaults
+        updateRankingModel = prepareRankingModel
         if let data = defaults.data(forKey: Self.directInputShortcutKey),
            let shortcut = try? JSONDecoder().decode(DirectInputShortcut.self, from: data), shortcut.isValid {
             directInputShortcut = shortcut

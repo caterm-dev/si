@@ -2,8 +2,10 @@
 
 mod app_data;
 mod app_learning;
+mod models;
 mod presentation;
 
+use models::Models;
 use std::ffi::{CStr, c_char};
 use std::path::Path;
 use std::ptr::{self, NonNull};
@@ -14,7 +16,7 @@ use si_engine::resources::{EngineConfig, EngineResources};
 use si_engine::{
     Candidate, CandidateEngine, CandidateLanguage, ConversionBoundary, ConversionOptions,
     ConversionPreferences, CorrectionKind, CorrectionSensitivity, EnabledLanguages, PathPreference,
-    PersonalPhrase, PrecedingTextCache, SmallReranker, TokenPreference,
+    PersonalPhrase, PrecedingTextCache, TokenPreference,
 };
 
 struct OwnedResources(NonNull<(Arc<EngineResources>, Option<EngineResources>)>);
@@ -29,7 +31,7 @@ impl Drop for OwnedResources {
 pub struct SIEngine {
     decoder: CandidateEngine<'static>,
     correction_sensitivity: Option<CorrectionSensitivity>,
-    rerankers: [Option<Arc<SmallReranker>>; 2],
+    rerankers: Arc<Models>,
     // Field drop order keeps the resources alive until after the decoder drops.
     resources: OwnedResources,
 }
@@ -39,7 +41,7 @@ impl SIEngine {
         base: Arc<EngineResources>,
         user: Option<EngineResources>,
         sensitivity: Option<CorrectionSensitivity>,
-        rerankers: [Option<Arc<SmallReranker>>; 2],
+        rerankers: Arc<Models>,
     ) -> Self {
         let resources = OwnedResources(NonNull::from(Box::leak(Box::new((base, user)))));
         // SAFETY: the allocation outlives the decoder and its data is immutable.
@@ -190,7 +192,7 @@ pub unsafe extern "C" fn si_engine_open(
         Arc::new(resources),
         None,
         None,
-        [None, None],
+        Arc::default(),
     )))
 }
 
@@ -212,12 +214,7 @@ pub unsafe extern "C" fn si_engine_load_model(
     directory: *const c_char,
     model: u8,
 ) -> bool {
-    let index = match model {
-        1 => 0,
-        2 => 1,
-        _ => return false,
-    };
-    let Some(engine) = (unsafe { engine.as_mut() }) else {
+    let Some(engine) = (unsafe { engine.as_ref() }) else {
         return false;
     };
     if directory.is_null() {
@@ -226,11 +223,40 @@ pub unsafe extern "C" fn si_engine_load_model(
     let Ok(directory) = (unsafe { CStr::from_ptr(directory) }).to_str() else {
         return false;
     };
-    let Ok(reranker) = SmallReranker::open(Path::new(directory)) else {
+    engine.rerankers.load(Path::new(directory), model)
+}
+
+/// Select without I/O. Returns a nonzero revision for new background work, or zero if unchanged/invalid.
+/// # Safety
+/// The engine must remain live through the call. Concurrent const queries are allowed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_engine_select_model(engine: *const SIEngine, model: u8) -> u64 {
+    unsafe { engine.as_ref() }.map_or(0, |engine| engine.rerankers.select(model))
+}
+
+/// Load/release weights off the event thread, publishing only a still-current selection.
+/// # Safety
+/// The engine and optional UTF-8 C string must remain live through the call.
+/// Serialize loading calls; const queries and selection changes may run concurrently.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_engine_load_selected_model(
+    engine: *const SIEngine,
+    directory: *const c_char,
+    model: u8,
+    revision: u64,
+) -> bool {
+    let Some(engine) = (unsafe { engine.as_ref() }) else {
         return false;
     };
-    engine.rerankers[index] = Some(Arc::new(reranker));
-    true
+    let directory = if directory.is_null() {
+        None
+    } else {
+        let Ok(directory) = (unsafe { CStr::from_ptr(directory) }).to_str() else {
+            return false;
+        };
+        Some(Path::new(directory))
+    };
+    engine.rerankers.load_selected(directory, model, revision)
 }
 
 unsafe fn user_store(profile: *const c_char) -> Option<UserModelStore> {
@@ -689,6 +715,7 @@ pub unsafe extern "C" fn si_engine_candidates_with_context_cache(
         tokens: &tokens,
         paths: &paths,
     };
+    let reranker = engine.rerankers.snapshot(model);
     let rows = engine.decoder.convert_with_cached_context(
         text,
         languages,
@@ -698,11 +725,7 @@ pub unsafe extern "C" fn si_engine_candidates_with_context_cache(
         preceding_text,
         ConversionOptions {
             correction,
-            reranker: match model {
-                1 => engine.rerankers[0].as_deref(),
-                2 => engine.rerankers[1].as_deref(),
-                _ => None,
-            },
+            reranker: reranker.as_deref(),
         },
         unsafe { cache.as_ref() },
     );
@@ -863,7 +886,7 @@ mod context_tests {
             Arc::new(EngineResources::open(&lexicon, Some(&grams))?),
             None,
             None,
-            [None, None],
+            Arc::default(),
         );
         let candidates = |prefix: Option<&[u8]>| {
             let spelling = b"bawomen";

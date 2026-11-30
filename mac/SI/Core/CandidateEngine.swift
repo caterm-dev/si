@@ -2,6 +2,10 @@ import Foundation
 
 public struct CandidateEngine: Sendable {
     public static var precedingTextUTF16Limit: Int { RustConversion.precedingTextUTF16Limit }
+    /// Start/release only the selected local scorer in the background, after base resources open.
+    public static func prepareRankingModel(enabled: Bool, useLargeModel: Bool) {
+        RustConversion.loaded?.prepareRankingModel(enabled: enabled, useLargeModel: useLargeModel)
+    }
     public enum PinyinCorrectionMode: UInt8, CaseIterable, Sendable {
         case off, conservative, higherRecall
     }

@@ -77,9 +77,19 @@ use the 15.6M weight-edited student. Its FP16 bundle (31,184,640 bytes)
 selects FP16 matrix operands with FP32 outputs on Apple Silicon. Normalization
 and attention reductions retain FP32 precision; candidate log probabilities
 accumulate in FP64.
-Rust prepares model-owned half weights at startup and retains FP32 weights for
+Rust prepares model-owned half weights during background loading and retains FP32 weights for
 embedding lookup and fallback. Other platforms and portable builds use FP32.
 Both models use the same statistical fusion and candidate limits. [Large model provenance](Data/RerankerLarge/NOTICE.md)
+
+After the input-method server starts, SI loads only the selected ranking model
+on a background worker, and only when Local model ranking is enabled. Enabling
+ranking or changing the model in Settings requests the selected model again;
+ordinary typing never loads weights. Until loading succeeds, conversion uses
+statistical ranking. Switching models or disabling ranking releases the previous
+weights on the worker after any in-flight scoring finishes. Obsolete loads cannot
+become active. Completion does not reorder an already displayed list; the model
+is used on the next candidate generation. A failed load keeps statistical ranking;
+toggle ranking off/on or restart SI to retry. Both bundles remain packaged.
 
 The [bundled small character model](Data/RerankerSmall/README.md) is the step-11,000
 checkpoint from the first 20-million-target chat continuation stage. It scores up to 16 eligible whole-input

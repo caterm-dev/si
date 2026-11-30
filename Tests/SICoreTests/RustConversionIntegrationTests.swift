@@ -4,35 +4,50 @@ import Testing
 @testable import SICore
 
 struct RustConversionIntegrationTests {
+    // Ranking assertions use explicitly loaded fixtures, independent of app startup/Settings.
+    private static let rankingConversion: RustConversion? = {
+        guard let path = ProcessInfo.processInfo.environment["SI_ENGINE_RESOURCE_DIRECTORY"] else { return nil }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        return RustConversion(lexicon: directory.appending(path: "main.silex"),
+                              reranker: directory.appending(path: "RerankerSmall"),
+                              largeReranker: directory.appending(path: "RerankerLarge"))
+    }()
+
+    private static func rankingMemory() throws -> ApplicationMemorySnapshot {
+        ApplicationMemorySnapshot(sentenceModel: SentenceLearningModel(conversion: try #require(rankingConversion)))
+    }
+
     @Test func switchingModelRefreshesCompositionAndRejectsOldScores() throws {
         let languages: Set<InputLanguage> = [.simplifiedChinese]
+        let memory = try Self.rankingMemory()
         var session = InputSession(candidateGeneration: .deferred)
-        session.configure(languages: languages, rerankingEnabled: true)
+        session.configure(languages: languages, applicationMemory: memory, rerankingEnabled: true)
         session.setPrecedingText("看视频时请打开")
         session.append("zimu")
         let small = try #require(session.pendingCandidateRequest).generate()
-        session.configure(languages: languages, rerankingEnabled: true, useLargeModel: true)
+        session.configure(languages: languages, applicationMemory: memory, rerankingEnabled: true, useLargeModel: true)
         let large = try #require(session.pendingCandidateRequest).generate()
         let acceptedOld = session.accept(small)
         #expect(!acceptedOld)
         let smallBonuses = Dictionary(uniqueKeysWithValues: small.candidates.map { ($0.id, $0.rerankingBonus) })
         #expect(large.candidates.contains { $0.rerankingBonus < 0 && smallBonuses[$0.id] != $0.rerankingBonus })
-        session.configure(languages: languages, useLargeModel: true)
+        session.configure(languages: languages, applicationMemory: memory, useLargeModel: true)
         let disabled = try #require(session.pendingCandidateRequest).generate()
         #expect(disabled.candidates.allSatisfy { $0.rerankingBonus == 0 })
     }
 
     @Test func localModelReordersWholeCandidatesIndependentlyOfCorrection() throws {
         let languages = Set(InputLanguage.allCases)
+        let memory = try Self.rankingMemory()
         let spelling = "xianzaitianjiazimu"
         var session = InputSession(engine: CandidateEngine(usesCoverageAdjustedOrder: false), candidateGeneration: .deferred)
-        session.configure(languages: languages)
+        session.configure(languages: languages, applicationMemory: memory)
         session.setPrecedingText("视频里面只有声音没有文字所以我想")
         session.append(spelling)
         let baseline = try #require(session.pendingCandidateRequest).generate()
         #expect(baseline.candidates.first?.text == "现在添加字母")
 
-        session.configure(languages: languages, rerankingEnabled: true)
+        session.configure(languages: languages, applicationMemory: memory, rerankingEnabled: true)
         let request = try #require(session.pendingCandidateRequest)
         let acceptedObsolete = session.accept(baseline)
         #expect(!acceptedObsolete)
@@ -54,7 +69,8 @@ struct RustConversionIntegrationTests {
         #expect(shortlist.contains { $0.text == "现在添加字母" && !$0.isPartial })
         #expect(shortlist.last?.isLiteral == true && shortlist.last?.text == spelling)
 
-        session.configure(languages: languages, pinyinCorrectionMode: .conservative, rerankingEnabled: true)
+        session.configure(languages: languages, applicationMemory: memory,
+                          pinyinCorrectionMode: .conservative, rerankingEnabled: true)
         let withCorrection = try #require(session.pendingCandidateRequest).generate()
         #expect(withCorrection.candidates.first?.id == promoted.id)
         #expect(withCorrection.candidates.first?.rerankingBonus == promoted.rerankingBonus)
@@ -70,7 +86,8 @@ struct RustConversionIntegrationTests {
 
 
     @Test func localModelWithNoEffectiveContextUsesBoundedSentenceAdjustments() throws {
-        let engine = try #require(RustConversion.shared)
+        let engine = try #require(Self.rankingConversion)
+        let memory = try Self.rankingMemory()
         let spelling = "xianzaitianjiazimu"
         var presentationEngine = CandidateEngine(usesCoverageAdjustedOrder: false)
         presentationEngine.rerankingEnabled = true
@@ -86,7 +103,8 @@ struct RustConversionIntegrationTests {
             for row in ranked where row.isPartial || row.isLiteral || row.hasLiteralSegments {
                 #expect(row.rerankingBonus == 0)
             }
-            let presented = presentationEngine.candidates(for: spelling, languages: [.simplifiedChinese], precedingText: context)
+            let presented = presentationEngine.candidates(for: spelling, languages: [.simplifiedChinese],
+                                                         applicationMemory: memory, precedingText: context)
             let shortlist = CandidateShortlist.candidates(from: presented)
             #expect(shortlist.first?.id == ranked.first?.id)
             #expect(shortlist.last?.text == spelling && shortlist.last?.isLiteral == true)

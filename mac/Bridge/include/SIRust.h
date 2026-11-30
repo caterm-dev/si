@@ -83,6 +83,14 @@ SIEngine *si_engine_open(const char *lexicon, const char *grams);
 // Model selection: 0 disables ranking, 1 selects Small, 2 selects Large.
 bool si_engine_load_model(SIEngine *engine, const char *directory, uint8_t model);
 bool si_engine_load_reranker(SIEngine *engine, const char *directory);
+/* Thread-safe, in-memory selection: 0 off, 1 Small, 2 Large. A nonzero revision
+   requires background work; zero means unchanged/invalid. Queries never load files. */
+uint64_t si_engine_select_model(const SIEngine *engine, uint8_t model);
+/* Serialize on a background worker. Drops old weights and loads only the selected
+   model. NULL directory is valid when off. Superseded revisions cannot publish.
+   Base and user engines share availability. Retain engine/path through this call. */
+bool si_engine_load_selected_model(const SIEngine *engine, const char *directory,
+                                   uint8_t model, uint64_t revision);
 void si_engine_close(SIEngine *engine);
 /* Profile I/O and index construction. Call away from the event handler.
    On success, release any non-NULL outputs with the matching close/free functions. */

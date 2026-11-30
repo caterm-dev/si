@@ -247,10 +247,26 @@ Final ordering re-sorts every result under the existing span and preference poli
 A model-owned 4,096-entry exact-string LRU holds only unconditional log scores,
 never host context or typed source. Locks are short and nonblocking; inference
 runs outside the cache lock. Model reload/drop starts/releases its cache.
-The native bridge loads Small and Large at startup and shares both immutable
-scorers with user snapshots. The per-request selection (off, small or large)
+The base engine opens without ranking weights. After starting the IMK server,
+`AppDelegate` requests only the enabled, selected scorer through `LanguageSettings`.
+Enabling ranking or changing models requests background preparation; candidate
+generation never loads weights. A dedicated Swift actor serializes loading and
+weight preparation. The bridge shares one model slot across the base engine and
+all user snapshots, including snapshots created before loading completes.
+Selection increments a revision without I/O. The worker checks it before loading
+and before publication, skipping obsolete jobs and discarding superseded results.
+It releases previous weights off the main actor; ongoing conversions retain their
+own scorer reference until completion. Locks cover only slot changes/reference
+copies, never file I/O or inference. Disabled ranking releases the slot without
+loading a replacement. Unavailable/loading/failed models use statistical ranking;
+repeated selections and ordinary typing do not retry failures. Toggle ranking
+off/on, switch models or restart to retry. Both model bundles remain packaged.
+Loading completion does not refresh an existing candidate list; the next
+generation can use the ready model. The per-request selection (off, small or large)
 uses the session configuration captured for that candidate request. Switching
-models invalidates outstanding results. Large stores little-endian binary16
+models invalidates outstanding results. Explicit library fixtures can still load
+scorers synchronously before publishing their engine.
+Large stores little-endian binary16
 weights and declares `compute_precision: "fp16"` in its model manifest. On
 Apple Silicon, immutable model-owned packed half weights drive Accelerate BNNS
 matrix multiplication with FP16 operands and FP32 outputs. Layer normalization,

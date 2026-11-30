@@ -5,6 +5,29 @@ import SICore
 
 @MainActor
 struct LanguageSettingsTests {
+    @Test func modelPreparationStartsExplicitlyAndFollowsOnlyRankingSettings() throws {
+        let name = "SI.ModelPreparationTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(false, forKey: LanguageSettings.localModelRankingKey)
+        defaults.set(true, forKey: LanguageSettings.largeModelKey)
+        var requests: [String] = []
+        let settings = LanguageSettings(defaults: defaults, prepareRankingModel: { enabled, large in
+            requests.append(enabled ? (large ? "large" : "small") : "off")
+        })
+        #expect(requests.isEmpty)
+        settings.prepareRankingModel() // Startup, after the base resources and server are ready.
+        #expect(requests == ["off"])
+        settings.localModelRankingEnabled = true
+        settings.useLargeModel = false
+        settings.useLargeModel = false
+        settings.pinyinCorrectionEnabled = false
+        settings.englishEnabled = false
+        #expect(requests == ["off", "large", "small"])
+        settings.localModelRankingEnabled = false
+        #expect(requests.last == "off")
+    }
+
     @Test func localModelRankingPersistsIndependentlyOfPinyinCorrection() throws {
         let name = "SI.LocalModelRankingTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

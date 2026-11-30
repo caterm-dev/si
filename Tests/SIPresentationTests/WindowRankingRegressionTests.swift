@@ -5,6 +5,19 @@ import Testing
 
 @MainActor
 struct WindowRankingRegressionTests {
+    private static let rankingConversion: RustConversion? = {
+        guard let path = ProcessInfo.processInfo.environment["SI_TEST_ENGINE_RESOURCE_DIRECTORY"] else { return nil }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        return RustConversion(lexicon: directory.appending(path: "main.silex"),
+                              grams: directory.appending(path: "words.sigram"),
+                              reranker: directory.appending(path: "RerankerSmall"))
+    }()
+
+    private static func memory(reranking: Bool) throws -> ApplicationMemorySnapshot {
+        guard reranking else { return .empty }
+        return ApplicationMemorySnapshot(sentenceModel: SentenceLearningModel(conversion: try #require(rankingConversion)))
+    }
+
     private struct Query: Decodable {
         struct Choice: Decodable {
             let language: String
@@ -24,7 +37,8 @@ struct WindowRankingRegressionTests {
     func sentenceBudgetStaysBoundedWhileTypingAndDeletingTheReportedTail() throws {
         for reranking in [false, true] {
             var session = InputSession(engine: CandidateEngine(usesCoverageAdjustedOrder: false))
-            session.configure(languages: Set(InputLanguage.allCases), pinyinCorrectionMode: .conservative,
+            session.configure(languages: Set(InputLanguage.allCases), applicationMemory: try Self.memory(reranking: reranking),
+                              pinyinCorrectionMode: .conservative,
                               rerankingEnabled: reranking)
             var selection = CandidateSelection()
             session.append("wobuzhidaonishibushi")
@@ -57,7 +71,8 @@ struct WindowRankingRegressionTests {
         let expected = "我不知道你是不是一个"
         for reranking in [false, true] {
             var session = InputSession(engine: CandidateEngine(usesCoverageAdjustedOrder: false))
-            session.configure(languages: Set(InputLanguage.allCases), pinyinCorrectionMode: .conservative,
+            session.configure(languages: Set(InputLanguage.allCases), applicationMemory: try Self.memory(reranking: reranking),
+                              pinyinCorrectionMode: .conservative,
                               rerankingEnabled: reranking)
             session.append(stem)
             var selection = CandidateSelection()

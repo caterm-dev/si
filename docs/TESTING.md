@@ -395,6 +395,21 @@ office app. Include ordinary and secure fields, using dummy input.
 
 ### Local model ranking in a host
 
+Run `./scripts/test.sh --disable-sandbox --filter 'RankingModelLoadingTests|LanguageSettingsTests|RustConversionIntegrationTests'`
+for lazy-loading lifecycle, Settings requests, missing-model fallback, shared
+preexisting user snapshots, model switching and superseded jobs. Ranking-quality
+fixtures explicitly load their scorers rather than depending on startup timing.
+On a normal launch, use Instruments to check that only the selected model's
+weights load after server startup, off the main thread. Launch with ranking off
+and verify neither model loads. Enable ranking and switch models while typing
+synthetic input; loading must preserve statistical conversion and the displayed
+selection. Model readiness alone must not reorder the list. The next generation
+may use the model. Rapidly switch Small/Large/off and confirm obsolete loads do
+not reactivate ranking. Check that old weights are released after in-flight
+scoring, including with Sentence Learning enabled and an existing user snapshot.
+Missing weights must preserve typing; toggle ranking off/on to retry. Automated
+checks do not establish low-end-device startup, memory or host responsiveness.
+
 With fresh preferences, verify Local model ranking starts on and its saved
 Typing choice survives restart. Under Typing, **Use large ranking model** starts off.
 Toggle it during a composition in TextEdit and in a browser field. Check that the

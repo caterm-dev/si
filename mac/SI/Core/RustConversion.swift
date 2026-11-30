@@ -2,11 +2,14 @@ import Foundation
 import CSIRust
 import os
 
-/// Owns one immutable Rust engine. The C ABI supports simultaneous const queries.
+/// Owns an immutable decoder and a thread-safe model slot shared with user snapshots.
+/// The C ABI supports simultaneous queries and background model publication.
 final class RustConversion: @unchecked Sendable {
     static let precedingTextUTF16Limit = Int(si_preceding_text_utf16_limit())
     private let engine: OpaquePointer
     private let correctionMode: PinyinCorrectionMode
+    private let resourceDirectory: URL
+    private static let modelLoader = ModelLoader()
     private static let ready = OSAllocatedUnfairLock<RustConversion?>(initialState: nil)
     static var loaded: RustConversion? { ready.withLock { $0 } }
 
@@ -25,9 +28,7 @@ final class RustConversion: @unchecked Sendable {
         #else
         let gramResource = grams
         #endif
-        let engine = RustConversion(lexicon: lexicon, grams: gramResource,
-                                    reranker: resourceDirectory.appendingPathComponent("RerankerSmall", isDirectory: true),
-                                    largeReranker: resourceDirectory.appendingPathComponent("RerankerLarge", isDirectory: true))
+        let engine = RustConversion(lexicon: lexicon, grams: gramResource)
         ready.withLock { $0 = engine }
         return engine
     }()
@@ -54,21 +55,49 @@ final class RustConversion: @unchecked Sendable {
         }
         engine = handle
         self.correctionMode = correctionMode
+        resourceDirectory = lexicon.deletingLastPathComponent()
     }
 
-    private init(engine: OpaquePointer, correctionMode: PinyinCorrectionMode) {
+    private init(engine: OpaquePointer, correctionMode: PinyinCorrectionMode, resourceDirectory: URL) {
         self.engine = engine
         self.correctionMode = correctionMode
+        self.resourceDirectory = resourceDirectory
     }
 
     deinit { si_engine_close(engine) }
+
+    /// Selection does no I/O. Only startup/Settings call this, never candidate generation.
+    /// Repeated selections share existing work; a failed load retries after a selection change.
+    @discardableResult
+    func prepareRankingModel(enabled: Bool, useLargeModel: Bool) -> Task<Bool, Never>? {
+        let model: UInt8 = enabled ? (useLargeModel ? 2 : 1) : 0
+        let revision = si_engine_select_model(engine, model)
+        guard revision != 0 else { return nil }
+        return Task.detached(priority: .utility) {
+            await Self.modelLoader.load(self, model: model, revision: revision)
+        }
+    }
+
+    private actor ModelLoader {
+        // No suspension during loading: serialize I/O/packing and skip obsolete queued jobs in Rust.
+        func load(_ conversion: RustConversion, model: UInt8, revision: UInt64) -> Bool {
+            if model == 0 {
+                return si_engine_load_selected_model(conversion.engine, nil, model, revision)
+            }
+            let directory = conversion.resourceDirectory.appendingPathComponent(
+                model == 2 ? "RerankerLarge" : "RerankerSmall", isDirectory: true)
+            return directory.withUnsafeFileSystemRepresentation {
+                si_engine_load_selected_model(conversion.engine, $0, model, revision)
+            }
+        }
+    }
 
     func loadUserModel(at profile: URL) throws -> RustConversion? {
         var handle: OpaquePointer?
         guard profile.withUnsafeFileSystemRepresentation({ si_engine_load_user(engine, $0, &handle) }) else {
             throw SentenceLearningStore.StoreError.profile
         }
-        return handle.map { RustConversion(engine: $0, correctionMode: correctionMode) }
+        return handle.map { RustConversion(engine: $0, correctionMode: correctionMode, resourceDirectory: resourceDirectory) }
     }
 
     func openAppLearning(at directory: URL, bundle: String) -> OpaquePointer? {

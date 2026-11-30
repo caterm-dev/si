@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         self.server = server
+        LanguageSettings.shared.prepareRankingModel()
         updater.start()
         AppLearningSampler.shared.start()
         Task {
