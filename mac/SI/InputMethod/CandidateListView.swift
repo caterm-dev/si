@@ -159,7 +159,7 @@ final class CandidateListView: NSView {
 
     func preferredSize(constrainedTo maximumWidth: CGFloat) -> NSSize {
         let predictionWidth = predictionButton.isHidden ? 0 : min(540, predictionButton.fittingSize.width + 22)
-        let naturalWidth = max(480, candidateContentWidth, predictionWidth)
+        let naturalWidth = max(CandidatePlacement.minimumWidth, candidateContentWidth, predictionWidth)
         let width = min(max(1, maximumWidth), naturalWidth)
         let lines = isExpanded ? max(1, (rows.count + columnsPerRow - 1) / columnsPerRow) : 1
         let contentHeight = CGFloat(lines) * (rowHeight + 4) + 4

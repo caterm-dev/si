@@ -100,6 +100,14 @@ final class RustConversion: @unchecked Sendable {
         return handle.map { RustConversion(engine: $0, correctionMode: correctionMode, resourceDirectory: resourceDirectory) }
     }
 
+    func loadAppModel(at directory: URL, bundle: String) throws -> RustConversion? {
+        var handle: OpaquePointer?
+        guard directory.withUnsafeFileSystemRepresentation({ path in
+            bundle.withCString { si_engine_load_app(engine, path, $0, &handle) }
+        }) else { throw SentenceLearningStore.StoreError.profile }
+        return handle.map { RustConversion(engine: $0, correctionMode: correctionMode, resourceDirectory: resourceDirectory) }
+    }
+
     func openAppLearning(at directory: URL, bundle: String) -> OpaquePointer? {
         directory.withUnsafeFileSystemRepresentation { path in
             bundle.withCString { si_app_learning_open(engine, path, $0) }

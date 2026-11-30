@@ -113,10 +113,14 @@ fn temperature_weights_use_only_the_best_path_for_each_distinct_effective_histor
                 WordIds {
                     base: lexicon.find_word(text),
                     user: None,
+                    app: None,
                 },
             );
         }
-        assert_eq!(row.history, scoring.field_history(expected, false));
+        assert_eq!(
+            row.history,
+            scoring.source_history(expected, super::ModelKind::Base)
+        );
         assert!((row.weight - q / mass).abs() < 1e-12);
     }
     assert!(field.user.is_empty());
@@ -198,10 +202,18 @@ fn base_and_user_deduplicate_by_their_own_saved_gram_orders() {
                 WordIds {
                     base: base.resources.lexicon().find_word(text),
                     user: user.resources.lexicon().find_word(text),
+                    app: None,
                 },
             );
         }
-        scoring.field_history(h, user_only)
+        scoring.source_history(
+            h,
+            if user_only {
+                super::ModelKind::User
+            } else {
+                super::ModelKind::Base
+            },
+        )
     };
     let whole = ["最好", "多种", "几棵"];
     let split = ["最", "好", "多种", "几棵"];

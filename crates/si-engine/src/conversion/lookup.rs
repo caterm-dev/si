@@ -1,10 +1,14 @@
 mod correction;
 mod prefix;
+mod rows;
 
 pub(super) use correction::CorrectionBudget;
 
+use rows::{Query, Rows};
+use si_lexicon::WordId;
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, OnceLock};
 
 use si_lexicon::Lexicon;
 
@@ -25,6 +29,7 @@ pub(super) struct Lexeme<'a> {
     count: u64,
 }
 
+#[derive(Clone)]
 struct Entry<'a> {
     spelling: Cow<'a, [u8]>,
     reading: &'a str,
@@ -97,78 +102,107 @@ pub(super) struct Lookup<'a> {
     correction_config: PinyinCorrectionConfig,
     entries: [Vec<Entry<'a>>; 2],
     abbreviated: HashMap<Vec<u8>, Vec<Entry<'a>>>,
-    correction_order: Option<HashMap<Vec<u8>, correction::CorrectionRows>>,
+    correction_order: OnceLock<HashMap<Vec<u8>, correction::CorrectionRows>>,
+    resident: Option<Arc<Lookup<'a>>>,
+    app_ids: HashMap<WordIds, WordId>,
+    aliases: HashMap<WordIds, Vec<(usize, Vec<u8>)>>,
     prefixes: [prefix::PrefixCache; 2],
 }
 
 impl<'a> Lookup<'a> {
-    pub(super) fn new(base: &'a Lexicon, user: Option<&'a Lexicon>, config: EngineConfig) -> Self {
-        let paired: HashMap<_, _> = user
-            .into_iter()
-            .flat_map(Lexicon::words)
-            .filter_map(|word| {
-                let reading = word.reading?;
-                Language::from_index(reading.index)?;
-                let base_id = base.find_reading(reading.index, reading.key, word.text)?;
-                Some((word.id, base_id))
-            })
-            .collect();
-        let user_by_base: HashMap<_, _> = paired
-            .iter()
-            .map(|(&user_id, &base_id)| (base_id, user_id))
-            .collect();
+    pub(super) fn new(
+        base: &'a Lexicon,
+        user: Option<&'a Lexicon>,
+        app: Option<&'a Lexicon>,
+        config: EngineConfig,
+    ) -> Self {
+        let lexicons = [Some(base), user, app];
+        Self::indexed(lexicons, lexicons, config, true)
+    }
+
+    fn indexed(
+        sources: [Option<&'a Lexicon>; 3],
+        lexicons: [Option<&'a Lexicon>; 3],
+        config: EngineConfig,
+        skip_duplicates: bool,
+    ) -> Self {
+        let mut aliases: HashMap<WordIds, Vec<(usize, Vec<u8>)>> = HashMap::new();
         let mut entries: [Vec<_>; 2] = Default::default();
         let mut abbreviated: HashMap<Vec<u8>, Vec<Entry<'a>>> = HashMap::new();
-        for (lexicon, is_user) in
-            std::iter::once((base, false)).chain(user.map(|lexicon| (lexicon, true)))
-        {
+        for (source, lexicon) in sources.iter().enumerate() {
+            let Some(lexicon) = lexicon else { continue };
             for (key, id) in lexicon.lookup_keys() {
                 let Some(language) = Language::from_index(key.index) else {
                     continue;
                 };
                 let word = lexicon.word(id).expect("valid lookup word ID");
-                if word
-                    .reading
-                    .is_none_or(|reading| reading.index != key.index)
-                {
+                let Some(primary) = word.reading.filter(|reading| reading.index == key.index)
+                else {
                     continue;
-                }
+                };
                 let Ok(reading) = std::str::from_utf8(key.key) else {
                     continue;
                 };
                 let Some(spelling) = lookup_spelling(language, reading) else {
                     continue;
                 };
-                let ids = if is_user {
-                    let base_id = paired.get(&id).copied();
-                    // Most shared user lexemes use their base lookup keys.
-                    if base_id.is_some_and(|base_id| {
-                        base.exact(key.index, key.key)
-                            .any(|word| word.id == base_id)
-                    }) {
-                        continue;
+                // Pair primary identities, while preserving aliases unique to any resource.
+                let ids = std::array::from_fn::<_, 3, _>(|index| {
+                    if index == source {
+                        Some(id)
+                    } else {
+                        lexicons[index].and_then(|other| {
+                            other.find_reading(primary.index, primary.key, word.text)
+                        })
                     }
-                    WordIds {
-                        base: base_id,
-                        user: Some(id),
-                    }
-                } else {
-                    WordIds {
-                        base: Some(id),
-                        user: user_by_base.get(&id).copied(),
-                    }
-                };
+                });
+                if skip_duplicates
+                    && (0..source).any(|earlier| {
+                        ids[earlier].is_some_and(|id| {
+                            lexicons[earlier]
+                                .unwrap()
+                                .exact(key.index, key.key)
+                                .any(|word| word.id == id)
+                        })
+                    })
+                {
+                    continue;
+                }
                 let row = Lexeme {
                     text: word.text,
-                    ids,
+                    ids: WordIds {
+                        base: ids[0],
+                        user: ids[1],
+                        app: ids[2],
+                    },
                     language,
                     personal: None,
                     verbatim: false,
-                    count: word.count,
+                    count: if !skip_duplicates {
+                        (0..source)
+                            .find_map(|earlier| {
+                                ids[earlier]
+                                    .filter(|id| {
+                                        lexicons[earlier]
+                                            .unwrap()
+                                            .exact(key.index, key.key)
+                                            .any(|word| word.id == *id)
+                                    })
+                                    .and_then(|id| lexicons[earlier].unwrap().word(id))
+                                    .map(|word| word.count)
+                            })
+                            .unwrap_or(word.count)
+                    } else {
+                        word.count
+                    },
                 };
-                if language == Language::Chinese
-                    && word.reading.is_some_and(|primary| primary.key == key.key)
-                {
+                if key.key != primary.key {
+                    aliases
+                        .entry(row.ids)
+                        .or_default()
+                        .push((language as usize, spelling.to_vec()));
+                }
+                if language == Language::Chinese && primary.key == key.key {
                     add_abbreviations(&mut abbreviated, reading, row);
                 }
                 entries[language as usize].push(Entry {
@@ -179,26 +213,7 @@ impl<'a> Lookup<'a> {
             }
         }
         for lane in &mut entries {
-            lane.sort_unstable_by(|left, right| {
-                left.spelling
-                    .cmp(&right.spelling)
-                    .then_with(|| left.word.text.cmp(right.word.text))
-                    .then_with(|| left.reading.cmp(right.reading))
-                    .then_with(|| {
-                        left.word
-                            .ids
-                            .base
-                            .map(|id| id.0)
-                            .cmp(&right.word.ids.base.map(|id| id.0))
-                    })
-                    .then_with(|| {
-                        left.word
-                            .ids
-                            .user
-                            .map(|id| id.0)
-                            .cmp(&right.word.ids.user.map(|id| id.0))
-                    })
-            });
+            lane.sort_unstable_by(entry_order);
         }
         for rows in abbreviated.values_mut() {
             rows.sort_unstable_by(abbreviation_order);
@@ -209,9 +224,130 @@ impl<'a> Lookup<'a> {
             correction_config: config.pinyin_correction,
             entries,
             abbreviated,
-            correction_order: None,
+            correction_order: OnceLock::new(),
+            resident: None,
+            app_ids: HashMap::new(),
+            aliases,
             prefixes: Default::default(),
         }
+    }
+
+    pub(super) fn app_snapshot(
+        resident: Arc<Self>,
+        base: &'a Lexicon,
+        user: Option<&'a Lexicon>,
+        app: &'a Lexicon,
+        config: EngineConfig,
+    ) -> Self {
+        let resident = resident.resident.clone().unwrap_or(resident);
+        let mut lookup = Self::indexed(
+            [None, None, Some(app)],
+            [Some(base), user, Some(app)],
+            config,
+            false,
+        );
+        for word in app.words() {
+            let Some(reading) = word.reading else {
+                continue;
+            };
+            let ids = WordIds {
+                base: base.find_reading(reading.index, reading.key, word.text),
+                user: user
+                    .and_then(|user| user.find_reading(reading.index, reading.key, word.text)),
+                app: None,
+            };
+            if ids.base.is_some() || ids.user.is_some() {
+                lookup.app_ids.insert(ids, word.id);
+            }
+        }
+        let mut affected = BTreeSet::new();
+        for (language, entries) in lookup.entries.iter().enumerate() {
+            for row in entries {
+                affected.insert((language, row.spelling.to_vec()));
+                let ids = WordIds {
+                    app: None,
+                    ..row.word.ids
+                };
+                if let Some(aliases) = resident.aliases.get(&ids) {
+                    affected.extend(aliases.iter().cloned());
+                }
+            }
+        }
+        let mut copied: [Vec<Entry<'a>>; 2] = Default::default();
+        for (language, spelling) in affected {
+            let rows = &resident.entries[language];
+            let start = rows.partition_point(|row| row.spelling.as_ref() < spelling.as_slice());
+            for row in rows[start..]
+                .iter()
+                .take_while(|row| row.spelling.as_ref() == spelling.as_slice())
+            {
+                let mut row = row.clone();
+                row.word = lookup.app_word(row.word);
+                copied[language].push(row);
+            }
+        }
+        for (language, mut rows) in copied.into_iter().enumerate() {
+            rows.append(&mut lookup.entries[language]);
+            rows.sort_by(entry_order);
+            rows.dedup_by(|right, left| entry_order(left, right).is_eq());
+            lookup.entries[language] = rows;
+        }
+        for (key, app_rows) in &mut lookup.abbreviated {
+            let mut combined: Vec<_> = resident
+                .abbreviated
+                .get(key)
+                .into_iter()
+                .flatten()
+                .cloned()
+                .collect();
+            // Duplicates retain the resident lexical count used by abbreviation limits.
+            for row in app_rows.iter_mut() {
+                if let Some(old) = combined.iter().find(|old| {
+                    old.reading == row.reading
+                        && old.word.text == row.word.text
+                        && old.word.ids.base == row.word.ids.base
+                        && old.word.ids.user == row.word.ids.user
+                }) {
+                    row.word.count = old.word.count;
+                }
+            }
+            combined.append(app_rows);
+            combined.sort_by(abbreviation_order);
+            combined.dedup_by(|right, left| {
+                left.reading == right.reading
+                    && left.word.text == right.word.text
+                    && left.word.ids.base == right.word.ids.base
+                    && left.word.ids.user == right.word.ids.user
+            });
+            combined.truncate(ABBREVIATION_ROWS);
+            *app_rows = combined;
+        }
+        lookup.resident = Some(resident);
+        lookup
+    }
+
+    fn app_word(&self, mut word: Lexeme<'a>) -> Lexeme<'a> {
+        if word.ids.app.is_none() {
+            word.ids.app = self.app_ids.get(&word.ids).copied();
+        }
+        word
+    }
+
+    fn query(&self, language: Language) -> (Rows<'_, 'a>, Query<'_, '_, 'a>) {
+        let resident = self.resident.as_deref().unwrap_or(self);
+        let base = resident.entries[language as usize].as_slice();
+        let app = if self.resident.is_some() {
+            self.entries[language as usize].as_slice()
+        } else {
+            &[]
+        };
+        (
+            Rows { base, app },
+            Query {
+                base: resident.prefixes[language as usize].query(base),
+                app: self.prefixes[language as usize].query(app),
+            },
+        )
     }
 
     pub(super) fn personal(phrases: &[PersonalPhrase<'a>], config: EngineConfig) -> Self {
@@ -266,7 +402,10 @@ impl<'a> Lookup<'a> {
             correction_config: config.pinyin_correction,
             entries,
             abbreviated: HashMap::new(),
-            correction_order: None,
+            correction_order: OnceLock::new(),
+            resident: None,
+            app_ids: HashMap::new(),
+            aliases: HashMap::new(),
             prefixes: Default::default(),
         }
     }
@@ -280,8 +419,7 @@ impl<'a> Lookup<'a> {
         limit: usize,
         mut emit: impl FnMut(Match<'a>),
     ) {
-        let mut rows = self.entries[language as usize].as_slice();
-        let mut prefixes = self.prefixes[language as usize].query(rows);
+        let (mut rows, mut prefixes) = self.query(language);
         for (depth, &byte) in input.spelling(language)[start..limit].iter().enumerate() {
             if byte == 0 {
                 break;
@@ -292,22 +430,25 @@ impl<'a> Lookup<'a> {
             }
             let length = depth + 1;
             let end = start + length;
-            let exact = rows.partition_point(|row| row.spelling.len() == length);
+            let (terminals, _) = rows.terminals(length);
             let eligible = if end == input.len() {
                 rows
             } else {
-                &rows[..exact]
+                Rows {
+                    base: terminals,
+                    app: &[],
+                }
             };
             let mut separators = input.separators(start, end).peekable();
             let first_separator = separators.peek().copied();
             let english = language == Language::English;
             if english
                 && first_separator.is_some_and(|cut| cut < length)
-                && rows[0].word.personal.is_none()
+                && rows.first().unwrap().word.personal.is_none()
             {
                 break;
             }
-            for row in eligible {
+            eligible.visit(|row| {
                 let missing = row.spelling.len() - length;
                 let permits_separators = if row.word.personal.is_some() {
                     let required = row
@@ -337,7 +478,7 @@ impl<'a> Lookup<'a> {
                 {
                     emit(Match {
                         end,
-                        word: row.word,
+                        word: self.app_word(row.word),
                         missing,
                         reading: row.reading,
                         abbreviated: false,
@@ -345,8 +486,8 @@ impl<'a> Lookup<'a> {
                         correction_kind: None,
                     });
                 }
-            }
-            rows = &rows[exact..];
+            });
+            rows = rows.remaining(length);
         }
         if language == Language::Chinese {
             for end in (start + 2)..=limit.min(start + 7) {
@@ -354,7 +495,11 @@ impl<'a> Lookup<'a> {
                 if key.contains(&0) {
                     break;
                 }
-                let Some(rows) = self.abbreviated.get(key) else {
+                let Some(rows) = self.abbreviated.get(key).or_else(|| {
+                    self.resident
+                        .as_ref()
+                        .and_then(|resident| resident.abbreviated.get(key))
+                }) else {
                     continue;
                 };
                 let separators = input.separators(start, end);
@@ -365,7 +510,7 @@ impl<'a> Lookup<'a> {
                     {
                         emit(Match {
                             end,
-                            word: row.word,
+                            word: self.app_word(row.word),
                             missing: 0,
                             reading: row.reading,
                             abbreviated: true,
@@ -377,6 +522,34 @@ impl<'a> Lookup<'a> {
             }
         }
     }
+}
+
+fn entry_order(left: &Entry<'_>, right: &Entry<'_>) -> std::cmp::Ordering {
+    left.spelling
+        .cmp(&right.spelling)
+        .then_with(|| left.word.text.cmp(right.word.text))
+        .then_with(|| left.reading.cmp(right.reading))
+        .then_with(|| {
+            left.word
+                .ids
+                .base
+                .map(|id| id.0)
+                .cmp(&right.word.ids.base.map(|id| id.0))
+        })
+        .then_with(|| {
+            left.word
+                .ids
+                .user
+                .map(|id| id.0)
+                .cmp(&right.word.ids.user.map(|id| id.0))
+        })
+        .then_with(|| {
+            left.word
+                .ids
+                .app
+                .map(|id| id.0)
+                .cmp(&right.word.ids.app.map(|id| id.0))
+        })
 }
 
 fn add_abbreviations<'a>(

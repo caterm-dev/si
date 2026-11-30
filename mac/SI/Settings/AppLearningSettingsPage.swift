@@ -9,7 +9,7 @@ struct AppLearningSettingsPage: View {
     var body: some View {
         SettingsGroup("App Learning") {
             Toggle("Enable App Learning", isOn: $settings.enabled)
-            Text("Mouse movement, scrolling or keyboard activity triggers an eligible foreground app text sample through Accessibility, at most once every 30 seconds. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. These models do not affect candidates yet.")
+            Text("Mouse movement, scrolling or keyboard activity triggers an eligible foreground app text sample through Accessibility, at most once every 30 seconds. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. While enabled, SI uses the current app’s saved words and word grams for conversion and ranking.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             if settings.enabled && !settings.permissionGranted {
@@ -30,7 +30,7 @@ struct AppLearningSettingsPage: View {
             }
         }
         SettingsGroup("Saved App Data") {
-            Text("Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and keeps saved models.")
+            Text("Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and use of saved models, keeping the files.")
                 .font(.callout).foregroundStyle(.secondary)
             ForEach(settings.profiles) { profile in
                 AppLearningProfileRow(bundle: profile.bundle, words: profile.words, grams: profile.grams,

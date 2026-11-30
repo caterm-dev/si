@@ -48,6 +48,7 @@ struct SettingsView: View {
         .background(Color(nsColor: .textBackgroundColor))
         .frame(minWidth: 760, minHeight: 520)
         .toggleStyle(.switch)
+        .environment(\.locale, L10n.locale)
     }
 }
 

@@ -28,6 +28,13 @@ public actor AppLearningStore {
 
     public func generation() -> UInt64 { epoch }
 
+    public func conversionModel(bundle: String, userModel: SentenceLearningModel?) throws -> SentenceLearningModel? {
+        let directory = directory(for: bundle)
+        guard FileManager.default.fileExists(atPath: directory.path) else { return nil }
+        try validateRoot()
+        return try SentenceLearningModel.loadApp(at: directory, bundle: bundle, userModel: userModel)
+    }
+
     public func openData(bundle: String) throws -> UUID {
         try validateRoot()
         guard let reader = RustAppLearningData(directory: directory(for: bundle), bundle: bundle) else { throw Failure.storage }

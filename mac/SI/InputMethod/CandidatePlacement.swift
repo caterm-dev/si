@@ -2,6 +2,8 @@ import Foundation
 import CoreGraphics
 
 enum CandidatePlacement {
+    static let minimumWidth: CGFloat = 480
+
     struct Screen {
         let frame: CGRect
         let visibleFrame: CGRect
@@ -25,9 +27,9 @@ enum CandidatePlacement {
 
     // InputMethodKit and AppKit already supply screen points; never apply a Retina scale here.
     static func availableWidth(at anchor: CandidateAnchor) -> CGFloat {
-        // NSWindow rounds its size in screen points. Round down so the final
-        // window cannot grow past a fractional remaining-width boundary.
-        max(1, min(anchor.screen.visibleFrame.width,
+        // Round down the remaining space for NSWindow's screen-point sizing.
+        // When it is narrower than the minimum, placement shifts the window left.
+        max(minimumWidth, min(anchor.screen.visibleFrame.width,
                    anchor.screen.visibleFrame.maxX - anchor.rect.minX).rounded(.down))
     }
 
@@ -36,14 +38,17 @@ enum CandidatePlacement {
               preferredSize.width > 0, preferredSize.height > 0 else { return nil }
         let available = anchor.screen.visibleFrame
         guard available.width > 0, available.height > 0 else { return nil }
-        let size = CGSize(width: min(preferredSize.width, availableWidth(at: anchor)),
+        let size = CGSize(width: max(minimumWidth, min(preferredSize.width, availableWidth(at: anchor))),
                           height: min(preferredSize.height, available.height))
+        // Preserve the minimum width by moving the window left at the right edge.
+        // A display narrower than the minimum keeps the full width at its left edge.
+        let x = min(max(anchor.rect.minX, available.minX), max(available.minX, available.maxX - size.width))
         let below = anchor.rect.minY - size.height
         // Prefer below the line, but keep an expanded panel above it when the
         // bottom edge would be clipped by the display or Dock. If neither side
         // fits, keep the full frame within the display's visible vertical bounds.
         let preferredY = below >= available.minY ? below : anchor.rect.maxY
         let y = min(max(preferredY, available.minY), available.maxY - size.height)
-        return CGRect(x: anchor.rect.minX, y: y, width: size.width, height: size.height)
+        return CGRect(x: x, y: y, width: size.width, height: size.height)
     }
 }

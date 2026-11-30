@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod app_index_tests;
 mod cache;
 mod context;
 mod input;
@@ -10,6 +12,7 @@ mod search;
 mod start_competition;
 
 use si_lexicon::{IndexId, WordId};
+use std::sync::Arc;
 
 use self::input::Input;
 use self::lookup::Lookup;
@@ -171,7 +174,7 @@ impl CorrectionSensitivity {
 pub struct CandidateEngine<'a> {
     config: EngineConfig,
     pinyin_correction: Option<CorrectionSensitivity>,
-    lookup: Lookup<'a>,
+    lookup: Arc<Lookup<'a>>,
     scoring: Scoring<'a>,
     context: Option<context::Context<'a>>,
 }
@@ -187,23 +190,92 @@ impl<'a> CandidateEngine<'a> {
         user: Option<&'a EngineResources>,
         config: EngineConfig,
     ) -> Self {
-        let lookup = Lookup::new(base.lexicon(), user.map(EngineResources::lexicon), config);
-        let scoring = Scoring::new(base, user, config);
+        Self::with_app_config(base, user, None, config)
+    }
+
+    /// Independent resources for the active app only. Counts and word IDs stay local
+    /// to each paired lexicon/gram snapshot; conversion performs no resource I/O.
+    pub fn with_app(
+        base: &'a EngineResources,
+        user: Option<&'a EngineResources>,
+        app: Option<&'a EngineResources>,
+    ) -> Self {
+        Self::with_app_config(base, user, app, EngineConfig::default())
+    }
+
+    pub fn with_app_config(
+        base: &'a EngineResources,
+        user: Option<&'a EngineResources>,
+        app: Option<&'a EngineResources>,
+        config: EngineConfig,
+    ) -> Self {
+        let resident = Self::indexed(base, user, None, config);
+        if let Some(app) = app {
+            resident.app_snapshot(app)
+        } else {
+            resident
+        }
+    }
+
+    fn indexed(
+        base: &'a EngineResources,
+        user: Option<&'a EngineResources>,
+        app: Option<&'a EngineResources>,
+        config: EngineConfig,
+    ) -> Self {
+        let lookup = Lookup::new(
+            base.lexicon(),
+            user.map(EngineResources::lexicon),
+            app.map(EngineResources::lexicon),
+            config,
+        );
+        let scoring = Scoring::with_app(base, user, app, config);
         let user_with_grams = user.filter(|user| user.grams().is_some());
-        let context = (base.grams().is_some() || user_with_grams.is_some()).then(|| {
-            context::Context::new(
+        let app_with_grams = app.filter(|app| app.grams().is_some());
+        let context = Some({
+            context::Context::with_app(
                 base.lexicon(),
                 user_with_grams.map(EngineResources::lexicon),
+                app_with_grams.map(EngineResources::lexicon),
                 config.field_context,
             )
         });
         Self {
             config,
             pinyin_correction: None,
-            lookup,
+            lookup: Arc::new(lookup),
             scoring,
             context,
         }
+    }
+
+    /// Prepare an immutable active-app view, sharing the resident base/user lookup,
+    /// correction index, base statistics and written-text segmentation tables.
+    /// Call off the key-event path. Existing snapshots remain valid independently.
+    pub fn app_snapshot(&self, app: &'a EngineResources) -> Self {
+        self.prepare_pinyin_correction();
+        let scoring = self.scoring.app_snapshot(app);
+        let (base, user) = self.scoring.lexicons();
+        let lookup = Lookup::app_snapshot(
+            Arc::clone(&self.lookup),
+            base,
+            user,
+            app.lexicon(),
+            self.config,
+        );
+        let context = self
+            .context
+            .as_ref()
+            .map(|context| context.app_snapshot(app.lexicon()));
+        let mut result = Self {
+            config: self.config,
+            pinyin_correction: None,
+            lookup: Arc::new(lookup),
+            scoring,
+            context,
+        };
+        result.set_correction_sensitivity(self.pinyin_correction);
+        result
     }
 
     /// Enable bounded Pinyin typo suggestions. Disabled by default.
@@ -229,7 +301,7 @@ impl<'a> CandidateEngine<'a> {
     }
 
     /// Prepare the immutable index before requesting correction on a shared engine.
-    pub fn prepare_pinyin_correction(&mut self) {
+    pub fn prepare_pinyin_correction(&self) {
         self.lookup
             .prepare_corrections(|word| self.scoring.unigram(word).personalized);
     }
@@ -451,8 +523,9 @@ impl Language {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 struct WordIds {
     base: Option<WordId>,
     user: Option<WordId>,
+    app: Option<WordId>,
 }

@@ -10,7 +10,7 @@ typedef struct SICandidates SICandidates;
 typedef struct SIPrecedingTextCache SIPrecedingTextCache;
 typedef struct SIAppLearning SIAppLearning;
 size_t si_app_learning_snapshot_byte_limit(void);
-/* Storage-only app model. No candidate search connection. Confine a handle to one worker.
+/* App-model writer. Conversion snapshots use si_engine_load_app. Confine a handle to one worker.
    Observe offsets are UTF-8 bytes; count == 0 accepts NULL buffers and clears the previous snapshot.
    Returns -1 = error, 0 = no new observations, 1 = published. */
 SIAppLearning *si_app_learning_open(const SIEngine *engine, const char *directory, const char *bundle);
@@ -137,6 +137,9 @@ bool si_engine_user_entry(const SIEngine *engine, size_t offset, SIUserEntryView
 bool si_engine_edit_user_entry(const char *profile, const SIUserEntryView *old_entry,
                                const SIUserEntryView *new_entry);
 bool si_engine_load_user(const SIEngine *engine, const char *profile, SIEngine **out);
+/* Background-only locked read of an existing app pair. Owns out independently of engine.
+   Shares resident base/user query indexes, statistics and model resources; prepares only app data. */
+bool si_engine_load_app(const SIEngine *engine, const char *directory, const char *bundle, SIEngine **out);
 /* Up to 32 nonempty UTF-8 submissions totaling at most 128 KiB, with exclusive byte end offsets. */
 bool si_engine_ingest_user(const SIEngine *engine, const char *profile, const char *batch_id,
                            const uint8_t *text, size_t length, const size_t *ends, size_t count);

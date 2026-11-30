@@ -508,89 +508,69 @@ highlighted for each edited composition.
 
 ## Candidate positioning
 
-`CandidatePlacementTests` covers fixed placement within a line, wrapping and
-deleting across multiple lines, and growing fields with unchanged caret screen
-height. It also covers overlapping rectangles, sparse wrap geometry, UTF-16
-grapheme probes, unavailable and obsolete geometry, prefix remainders, capture
-reset, resizing, exact bottom-edge fits, below/above placement, vertical clamping,
-and global display coordinates.
+`CandidatePlacementTests` covers one fixed composition anchor across typing,
+deleting, displayed segmentation changes, visual wrapping and caret movement,
+including supplementary characters and right-to-left spelling. It also covers
+unavailable initial geometry and recovery, prefix remainders, capture reset,
+resizing, exact bottom-edge fits, below/above placement, vertical clamping and
+global display coordinates. The `xian zai wo men fenc` / `xian zai wo men fen ci`
+regression keeps the same anchor when later coordinates move right, wrap left,
+overlap vertically or become unavailable. There is no character search or visual-
+line classification to run during an anchored composition.
 `CandidateGeometryReaderTests` covers an on-screen inline placeholder being
-overridden by verified document geometry, initial selection and marked UTF-16
-positions, unsupported/mismatched document responses, malformed subnormal
-rectangles, empty-field post-layout recovery, and obsolete host calls. Placement
-tests also cover replacing an initial placeholder on the same line, retaining
-the validated start across edits/prefixes, and reset for the next composition.
-`CandidatePanelOwnershipTests` covers a focus switch between rendering and display,
-and actual AppKit panel placement while candidate widths and expansion change.
-A visible expansion near the bottom flips above the line before deferred placement;
-collapse returns below, retaining candidate order/selection and every row/control
-within the panel.
-`CandidateWidthTests` covers each reduction from six columns to one, expansion
-at a reduced count, restored width, unchanged candidate order/selection, mouse
-and digit agreement, fractional remaining width, exact oversized text, and the 480-point preferred minimum with a smaller-screen cap. Visible-refresh cases alternate candidate lengths in compact and expanded layouts, checking that the current text fits before deferred host positioning.
-`CandidateSelectionTests` covers paging through every choice, including literal
-input, at each column count in both layouts.
+overridden by verified document geometry, document-relative UTF-16 positions,
+unsupported/mismatched document responses, malformed subnormal rectangles,
+empty-field post-layout capture, and obsolete host calls.
+`CandidatePanelOwnershipTests` covers focus ownership and actual AppKit panel
+placement while candidate widths and expansion change. A visible expansion near
+the bottom flips above the anchor before deferred placement; collapse returns
+below, retaining candidate order/selection and every row/control within the panel.
+`CandidateWidthTests` covers six-to-one column fitting, candidate order/selection,
+mouse/digit agreement, fractional remaining width, oversized labels and the
+hard 480-point minimum, including leftward window adjustment at the right edge
+and deliberate overflow on displays narrower than the minimum.
+`CandidateSelectionTests` covers paging through all choices, including literal
+input, at each column count.
 
-On an intentionally installed Debug build, type synthetic Pinyin such as
-`dangqian` in a new Claude Desktop composer, the Chrome address bar, a Chrome
-web input, Safari, Notes, TextEdit, VS Code, Terminal and a WeChat draft. Separately
-check a WeChat Moments reply field near the bottom of its window: the first
-candidate panel and subsequent edits must stay next to that reply's visual line,
-without jumping to the top of the window. Repeat after closing/reopening the reply
-and switching between replies and the normal chat composer. Check
-that the panel first appears at the composition start. In WeChat, start with a
-completely empty chat composer and type `dd`; repeat after literal text, deleting
-all text, cancelling, confirming a prefix, and moving the window. The first panel
-must stay beside the marked spelling rather than the screen's lower-left corner.
-Repeat in TextEdit and a browser field. In Chrome and Codex, place the
-caret within a long line of synthetic text. Type until the marked spelling wraps,
-delete back across the wrap, and move the caret with Home and End. Verify that
-the panel moves to the earliest available position on the new visual line when
-spelling wraps. It should stay fixed while typing within that line and return to
-the earlier line on deletion or caret movement back across the wrap. In an
-expanding bottom-aligned composer,
-verify this also works when adding a line moves existing text upward while the
-caret's screen height stays unchanged. Type continuously without Return: a visual
-wrap must work even when the spelling itself contains no newline. Repeat with
-ASCII digits and underscores, and when geometry is available only for occasional
-characters. The geometry log includes document-relative range probes before inline
-fallback probes when the host exposes a matching marked range. In the geometry log, check whether a
-leftward caret rectangle and an older, farther-right rectangle overlap. The
-panel should move to the caret's line even when intermediate probes are zero.
-In each host, try rapid typing, a new line,
-the end of existing text, and starting another composition after moving the
-window. Confirm several prefixes with Space, numbers and mouse. Check that
-the panel stays fixed within the remainder's current line and follows subsequent
-wraps to the next line's start.
-Finish or cancel the manually confirmed remainder, then start a new
-composition and verify its new position. Repeat on a connected external
-display. Check that expand/collapse, paging and changing candidate widths keep
-the same horizontal line anchor, including near the bottom and right
-edges. With enough room below, the panel stays below the line. When expansion
-would cross the visible bottom edge, it must move above the line with every row
-and the collapse control visible. Collapse returns below if the compact strip fits.
-If both sides are too short, the panel stays within the visible vertical bounds.
-Near the right edge, vary candidate lengths and verify the row reduces
-from six candidates down to one before truncating a single oversized label.
-The panel must stay at the same line anchor and within the visible right edge.
-Confirm each displayed digit and mouse choice, page through the entire shortlist
-including literal input, expand/collapse, and move to a new line with more width.
-The count can grow again when space permits; all choices retain engine order.
-A short candidate should use a 480-point panel when there is room, and a narrower
-panel when fewer than 480 points remain on the screen.
-Type and delete rapidly while candidates grow and shrink. With sufficient screen space, the first choice must not briefly truncate in the previous window width before placement catches up. Repeat in compact and expanded layouts. Check light/dark appearance, keyboard focus and VoiceOver row/column descriptions.
-Repeat near the Dock and on an external display with a different global origin.
-The panel must use that display’s visible bounds when choosing above or below.
-Moving the mouse, moving
-the host window or disconnecting a display must not introduce mouse or previous-
-client fallback positions. When initial geometry is unavailable, only usable
-geometry at inline offset zero after marked-text layout may establish the start.
-If that remains unavailable, the panel must stay hidden; a later caret or mouse
-position must never substitute for it. Delete the entire
-spelling, press Escape, commit, switch focus and enable
-a direct-input rule in separate compositions. A queued update must not restore
-a dismissed panel or position it for another client. Exercise a shortcut during
-composition to check that focus and host routing are preserved.
+On an intentionally installed Debug build, use synthetic Pinyin in a new Codex or
+Claude composer, a Chrome web input/address bar, Safari, Notes, TextEdit, VS Code,
+Terminal and a WeChat draft or Moments reply. Start from an empty field with `dd`,
+then repeat after literal text, deleting all text, cancellation and prefix
+confirmation. The first panel must appear beside the composition start after
+marked-text layout, never at a provisional empty-field placeholder. Repeat after
+closing/reopening a field and moving the host window before a new composition.
+When start geometry is unavailable, the panel must stay hidden and retry only
+inline zero on a later refresh; another character or the mouse cannot supply it.
+
+Type `xianzaiwomenfenci`, deleting and retyping the final `i`. Segmentation may
+change from `fenc` to `fen ci`, but the captured anchor must remain unchanged.
+Continue until the marked text wraps, delete back and use Home/End: the panel
+must keep the same screen anchor for the entire composition, including in an
+expanding bottom-aligned field. Repeat with digits, underscores and supplementary
+characters. Moving or scrolling the host while composing also leaves this anchor
+fixed. Commit or cancel, then start another composition and verify a fresh anchor
+at the current insertion point. This policy deliberately does not follow visual
+line changes, scrolling or host-window movement during a composition.
+
+Confirm prefixes with Space, digits and mouse. The remainder must preserve the
+original anchor through later edits and wraps. Check compact/expanded layouts,
+keyboard use, VoiceOver, light/dark appearance and focus. Near the Dock, expansion
+may flip above the same anchor and collapse may return below it. With neither
+side tall enough, the window must stay within visible vertical bounds. Near the
+right edge, the window must shift left to retain at least 480 points without
+changing the saved anchor. Longer candidates must reduce columns before truncating
+one label. A display narrower than 480 points must retain the full width at its
+visible left edge, even when that extends beyond its right edge. Check every displayed digit and mouse
+choice, page through the shortlist including literal input, then start a new
+composition with more horizontal space and verify columns can grow again.
+Candidate-width changes must lay out current text before deferred placement.
+Repeat on an external display, including one with a negative global origin.
+
+Delete the entire spelling, press Escape, commit, switch focus and enable a
+direct-input rule in separate compositions. A queued update must not restore a
+dismissed panel or capture a position for another client. Check shortcuts and
+host event routing. Automated tests and builds do not establish these native
+host behaviors; record which hosts were actually checked.
 
 Enable geometry logging in the Debug build with the following preference. If
 needed, restart the Debug input method to pick up the preference. Type in a
@@ -649,6 +629,14 @@ not establish live ChatGPT, browser or other host compatibility.
 2. Use the sidebar with the mouse and keyboard. Confirm selection and the page heading agree, the detail pane scrolls independently, and switching pages starts at the heading. Search for “punctuation”, “export”, “screen recording” and “标点” in the corresponding interface languages. Check a search with no matches, clear it with Escape or the clear button, and verify the full sidebar returns.
 3. Visit Personal Phrases, Personal Learning and Input History. Confirm each management sheet opens and closes, each consent switch is independent, and canceling clear confirmations and export panels leaves stored data intact. Use synthetic data. Check the two experimental permission statuses and the update availability in **About SI**.
 4. Repeat in English and Simplified Chinese at the minimum window size, in light and dark appearances and with Increase Contrast. With VoiceOver, confirm the sidebar selection, page and group headings, control labels and switch values are announced. Check keyboard focus on returning from management sheets.
+
+### Display language
+
+Run `./scripts/test.sh --filter 'InterfaceLanguageSettingsTests|LocalizationTests|CandidateDescriptionTests'` for language persistence, invalid-value fallback, matching translations/format arguments, unchanged input-language/consent settings and exact user-text preservation.
+
+Open **System → UI** and find **Display language** with **Follow System**, **中文（简体）** and **English**. Select each option using the keyboard and mouse. The default is Follow System; a changed choice is saved immediately and shows a restart reminder. Returning to the running choice removes the reminder. Close/reopen Settings before restarting and confirm that the pending choice and reminder remain. After a normal SI restart, check Settings, its management sheets, Saved App Data windows, input-menu actions, candidate descriptions and accessibility labels for the chosen language. Follow System must return to macOS app-language negotiation (including English fallback for unsupported preferences). Changing display language must leave input languages, composition behavior, direct-input rules, learning/history consent and saved personal data unchanged. Do not launch built and installed copies together or restart an active composition. Repeat at minimum window size in light/dark appearance, with keyboard navigation and VoiceOver. Native installed input-menu/host and VoiceOver checks remain manual.
+
+On November 30, 2026, the display-language revision passed the unsigned Debug app build, localization plist validation and all nine focused settings/localization/candidate-description tests. The full Swift run reported 46 issues (including eight known issues) in Input History restore, candidate presentation and vocabulary/ranking; it did not pass. An isolated renderer using the production UI page and sidebar verified the 760×520 minimum layout in English and Simplified Chinese, light/dark appearance, the pending restart reminder, explicit language overrides and Follow System negotiation with English fallback. It did not start an IMK server, read host text or change SI preferences. No installation, native input-menu/host interaction, keyboard or VoiceOver verification was performed.
 
 ## Input-menu language switches
 
@@ -722,6 +710,20 @@ After removing the temporary inspection tools, the Debug app build and localizat
 
 ## App Learning
 
+The November 30, 2026 shared-index follow-up passed the Rust workspace tests, Cargo formatting, strict workspace/all-target Clippy, 33 focused Swift App Learning/Sentence Learning/localization tests and the unsigned Debug app build. Four Rust engine regressions compare the sparse and eager paths across corrections with over 128 homophones, aliases, abbreviation limits, mixed/whole/prefix requests, disabled languages, context, exact source spans, written-text segmentation and tied history scores. They also alternate app snapshots with conflicting grams and equal numeric IDs, share a preceding-text cache, query concurrently and release the resident engine. A bridge regression closes the source handle before converting through the derived app handle. The full Swift run still reported the previously recorded 46 issues (including eight known issues) in history restore, presentation ordering and vocabulary/ranking; it did not pass. Installed host typing, keyboard/VoiceOver and native appearance were not verified, and SI was not installed or restarted.
+
+A one-off C ABI harness linked the app's Release Rust library and measured `si_engine_load_app` with the current 104,723,800-byte main lexicon, 67,010,360-byte base gram file and synthetic user/app profiles. Each case used 1,000 global-user words and five repetitions on the local arm64 machine with resident main/user structures and warm filesystem caches. The measured interval includes locked app-pair reading/validation and decoder preparation; it excludes initial main/user loading, actor queue wait, old-handle disposal and host UI work. No private profile or live app text was read. The app fixtures contain synthetic ASCII words with 294/2,994/29,994 gram rows respectively; they do not establish timings for arbitrary Chinese-heavy, maximum-size or cold models.
+
+| App words | Previous median | Shared-index median |
+| --- | --- | --- |
+| 100 | 1,574.183 ms | 0.270 ms |
+| 1,000 | 1,620.331 ms | 1.825 ms |
+| 10,000 | 1,709.933 ms | 16.455 ms |
+
+The harness, synthetic profiles and raw before/after/comparison JSON remain local under ignored `.build/app-index-timing/`. Repeating an app switch still loads that app's saved pair; the optimization shares main/user structures rather than retaining an unbounded collection of app decoders. App profiles with many resident homophones or aliases require larger sparse replacement groups. Representative host latency and ranking quality remain unverified.
+
+On November 30, 2026, the conversion integration passed the Rust workspace tests (including three new three-resource conversion fixtures), Cargo formatting, strict workspace/all-target Clippy, the unsigned Debug app build and 33 focused Swift App Learning/Sentence Learning/localization tests. Fixtures cover app-only and global-user words, mixed decoding, exact umlaut-alias prefix spans, independent probability interpolation, bounded overlapping gram orders, internal/preceding-field grams, deterministic results and original literals. Four new Swift settings tests cover current-app isolation, the existing consent switch, use without AX permission, obsolete-load rejection, update/global-user replacement, deletion/clear, secure suppression and visible corrupt-model fallback preserving saved bytes. The full Swift run reported 46 issues, including eight known issues, in the same history-restore/presentation/vocabulary-ranking suites as the previous recorded totals; it did not pass. No installation, live host typing, native Settings keyboard/VoiceOver or appearance checks were performed for this revision.
+
 Run `./scripts/test.sh --filter AppLearningTextContentTests` for the static-text name fallback. Synthetic fixtures cover title-only/description-only messages, original value priority, attributed and exact Unicode/whitespace preservation, missing data, real read-error propagation and no name fallback for editable fields, list markers, buttons or containers. An isolated executable using the production capture/helper sources and synthetic AX substitutes also checks title/description-only message traversal, excluded button subtrees, hidden/secure text, input placeholders, paragraph joining, 6,000 nodes, 1,000 nested groups, exact 512-KiB acceptance and rejection of oversized value/fallback text. No real chat content belongs in these fixtures.
 
 For native verification, use a synthetic chat/document in WeChat or another provider exposing static text via its accessible name. Verify title-only and description-only body text enters the app model after an eligible sample, while button labels and empty-input placeholders do not. Compare exact attributes when possible; a formatted Computer Use AX tree can show body text without identifying whether it came from AXValue, AXTitle or AXDescription. The November 30, 2026 compatibility change addresses the value-only omission, but the reported WeChat message's underlying attribute and installed sampling behavior remain unverified because the standalone diagnostic process lacks AX permission. Do not infer SI's permission status from that independent process. The five new Swift tests (including six role cases), the isolated production-traversal synthetic checks and the Debug app build passed. The full Swift suite completed with the same 46 reported issues, including eight known issues, in Input History restore, presentation ordering and vocabulary/ranking suites as the preceding browser revision. No installation or real AX capture was performed for this change.
@@ -734,7 +736,7 @@ For **View Data…**, use synthetic app models and verify a separate resizable w
 
 On November 29, 2026, the data-browser revision passed all 24 Rust app-model tests (including six new inspection/deletion fixtures), the full Rust workspace tests, strict workspace/all-target Clippy, Cargo format checks, the Debug app build and focused Swift App Learning/application discovery/localization suites (including five new browser/storage tests). The full Swift run still reported 46 issues including eight known issues in Input History restore, presentation ordering and core vocabulary/ranking expectations; the new browser and deletion suites passed. An isolated synthetic renderer (no IMK server or real app reads) generated vocabulary/gram views in English/Simplified Chinese and light/dark appearance. Final 760×480 minimum-size vocabulary/gram snapshots were visually inspected, including selected rows and full count-sort labels. No input-method installation, native keyboard interaction, live host or VoiceOver verification was performed for this revision.
 
-Run `cargo test --locked -p si-engine resources::user::app --lib`, `./scripts/test.sh --filter 'AppLearning|LocalizationTests'`, the full documented Cargo/Swift checks and `./scripts/build.sh`. Also run `cargo test --locked -p si-engine resources::learning_config --lib` for `[app]` parsing/default/validation checks. Rust synthetic fixtures cover configured maximum gram orders, custom snapshot byte limits with preservation on overflow, paired model pruning, lower-capacity reopen, impossible-capacity preservation and interrupted pruned publication, unchanged/reordered snapshots, previous-only paragraph occurrence differences, append-only edits, complete empty snapshots, restart behavior, fixed private files, stale writers/capacities, legacy a/b migration, interrupted publication boundaries, retry idempotence and corrupt staging rejection. Swift fixtures cover activity-triggered first sampling, continuous activity throttling, cooldown event discard, idle periods, delayed polls, restart cooldown preservation, invalid idle durations, independent default-off consent, permission gating, pause/retry, separate app directories, fixed paired files, empty snapshots, per-app/global clear and rejection of pre-clear captures. Models have no candidate-search connection.
+Run `cargo test --locked -p si-engine resources::user::app --lib`, `./scripts/test.sh --filter 'AppLearning|LocalizationTests'`, the full documented Cargo/Swift checks and `./scripts/build.sh`. Also run `cargo test --locked -p si-engine resources::learning_config --lib` for `[app]` parsing/default/validation checks. Rust synthetic fixtures cover configured maximum gram orders, custom snapshot byte limits with preservation on overflow, paired model pruning, lower-capacity reopen, impossible-capacity preservation and interrupted pruned publication, unchanged/reordered snapshots, previous-only paragraph occurrence differences, append-only edits, complete empty snapshots, restart behavior, fixed private files, stale writers/capacities, legacy a/b migration, interrupted publication boundaries, retry idempotence and corrupt staging rejection. Swift fixtures cover activity-triggered first sampling, continuous activity throttling, cooldown event discard, idle periods, delayed polls, restart cooldown preservation, invalid idle durations, independent default-off consent, permission gating, pause/retry, separate app directories, fixed paired files, empty snapshots, per-app/global clear and rejection of pre-clear captures. App models participate in candidate search only while Enable App Learning is on.
 
 The activity-triggered revision uses a 10-second HID-idle poll and a separate global 30-second capture cooldown. The Debug app build and all 15 focused App Learning/activity/settings/storage/localization tests passed. Six timing fixtures cover idle periods, activity anywhere within a 10-second check window, continuous activity limited to starts at seconds 10/40/70/100, cooldown event discard, delayed checks, restart preservation and invalid idle durations. The full Swift run reported the same failing suites and issue counts as the preceding temporary-tool cleanup baseline (ranking/vocabulary expectations and Input History restore). No installation, actual hardware-input category checks or native host/VoiceOver verification was performed.
 
@@ -746,7 +748,7 @@ On November 27, 2026, the 512-KiB/64-MiB revision passed all 12 focused Rust app
 
 On an intentionally installed signed build, open **Personal Data → App Learning** in English/Simplified Chinese, with keyboard/VoiceOver and light/dark appearance. With AX trust missing, enabling must show explicit Settings actions and create no model. Grant/refresh permission, return to a synthetic TextEdit document with SI selected and move the mouse, scroll or type. Verify that the first eligible sample can start at the next 10-second activity poll without waiting 30 seconds. Exercise each input category, mouse dragging and modifier keys separately. During continuous activity, starts must be at least 30 seconds apart, globally across apps. Stop activity before the cooldown ends: no deferred sample should run at or after expiry; a fresh action is required. Leave the computer idle past multiple intervals: no AX reads should start. Retry and disable/re-enable within a cooldown must not bypass it; a disabled feature must stop activity polling. No Input Monitoring prompt or global input event capture should appear. Verify exactly one fixed pair/meta set per app (plus the lock file), 0700/0600 permissions, and no `.pending`/`.publishing` after success. After the cooldown, trigger another sample without changing document text: counts/revision must remain unchanged. Reorder paragraphs without adding occurrences: counts must remain unchanged. Verify snapshots over 512 KiB skip the entire sample and keep the last comparison/model; under-limit snapshots with more than 256 paragraphs must remain eligible. Model updates over the combined 64-MiB limit must automatically prune low-count grams, then low-count words/aliases if needed, and publish a valid pair plus metadata within the limit without pausing sampling. Verify counts/metadata after reopening and retrying the same sample; counts must not duplicate. A lower configured limit must prune an existing valid model when enabled/opened, while corrupt models or limits too small for empty headers/metadata still fail visibly without silently replacing saved data. There should be no separate word/gram/app-count caps. Add or edit a paragraph: only new text is ingested and old counts remain. Sample a complete empty document and then reintroduce a paragraph: it should count again. Switch windows within the same app: all compare against the same previous snapshot; there are no per-window caches. Close Settings and verify enabled sampling continues.
 
-Switch between eligible apps and verify isolation. Change focus/direct-input rules, revoke permission, enter secure input or disable/clear during a read: obsolete samples must not publish, deletion must not be undone, and typing must not prompt. Truncated/unsupported reads skip without clearing the previous snapshot. Storage failures visibly pause and offer Retry/Clear. Off/on and normal restart clear previous snapshots but retain the fixed derived models. Existing a/b models must migrate without losing their active counts, and no old generations/pointer should remain after success. Per-app deletion must keep other app/global data; Clear All removes models and temporary publication files. Verify no raw AX/source text is saved and candidate order stays unchanged. Native host AX coverage, permission changes, VoiceOver and installed runtime behavior remain unverified until exercised in the login session. Do not run installed and build copies together.
+Switch between eligible apps and verify isolation. Change focus/direct-input rules, revoke permission, enter secure input or disable/clear during a read: obsolete samples must not publish, deletion must not be undone, and typing must not prompt. Truncated/unsupported reads skip without clearing the previous snapshot. Storage failures visibly pause and offer Retry/Clear. Off/on and normal restart clear previous snapshots but retain the fixed derived models. Existing a/b models must migrate without losing their active counts, and no old generations/pointer should remain after success. Per-app deletion must keep other app/global data; Clear All removes models and temporary publication files. Verify no raw AX/source text is saved. With Enable App Learning on, verify a synthetic app-only word can enter candidates only in its own app; switch apps, disable, delete the word/gram and clear during pending decoder preparation. Old loads must not restore the affected evidence. Without AX permission, existing app models must still work while sampling stays blocked. Secure/direct input must suppress use; missing/corrupt app models must preserve ordinary base/user conversion, with corrupt reads showing an error. Check whole/mixed conversion, prefix remainder editing, Return literal submission, Space/number/mouse selection, focus changes and shortcuts. Decoder completion alone must not reorder an already displayed list; the next edit uses the current snapshot. App statistics must not replace explicit Personal Learning corrections. Native host AX coverage, permission changes, VoiceOver and installed runtime behavior remain unverified until exercised in the login session. Do not run installed and build copies together.
 
 ## App vocabulary
 

@@ -4,6 +4,7 @@ mod addresses;
 mod histories;
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use si_lexicon::{Lexicon, Word, WordId};
 
@@ -39,7 +40,10 @@ pub struct Segment {
 pub struct Segmenter<'a> {
     lexicon: &'a Lexicon,
     user: Option<&'a Lexicon>,
-    entries: Vec<Entry<'a>>,
+    entries: Arc<Vec<Entry<'a>>>,
+    overlay: Vec<Entry<'a>>,
+    total: f64,
+    normalize_inherited: bool,
     unknown_score: f64,
 }
 
@@ -54,6 +58,7 @@ struct Entry<'a> {
     text: &'a str,
     kind: SegmentKind,
     score: f64,
+    mass: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -127,6 +132,7 @@ impl<'a> Segmenter<'a> {
                 text,
                 kind,
                 score: base_count + user_count.min(USER_COUNT_LIMIT) + 1.0,
+                mass: base_count + user_count.min(USER_COUNT_LIMIT) + 1.0,
             });
             position = end;
         }
@@ -139,7 +145,99 @@ impl<'a> Segmenter<'a> {
         Self {
             lexicon,
             user,
-            entries,
+            entries: Arc::new(entries),
+            overlay: Vec::new(),
+            total,
+            normalize_inherited: false,
+            unknown_score: (0.5 / total).ln() - SEGMENT_PENALTY,
+        }
+    }
+
+    /// Build only changed written forms over a resident base-only segmenter.
+    /// The base table and its precomputed scores remain shared across app switches.
+    pub(crate) fn with_shared_user(base: &Self, user: &'a Lexicon) -> Self {
+        assert!(base.user.is_none());
+        let mut words: Vec<_> = user.words().filter(|word| word.reading.is_some()).collect();
+        words.sort_unstable_by(|left, right| {
+            left.text
+                .cmp(right.text)
+                .then_with(|| left.count.cmp(&right.count))
+        });
+        let mut overlay = Vec::new();
+        let mut total = base.total;
+        for words in words.chunk_by(|left, right| left.text == right.text) {
+            let text = words[0].text;
+            let original = base
+                .entries
+                .binary_search_by_key(&text, |row| row.text)
+                .ok()
+                .map(|index| base.entries[index]);
+            // Match the eager segmenter's count order exactly, including multiple readings.
+            let mut observed: Vec<_> = words
+                .iter()
+                .filter(|word| !is_user_only(base.lexicon, **word))
+                .map(|word| {
+                    let reading = word.reading.expect("paired reading");
+                    let id = base
+                        .lexicon
+                        .find_reading(reading.index, reading.key, word.text)
+                        .expect("paired ID");
+                    (
+                        base.lexicon.word(id).unwrap().count as f64,
+                        word.count as f64,
+                    )
+                })
+                .collect();
+            observed.extend(
+                words
+                    .iter()
+                    .filter(|word| is_user_only(base.lexicon, **word))
+                    .map(|word| (0.0, word.count as f64)),
+            );
+            observed.sort_unstable_by(|left, right| {
+                left.0
+                    .total_cmp(&right.0)
+                    .then_with(|| left.1.total_cmp(&right.1))
+            });
+            let observed: f64 = observed.iter().map(|row| row.1).sum();
+            let additions = words
+                .iter()
+                .filter(|word| is_user_only(base.lexicon, **word))
+                .count();
+            if original.is_none() && additions == 0 {
+                continue;
+            }
+            let kind = match original {
+                Some(row) if additions == 0 => row.kind,
+                Some(_) => SegmentKind::Ambiguous,
+                None if additions == 1 => SegmentKind::UserWord(
+                    words
+                        .iter()
+                        .find(|word| is_user_only(base.lexicon, **word))
+                        .unwrap()
+                        .id,
+                ),
+                None => SegmentKind::Ambiguous,
+            };
+            let mass = original.map_or(1.0, |row| row.mass) + observed.min(USER_COUNT_LIMIT);
+            total += mass - original.map_or(0.0, |row| row.mass);
+            overlay.push(Entry {
+                text,
+                kind,
+                mass,
+                score: 0.0,
+            });
+        }
+        for row in &mut overlay {
+            row.score = (row.mass / total).ln() - SEGMENT_PENALTY;
+        }
+        Self {
+            lexicon: base.lexicon,
+            user: Some(user),
+            entries: Arc::clone(&base.entries),
+            overlay,
+            total,
+            normalize_inherited: base.total != total,
             unknown_score: (0.5 / total).ln() - SEGMENT_PENALTY,
         }
     }
@@ -303,7 +401,9 @@ impl<'a> Segmenter<'a> {
             {
                 return;
             }
-            longest = Some((length, entry.kind, entry.score))
+            if longest.is_none_or(|(old, _, _)| length > old) {
+                longest = Some((length, entry.kind, entry.score));
+            }
         });
         if first.is_ascii_digit() {
             let digits = text.bytes().take_while(u8::is_ascii_digit).count();
@@ -326,29 +426,49 @@ impl<'a> Segmenter<'a> {
     }
 
     fn matches(&self, text: &str, mut visit: impl FnMut(usize, Entry<'a>)) {
-        let mut entries = self.entries.as_slice();
-        for (offset, character) in text.char_indices() {
-            if matches!(character, '\r' | '\n' | '\u{2028}' | '\u{2029}') {
-                break;
+        visit_matches(self.entries.as_slice(), text, |length, mut entry| {
+            if self
+                .overlay
+                .binary_search_by_key(&entry.text, |row| row.text)
+                .is_err()
+            {
+                // Use the same division/log operation as an eager index. Adding a
+                // log-denominator delta changes rounding and can reorder tied paths.
+                if self.normalize_inherited {
+                    entry.score = (entry.mass / self.total).ln() - SEGMENT_PENALTY;
+                }
+                visit(length, entry);
             }
-            let end = offset + character.len_utf8();
-            let unit = &text[offset..end];
-            // Every entry in this range already matches the preceding UTF-8 bytes.
-            let start = entries.partition_point(|entry| &entry.text[offset..] < unit);
-            entries = &entries[start..];
-            let end_of_range =
-                entries.partition_point(|entry| entry.text[offset..].starts_with(unit));
-            entries = &entries[..end_of_range];
-            let Some(&entry) = entries.first() else {
-                break;
-            };
-            let splits_run = text.as_bytes().get(end).is_some_and(|next| {
-                (character.is_ascii_alphabetic() && next.is_ascii_alphabetic())
-                    || (character.is_ascii_digit() && next.is_ascii_digit())
-            });
-            if entry.text.len() == end && !splits_run {
-                visit(end, entry);
-            }
+        });
+        visit_matches(&self.overlay, text, visit);
+    }
+}
+
+fn visit_matches<'a>(
+    mut entries: &[Entry<'a>],
+    text: &str,
+    mut visit: impl FnMut(usize, Entry<'a>),
+) {
+    for (offset, character) in text.char_indices() {
+        if matches!(character, '\r' | '\n' | '\u{2028}' | '\u{2029}') {
+            break;
+        }
+        let end = offset + character.len_utf8();
+        let unit = &text[offset..end];
+        // Every entry in this range already matches the preceding UTF-8 bytes.
+        let start = entries.partition_point(|entry| &entry.text[offset..] < unit);
+        entries = &entries[start..];
+        let end_of_range = entries.partition_point(|entry| entry.text[offset..].starts_with(unit));
+        entries = &entries[..end_of_range];
+        let Some(&entry) = entries.first() else {
+            break;
+        };
+        let splits_run = text.as_bytes().get(end).is_some_and(|next| {
+            (character.is_ascii_alphabetic() && next.is_ascii_alphabetic())
+                || (character.is_ascii_digit() && next.is_ascii_digit())
+        });
+        if entry.text.len() == end && !splits_run {
+            visit(end, entry);
         }
     }
 }
@@ -358,4 +478,79 @@ fn is_user_only(base: &Lexicon, word: Word<'_>) -> bool {
         base.find_reading(reading.index, reading.key, word.text)
             .is_none()
     })
+}
+
+#[cfg(test)]
+mod overlay_tests {
+    use super::*;
+    use si_lexicon::IndexId;
+
+    #[test]
+    fn sparse_written_forms_preserve_eager_segmentation_and_history_scores() {
+        let mut base = Lexicon::new();
+        for (text, reading, count) in [
+            ("一", "yi", 10000),
+            ("天", "tian", 100),
+            ("一天", "yi'tian", 1),
+            ("外", "wai", 50),
+            ("咖啡", "ka'fei", 100),
+            ("行", "xing", 40),
+            ("行", "hang", 30),
+        ] {
+            base.add_reading(IndexId(0), reading.as_bytes(), text, count)
+                .unwrap();
+        }
+        base.add_reading(IndexId(1), b"hello", "hello", 10).unwrap();
+        base.add_word("<s>", 0).unwrap();
+        let mut user = Lexicon::new();
+        for (text, reading, count) in [
+            ("一天", "yi'tian", 1000),
+            ("一", "yi", 3),
+            ("天外", "tian'wai", 10),
+            ("咖啡", "ka'fei", 9),
+            ("行", "xing", 15),
+            ("行", "heng", 5),
+        ] {
+            user.add_reading(IndexId(0), reading.as_bytes(), text, count)
+                .unwrap();
+        }
+        user.add_reading(IndexId(1), b"zxqword", "ZxqWord", 4)
+            .unwrap();
+        user.add_word("<s>", 0).unwrap();
+        user.add_word("<num>", 0).unwrap();
+        let base_index = Segmenter::new(&base);
+        let actual = Segmenter::with_shared_user(&base_index, &user);
+        let expected = Segmenter::with_user(&base, &user);
+        for text in [
+            "一天天外咖啡",
+            "一天，一天。",
+            "行咖啡",
+            "hello ZxqWord",
+            "helloZxqWord",
+            "🦉 一天 <s> 123",
+            "unknownzxq",
+            "",
+        ] {
+            assert_eq!(
+                actual.segment(text).collect::<Vec<_>>(),
+                expected.segment(text).collect::<Vec<_>>(),
+                "{text}"
+            );
+            let histories = |index: &Segmenter<'_>| {
+                index
+                    .histories(text, Vec::new(), |mut history, segment| {
+                        history.push(segment.kind);
+                        history
+                    })
+                    .unwrap()
+            };
+            let left = histories(&actual);
+            let right = histories(&expected);
+            assert_eq!(left.len(), right.len());
+            for ((left_score, left), (right_score, right)) in left.into_iter().zip(right) {
+                assert_eq!(left, right, "{text}");
+                assert!((left_score - right_score).abs() < 1e-10, "{text}");
+            }
+        }
+    }
 }

@@ -3,6 +3,20 @@ import Testing
 import SILocalization
 
 struct LocalizationTests {
+    @Test func displayLanguageOverridesSystemNegotiationWithoutChangingResourceText() {
+        let chinese = InterfaceLanguage.simplifiedChinese.bundle(in: L10n.bundle)
+        let english = InterfaceLanguage.english.bundle(in: L10n.bundle)
+        #expect(L10n.text("Display language", bundle: chinese) == "显示语言")
+        #expect(L10n.text("Follow System", bundle: chinese) == "跟随系统")
+        #expect(L10n.text("Display language", bundle: english) == "Display language")
+        #expect(L10n.text("Follow System", bundle: english) == "Follow System")
+        #expect(InterfaceLanguage.system.resolvedIdentifier(in: L10n.bundle) == L10n.bundle.preferredLocalizations.first)
+        #expect(InterfaceLanguage.english.resolvedIdentifier(in: L10n.bundle) == "en")
+        #expect(InterfaceLanguage.simplifiedChinese.resolvedIdentifier(in: L10n.bundle) == "zh-Hans")
+        let userText = "SI_build42 e\u{301} 你好 %@"
+        #expect(L10n.text(userText, bundle: chinese).utf8.elementsEqual(userText.utf8))
+    }
+
     @Test func bothLanguagesHaveCompleteTranslationsAndMatchingArguments() throws {
         let english = try strings("en")
         let chinese = try strings("zh-Hans")

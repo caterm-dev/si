@@ -6,7 +6,7 @@ import SILocalization
 
 /// Localizes presentation metadata without changing core identity or committed text.
 enum CandidateDescription {
-    static func label(for candidate: InputCandidate, bundle: Bundle = L10n.bundle) -> String {
+    static func label(for candidate: InputCandidate, bundle: Bundle = L10n.interfaceBundle) -> String {
         let language: String
         if let punctuation = candidate.punctuationLanguage {
             language = L10n.text(punctuation == .english ? "English Punctuation" : "Chinese Punctuation", bundle: bundle)

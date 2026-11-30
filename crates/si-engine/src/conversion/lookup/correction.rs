@@ -2,7 +2,9 @@ use std::collections::{HashMap, HashSet};
 
 use crate::conversion::{CorrectionKind, MAX_OUTPUT_BYTES};
 
-use super::{Entry, Input, Language, Lexeme, Lookup, Match, lookup_syllable, matches_separators};
+use super::{
+    Input, Language, Lexeme, Lookup, Match, lookup_syllable, matches_separators, rows::Rows,
+};
 
 use crate::resources::PinyinCorrectionConfig;
 
@@ -68,68 +70,64 @@ impl Default for CorrectionBudget {
 }
 
 impl<'a> Lookup<'a> {
-    pub(in crate::conversion) fn prepare_corrections(
-        &mut self,
-        unigram: impl Fn(Lexeme<'a>) -> f64,
-    ) {
-        if self.correction_order.is_some() {
-            return;
-        }
-        let mut correction_order = HashMap::new();
-        for rows in self.entries[Language::Chinese as usize]
-            .chunk_by(|left, right| left.spelling == right.spelling)
-            .filter(|rows| {
-                rows.len() > MAX_ROWS_PER_SPELLING && rows[0].spelling.len() <= MAX_WORD_UNITS + 1
-            })
-        {
-            let mut priorities: Vec<_> = rows
-                .iter()
-                .enumerate()
-                .filter(|(_, row)| row.word.text.len() <= MAX_OUTPUT_BYTES)
-                .map(|(index, row)| (index, unigram(row.word), syllable_ends(row.reading)))
-                .collect();
-            let compare = |left: &(usize, f64, u64), right: &(usize, f64, u64)| {
-                right.1.total_cmp(&left.1).then(left.0.cmp(&right.0))
-            };
-            let mut readings = HashMap::new();
-            for &row in &priorities {
-                let best = readings.entry(row.2).or_insert(row);
-                if compare(&row, best).is_lt() {
-                    *best = row;
+    pub(in crate::conversion) fn prepare_corrections(&self, unigram: impl Fn(Lexeme<'a>) -> f64) {
+        self.correction_order.get_or_init(|| {
+            let mut correction_order = HashMap::new();
+            for rows in self.entries[Language::Chinese as usize]
+                .chunk_by(|left, right| left.spelling == right.spelling)
+                .filter(|rows| {
+                    rows.len() > MAX_ROWS_PER_SPELLING
+                        && rows[0].spelling.len() <= MAX_WORD_UNITS + 1
+                })
+            {
+                let mut priorities: Vec<_> = rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, row)| row.word.text.len() <= MAX_OUTPUT_BYTES)
+                    .map(|(index, row)| (index, unigram(row.word), syllable_ends(row.reading)))
+                    .collect();
+                let compare = |left: &(usize, f64, u64), right: &(usize, f64, u64)| {
+                    right.1.total_cmp(&left.1).then(left.0.cmp(&right.0))
+                };
+                let mut readings = HashMap::new();
+                for &row in &priorities {
+                    let best = readings.entry(row.2).or_insert(row);
+                    if compare(&row, best).is_lt() {
+                        *best = row;
+                    }
                 }
+                if priorities.len() > MAX_ROWS_PER_SPELLING {
+                    priorities.select_nth_unstable_by(MAX_ROWS_PER_SPELLING, compare);
+                    priorities.truncate(MAX_ROWS_PER_SPELLING);
+                }
+                priorities.sort_unstable_by(compare);
+                let ordinary_readings: HashSet<_> =
+                    priorities.iter().map(|&(_, _, ends)| ends).collect();
+                let mut other_readings: Vec<_> = readings
+                    .into_iter()
+                    .filter_map(|(ends, row)| (!ordinary_readings.contains(&ends)).then_some(row))
+                    .collect();
+                other_readings.sort_unstable_by(compare);
+                other_readings.truncate(MAX_READING_FALLBACKS);
+                correction_order.insert(
+                    rows[0].spelling.to_vec(),
+                    CorrectionRows {
+                        preferred: priorities.into_iter().map(|(index, _, _)| index).collect(),
+                        other_readings: other_readings
+                            .into_iter()
+                            .map(|(index, _, _)| index)
+                            .collect(),
+                    },
+                );
             }
-            if priorities.len() > MAX_ROWS_PER_SPELLING {
-                priorities.select_nth_unstable_by(MAX_ROWS_PER_SPELLING, compare);
-                priorities.truncate(MAX_ROWS_PER_SPELLING);
-            }
-            priorities.sort_unstable_by(compare);
-            let ordinary_readings: HashSet<_> =
-                priorities.iter().map(|&(_, _, ends)| ends).collect();
-            let mut other_readings: Vec<_> = readings
-                .into_iter()
-                .filter_map(|(ends, row)| (!ordinary_readings.contains(&ends)).then_some(row))
-                .collect();
-            other_readings.sort_unstable_by(compare);
-            other_readings.truncate(MAX_READING_FALLBACKS);
-            correction_order.insert(
-                rows[0].spelling.to_vec(),
-                CorrectionRows {
-                    preferred: priorities.into_iter().map(|(index, _, _)| index).collect(),
-                    other_readings: other_readings
-                        .into_iter()
-                        .map(|(index, _, _)| index)
-                        .collect(),
-                },
-            );
-        }
-        self.correction_order = Some(correction_order);
+            correction_order
+        });
     }
 
     pub(in crate::conversion) fn correction_suffixes(&self, input: &Input<'_>) -> Vec<bool> {
         let limit = input.len();
         let spelling = input.spelling(Language::Chinese);
-        let dictionary = self.entries[Language::Chinese as usize].as_slice();
-        let mut prefixes = self.prefixes[Language::Chinese as usize].query(dictionary);
+        let (dictionary, mut prefixes) = self.query(Language::Chinese);
         let mut reachable = vec![false; limit + 1];
         reachable[limit] = true;
         for start in (0..limit).rev() {
@@ -142,22 +140,29 @@ impl<'a> Lookup<'a> {
                 let length = depth + 1;
                 let end = start + length;
                 let terminal = end == limit;
-                if reachable[end] && rows[0].spelling.len() == length || terminal {
+                let (exact, _) = rows.terminals(length);
+                if reachable[end] && !exact.is_empty() || terminal {
                     let separators = input.separators(start, end);
-                    // Earlier words must be exact. Only the final dictionary word
-                    // may use the ordinary bounded completion channel.
-                    if rows
-                        .iter()
-                        .take_while(|row| terminal || row.spelling.len() == length)
-                        .any(|row| {
-                            let missing = row.spelling.len() - length;
-                            (missing == 0 && reachable[end]
-                                || terminal
-                                    && missing
-                                        <= self.search_config.completion_missing_letter_limit)
-                                && matches_separators(row.reading, separators.clone())
-                        })
-                    {
+                    let eligible = if terminal {
+                        rows
+                    } else {
+                        Rows {
+                            base: exact,
+                            app: &[],
+                        }
+                    };
+                    let mut found = false;
+                    eligible.visit(|row| {
+                        if found {
+                            return;
+                        }
+                        let missing = row.spelling.len() - length;
+                        found = (missing == 0 && reachable[end]
+                            || terminal
+                                && missing <= self.search_config.completion_missing_letter_limit)
+                            && matches_separators(row.reading, separators.clone());
+                    });
+                    if found {
                         reachable[start] = true;
                         break;
                     }
@@ -197,8 +202,7 @@ impl<'a> Lookup<'a> {
             return;
         }
         let spelling = &input.spelling(Language::Chinese)[start..window_end];
-        let mut rows = self.entries[Language::Chinese as usize].as_slice();
-        let mut prefixes = self.prefixes[Language::Chinese as usize].query(rows);
+        let (mut rows, mut prefixes) = self.query(Language::Chinese);
         let mut probes = probe_limit;
         let mut terminals = terminal_limit;
         let mut matches: Vec<Match<'a>> = Vec::new();
@@ -223,18 +227,25 @@ impl<'a> Lookup<'a> {
                 None
             };
 
-            let mut follow = |edit: Edit, mut rows: &'lookup [Entry<'a>]| {
+            let mut follow = |edit: Edit, mut rows: Rows<'lookup, 'a>| {
                 let (source_len, reading_len) = edit.lengths();
                 let mut consumed = position + source_len;
                 let mut depth = position + reading_len;
                 while consumed <= last_end && !rows.is_empty() && probes > 0 && terminals > 0 {
                     probes -= 1;
-                    let terminal = rows.partition_point(|row| row.spelling.len() == depth);
+                    let (terminal_rows, app_group) = rows.terminals(depth);
+                    let terminal = terminal_rows.len();
                     if consumed >= 2 && depth >= 2 && correction_suffixes[start + consumed] {
                         let offsets = if terminal > MAX_ROWS_PER_SPELLING {
-                            self.correction_order
-                                .as_ref()
-                                .and_then(|order| order.get(rows[0].spelling.as_ref()))
+                            let index = if app_group {
+                                self
+                            } else {
+                                self.resident.as_deref().unwrap_or(self)
+                            };
+                            index
+                                .correction_order
+                                .get()
+                                .and_then(|order| order.get(terminal_rows[0].spelling.as_ref()))
                         } else {
                             None
                         };
@@ -254,7 +265,7 @@ impl<'a> Lookup<'a> {
                                 break;
                             }
                             terminals -= 1;
-                            let row = &rows[offset];
+                            let row = &terminal_rows[offset];
                             if row.word.text.len() <= MAX_OUTPUT_BYTES
                                 && aligned(row.reading, separators.clone(), position, edit)
                             {
@@ -272,7 +283,7 @@ impl<'a> Lookup<'a> {
                                 } else {
                                     matches.push(Match {
                                         end,
-                                        word: row.word,
+                                        word: self.app_word(row.word),
                                         missing: 0,
                                         reading: row.reading,
                                         abbreviated: false,
@@ -289,7 +300,7 @@ impl<'a> Lookup<'a> {
                     let Some(&byte) = spelling.get(consumed).filter(|&&byte| byte != 0) else {
                         break;
                     };
-                    rows = prefixes.matching(&rows[terminal..], depth, byte);
+                    rows = prefixes.matching(rows.remaining(depth), depth, byte);
                     consumed += 1;
                     depth += 1;
                 }
@@ -299,13 +310,27 @@ impl<'a> Lookup<'a> {
                 follow(Edit::Swap, swapped);
             }
 
-            let exact = rows.partition_point(|row| row.spelling.len() == position);
-            let mut remaining = &rows[exact..];
-            let mut exact_branch = &remaining[..0];
+            let mut remaining = rows.remaining(position);
+            let mut exact_branch = Rows {
+                base: &[],
+                app: &[],
+            };
             while let Some(first) = remaining.first() {
                 let letter = first.spelling[position];
-                let length = remaining.partition_point(|row| row.spelling[position] == letter);
-                let (branch, tail) = remaining.split_at(length);
+                let base = remaining
+                    .base
+                    .partition_point(|row| row.spelling[position] == letter);
+                let app = remaining
+                    .app
+                    .partition_point(|row| row.spelling[position] == letter);
+                let branch = Rows {
+                    base: &remaining.base[..base],
+                    app: &remaining.app[..app],
+                };
+                let tail = Rows {
+                    base: &remaining.base[base..],
+                    app: &remaining.app[app..],
+                };
                 if typed == letter {
                     exact_branch = branch;
                 }

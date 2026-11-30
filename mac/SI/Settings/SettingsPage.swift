@@ -8,13 +8,14 @@ enum SettingsPage: Hashable {
     case learning
     case appLearning
     case inputHistory
+    case interface
     case permissions
     case about
 
     static let groups: [(title: String, pages: [Self])] = [
         ("Input", [.typing, .aiCompletion, .directInput]),
         ("Personal Data", [.phrases, .learning, .appLearning, .inputHistory]),
-        ("System", [.permissions, .about])
+        ("System", [.interface, .permissions, .about])
     ]
 
     var title: String {
@@ -26,6 +27,7 @@ enum SettingsPage: Hashable {
         case .learning: "Personal Learning"
         case .appLearning: "App Learning"
         case .inputHistory: "Input History"
+        case .interface: "UI"
         case .permissions: "Experimental Permissions"
         case .about: "About SI"
         }
@@ -48,6 +50,7 @@ enum SettingsPage: Hashable {
         case .learning: "sparkles"
         case .appLearning: "app.connected.to.app.below.fill"
         case .inputHistory: "clock"
+        case .interface: "paintbrush"
         case .permissions: "lock.shield"
         case .about: "info.circle"
         }
@@ -72,6 +75,7 @@ enum SettingsPage: Hashable {
         case .learning: ["Manage Learning Data…", "Clear Personal Learning Data…"]
         case .appLearning: ["Enable App Learning", "Accessibility", "Saved App Data", "Clear All App Learning Data…"]
         case .inputHistory: ["Save Input History", "Export Input History…", "Clear Input History…"]
+        case .interface: ["Display language", "Follow System", "English", "Chinese (Simplified)"]
         case .permissions: ["Accessibility", "Screen Recording"]
         case .about: ["Software Updates", "Check for Updates…", "Version", "Keyboard Shortcuts", "GitHub"]
         }

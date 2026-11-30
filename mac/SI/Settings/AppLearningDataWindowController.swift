@@ -23,7 +23,10 @@ final class AppLearningDataWindowController: NSWindowController, NSWindowDelegat
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 580),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = L10n.format("App Learning Data — %@", name)
-        window.contentViewController = NSHostingController(rootView: AppLearningDataView(browser: browser, name: name, icon: icon))
+        window.contentViewController = NSHostingController(rootView:
+            AppLearningDataView(browser: browser, name: name, icon: icon)
+                .environment(\.locale, L10n.locale)
+        )
         window.isReleasedWhenClosed = false
         window.center()
         super.init(window: window)

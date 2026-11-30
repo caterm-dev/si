@@ -8,7 +8,7 @@ struct CandidateGeometryReaderTests {
     private let insertion = CGRect(x: 420, y: 120, width: 0, height: 20)
     private let placeholder = CGRect(x: 10, y: 850, width: 1, height: 20)
 
-    @Test func verifiedInsertionGeometryOverridesAnOnScreenInlinePlaceholder() throws {
+    @Test func verifiedDocumentGeometryOverridesAnOnScreenInlinePlaceholder() throws {
         let selection = NSRange(location: 42, length: 0)
         var inlineReads = 0
         let rect = try #require(CandidateGeometryReader.read(inlineOffset: 0, documentBounds: selection,
@@ -24,15 +24,14 @@ struct CandidateGeometryReaderTests {
 
     @Test func markedGeometryUsesTheDocumentPositionInsteadOfTheInlineOffset() throws {
         let marked = NSRange(location: 42, length: 8)
-        let line = try #require(CandidateAnchor.activeLine(inlineText: "ab👩‍💻c", caretUTF16Offset: 8,
-            retainedStart: 0, screens: [screen]) { offset in
-                CandidateGeometryReader.read(inlineOffset: offset, documentBounds: marked, screens: [screen],
-                    isCurrent: { true }, documentRectangle: { requested in
-                        #expect(requested == NSRange(location: 42 + offset, length: 0))
-                        return (CGRect(x: 420 + Double(offset) * 8, y: 120, width: 0, height: 20), requested)
-                    }, inlineRectangle: { _ in placeholder })
-            })
-        #expect(line.offset == 0 && line.anchor.rect.minX == 420 && line.anchor.rect.minY == 120)
+        for offset in [0, 2, 7, 8] {
+            let rect = try #require(CandidateGeometryReader.read(inlineOffset: offset, documentBounds: marked,
+                screens: [screen], isCurrent: { true }, documentRectangle: { requested in
+                    #expect(requested == NSRange(location: 42 + offset, length: 0))
+                    return (CGRect(x: 420 + Double(offset) * 8, y: 120, width: 0, height: 20), requested)
+                }, inlineRectangle: { _ in placeholder }))
+            #expect(rect.minX == 420 + Double(offset) * 8 && rect.minY == 120)
+        }
     }
 
     @Test func unsupportedOrWrongDocumentGeometryKeepsTheInlineFallback() {
@@ -59,7 +58,6 @@ struct CandidateGeometryReaderTests {
 
     @Test func emptyFieldPlacementRecoversFromMalformedDocumentGeometryAfterMarking() throws {
         var state = MarkedTextState()
-        state.captureCandidateStart(CGRect(x: 0, y: 0, width: 1, height: 16), screens: [screen])
         _ = state.shouldSend("dd", selection: NSRange(location: 2, length: 0))
         let rect = try #require(CandidateGeometryReader.read(inlineOffset: 0,
             documentBounds: NSRange(location: 0, length: 2), screens: [screen], isCurrent: { true },
@@ -69,7 +67,7 @@ struct CandidateGeometryReaderTests {
                 #expect(offset == 0)
                 return insertion
             }))
-        state.validateCandidateStart(rect, screens: [screen])
+        state.captureCandidateStart(rect, screens: [screen])
         let anchor = try #require(state.candidateStart)
         #expect(anchor.rect.minX == insertion.minX && anchor.rect.minY == insertion.minY)
         #expect(CandidatePlacement.frame(preferredSize: CGSize(width: 480, height: 36), anchor: anchor)?.origin

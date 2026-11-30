@@ -29,6 +29,7 @@ let package = Package(
                           "AppLearningDataView.swift", "AppLearningDataWindowController.swift",
                           "SettingsView.swift", "SettingsPage.swift", "SettingsSidebar.swift", "SettingsDetail.swift",
                           "SettingsGroup.swift", "SettingsRow.swift", "TypingSettingsPage.swift", "AboutSettingsPage.swift",
+                          "UISettingsPage.swift",
                           "UserDictionarySection.swift", "UserDictionaryView.swift",
                           "UserPhraseEditor.swift", "PhraseEditorRequest.swift",
                           "UpdateSettingsSection.swift", "ApplicationMemorySection.swift", "ApplicationMemoryView.swift",

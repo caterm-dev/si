@@ -1,4 +1,10 @@
 // App interface strings. Keep keys and format placeholders aligned across locales.
+"UI" = "UI";
+"Language" = "语言";
+"Display language" = "显示语言";
+"Follow System" = "跟随系统";
+"Choose the language used by SI’s interface. Changes take effect after SI restarts." = "选择 SI 的界面语言，重启 SI 后生效。";
+"Restart SI to apply the display language." = "请重启 SI 以应用显示语言。";
 "Add Application" = "添加应用";
 "Add Application…" = "添加应用…";
 "Add Personal Phrase" = "添加个人短语";
@@ -351,7 +357,7 @@
 
 "Enable App Learning" = "启用应用学习";
 
-"Mouse movement, scrolling or keyboard activity triggers an eligible foreground app text sample through Accessibility, at most once every 30 seconds. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. These models do not affect candidates yet." = "鼠标移动、滚轮或键盘活动会触发通过辅助功能读取符合条件的前台应用文字，每 30 秒最多采集一次。SI 为各应用保存独立的本地词汇和词组模型。按钮文字不参与学习。这些模型暂不影响候选结果。";
+"Mouse movement, scrolling or keyboard activity triggers an eligible foreground app text sample through Accessibility, at most once every 30 seconds. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. While enabled, SI uses the current app’s saved words and word grams for conversion and ranking." = "鼠标移动、滚轮或键盘活动会触发通过辅助功能读取符合条件的前台应用文字，每 30 秒最多采集一次。SI 为各应用保存独立的本地词汇和词组模型。按钮文字不参与学习。启用时，SI 使用当前应用已保存的词汇和词组统计进行转换和排序。";
 
 "Allow SI in macOS Accessibility settings, then refresh permission status here. No app text is read until permission is granted." = "请在 macOS 辅助功能设置中允许 SI，然后在这里刷新权限状态。获得授权之前不会读取应用文字。";
 
@@ -363,7 +369,7 @@
 
 "No complete eligible AX snapshot was available. This sample was skipped." = "没有可用的完整 AX 快照，已跳过本次采样。";
 
-"App Learning is paused because data could not be saved. Retry or clear its data." = "无法保存数据，应用学习已暂停。请重试或清除应用学习数据。";
+"App Learning is paused because data could not be opened or saved. Retry or clear its data." = "无法打开或保存数据，应用学习已暂停。请重试或清除应用学习数据。";
 
 "Retry App Learning" = "重试应用学习";
 
@@ -372,7 +378,7 @@
 "Saved App Data" = "已保存的应用数据";
 "Unavailable Application" = "应用不可用";
 
-"Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and keeps saved models." = "仅保存派生词汇、词组统计和应用元数据，不保存原始 AX 快照或原文段落。数据保留在这台 Mac 上，直到你主动删除；关闭应用学习会停止采样并保留已保存的模型。";
+"Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and use of saved models, keeping the files." = "仅保存派生词汇、词组统计和应用元数据，不保存原始 AX 快照或原文段落。数据保留在这台 Mac 上，直到你主动删除；关闭应用学习会停止采样和使用已保存的模型，但保留文件。";
 
 "%ld words · %ld word grams" = "%ld 个词 · %ld 条词组统计";
 

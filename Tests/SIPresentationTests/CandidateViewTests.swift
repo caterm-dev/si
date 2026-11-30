@@ -100,7 +100,7 @@ struct CandidateViewTests {
         let firstLine = ["一", "二", "三", "四", "五", "六"].enumerated().map {
             InputCandidate(text: $0.element, language: .simplifiedChinese, score: 100 - $0.offset, lexicalTokenCount: 1)
         }
-        let longWord = InputCandidate(text: "完整显示的超长候选文本用于检查展开列宽", language: .simplifiedChinese,
+        let longWord = InputCandidate(text: String(repeating: "完整显示的超长候选文本用于检查展开列宽", count: 4), language: .simplifiedChinese,
                                       score: 90, lexicalTokenCount: 1)
         let prefix = InputCandidate(text: "步", language: .simplifiedChinese, score: 89,
                                     consumedInputCount: 2, lexicalTokenCount: 1)

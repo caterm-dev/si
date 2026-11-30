@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::SIEngine;
+use si_engine::resources::user::app::data::AppDataSnapshot;
 use si_engine::resources::{AppLearningConfig, EngineResources, user::app::AppLearningSession};
 
 #[unsafe(no_mangle)]
@@ -13,6 +14,38 @@ pub extern "C" fn si_app_learning_snapshot_byte_limit() -> usize {
 pub struct SIAppLearning {
     base: Arc<EngineResources>,
     pub(crate) session: AppLearningSession,
+}
+
+/// Load an existing app pair under its publication lock, sharing the base/user
+/// snapshots and model slot. Call only on a background storage worker.
+/// # Safety
+/// Engine must be live, strings valid UTF-8 C strings and out writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_engine_load_app(
+    engine: *const SIEngine,
+    directory: *const c_char,
+    bundle: *const c_char,
+    out: *mut *mut SIEngine,
+) -> bool {
+    let (Some(engine), Some(out)) = (unsafe { (engine.as_ref(), out.as_mut()) }) else {
+        return false;
+    };
+    if directory.is_null() || bundle.is_null() {
+        return false;
+    }
+    let (Ok(directory), Ok(bundle)) = (unsafe {
+        (
+            CStr::from_ptr(directory).to_str(),
+            CStr::from_ptr(bundle).to_str(),
+        )
+    }) else {
+        return false;
+    };
+    let Ok(snapshot) = AppDataSnapshot::open(PathBuf::from(directory), bundle.to_owned()) else {
+        return false;
+    };
+    *out = Box::into_raw(Box::new(engine.app_snapshot(snapshot.into_resources())));
+    true
 }
 
 /// # Safety
@@ -105,5 +138,80 @@ pub unsafe extern "C" fn si_app_learning_observe(
     match handle.session.observe(handle.base.lexicon(), &paragraphs) {
         Ok(changed) => i32::from(changed),
         Err(_) => -1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use si_engine::resources::{LexiconSource, build_lexicon};
+    use std::ffi::CString;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn app_decoder_owns_shared_indexes_after_source_engine_closes() -> std::io::Result<()> {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "si-bridge-app-shared-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&root)?;
+        let run = || -> std::io::Result<()> {
+            let prepare = |name: &str, csv: &str| -> std::io::Result<EngineResources> {
+                let source = root.join(format!("{name}.csv"));
+                let lexicon = root.join(format!("{name}.silex"));
+                std::fs::write(&source, csv)?;
+                build_lexicon(
+                    &lexicon,
+                    &[LexiconSource {
+                        index: si_engine::IndexId(1),
+                        path: source,
+                    }],
+                )?;
+                EngineResources::open(&lexicon, None)
+            };
+            let engine = Box::new(SIEngine::new(
+                Arc::new(prepare("base", "text,reading,weight\nhello,hello,10\n")?),
+                Some(prepare(
+                    "user",
+                    "text,reading,weight\nGlobalZxq,globalzxq,10\n",
+                )?),
+                None,
+                Arc::default(),
+            ));
+            let app = root.join("app");
+            let bundle = "org.example.synthetic";
+            AppLearningSession::open(app.clone(), bundle.into())?
+                .observe(engine.base().lexicon(), &["ZyqApp"])?;
+            let app = CString::new(app.to_str().unwrap()).unwrap();
+            let bundle = CString::new(bundle).unwrap();
+            let mut combined = std::ptr::null_mut();
+            // SAFETY: all input handles, strings and output storage remain live during the call.
+            assert!(unsafe {
+                si_engine_load_app(
+                    engine.as_ref(),
+                    app.as_ptr(),
+                    bundle.as_ptr(),
+                    &mut combined,
+                )
+            });
+            assert!(!combined.is_null());
+            drop(engine);
+            // SAFETY: successful load returns a uniquely owned engine, independently retained.
+            let combined = unsafe { Box::from_raw(combined) };
+            let rows = combined.decoder.candidates(
+                "helloglobalzxqzyqapp",
+                si_engine::EnabledLanguages {
+                    chinese: false,
+                    english: true,
+                },
+            );
+            assert!(rows.iter().any(|row| row.text == "hello GlobalZxq ZyqApp"));
+            Ok(())
+        };
+        let result = run();
+        std::fs::remove_dir_all(root)?;
+        result
     }
 }

@@ -15,6 +15,13 @@ use crate::resources::{
 };
 use crate::text_boundaries::START_TOKEN;
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum ModelKind {
+    Base,
+    User,
+    App,
+}
+
 const HISTORY_WORDS: usize = MAX_ORDER - 1;
 const CONTEXT_CACHE_CAPACITY: usize = 8_192;
 
@@ -59,18 +66,33 @@ impl<'a> Corpus<'a> {
 pub(super) struct Scoring<'a> {
     config: EngineConfig,
     base: Corpus<'a>,
-    base_incoming: Vec<f64>,
+    base_incoming: Arc<Vec<f64>>,
     start_token: Option<WordId>,
     user: Option<Corpus<'a>>,
-    contexts: Mutex<Option<ContextCaches<'a>>>,
+    app: Option<Corpus<'a>>,
+    contexts: Arc<Mutex<Option<ResidentContexts<'a>>>>,
+    app_contexts: Mutex<Option<ContextCache<'a>>>,
 }
 
 impl<'a> Scoring<'a> {
+    #[cfg(test)]
     pub(super) fn new(
         base: &'a EngineResources,
         user: Option<&'a EngineResources>,
         config: EngineConfig,
     ) -> Self {
+        Self::with_app(base, user, None, config)
+    }
+
+    pub(super) fn with_app(
+        base: &'a EngineResources,
+        user: Option<&'a EngineResources>,
+        app: Option<&'a EngineResources>,
+        config: EngineConfig,
+    ) -> Self {
+        let app = app
+            .map(Corpus::new)
+            .filter(|corpus| !corpus.lexicon.is_empty());
         let base = Corpus::new(base);
         // Count exact lexeme IDs, once per immutable resource snapshot. A word
         // absent from the corpus tokenization cannot supply negative evidence.
@@ -94,15 +116,34 @@ impl<'a> Scoring<'a> {
         Self {
             config,
             base,
-            base_incoming,
+            base_incoming: Arc::new(base_incoming),
             start_token: start_token.filter(|_| has_starts),
             user,
-            contexts: Mutex::new(Some(ContextCaches::default())),
+            app,
+            contexts: Arc::new(Mutex::new(Some(ResidentContexts::default()))),
+            app_contexts: Mutex::new(Some(ContextCache::default())),
+        }
+    }
+
+    pub(super) fn lexicons(&self) -> (&'a Lexicon, Option<&'a Lexicon>) {
+        (self.base.lexicon, self.user.map(|user| user.lexicon))
+    }
+
+    pub(super) fn app_snapshot(&self, app: &'a EngineResources) -> Self {
+        Self {
+            config: self.config,
+            base: self.base,
+            user: self.user,
+            app: Some(Corpus::new(app)).filter(|corpus| !corpus.lexicon.is_empty()),
+            base_incoming: Arc::clone(&self.base_incoming),
+            start_token: self.start_token,
+            contexts: Arc::clone(&self.contexts),
+            app_contexts: Mutex::new(Some(ContextCache::default())),
         }
     }
 
     pub(super) fn has_user(&self) -> bool {
-        self.user.is_some()
+        self.user.is_some() || self.app.is_some()
     }
 
     /// A history-independent upper bound for every base lexical edge. Used only
@@ -151,15 +192,21 @@ impl<'a> Scoring<'a> {
 
     pub(super) fn unigram(&self, word: Lexeme<'_>) -> Scores {
         let base = self.base.frequency(self.base.count(word.ids.base));
+        let personalized = self.user.map_or(base, |user| {
+            boost_user_unigram(
+                base,
+                user,
+                user.count(word.ids.user),
+                self.config.statistical_scoring,
+            )
+        });
         Scores {
             base,
-            personalized: self.user.map_or(base, |user| {
-                boost_user_unigram(
-                    base,
-                    user,
-                    user.count(word.ids.user),
-                    self.config.statistical_scoring,
-                )
+            personalized: self.app.map_or(personalized, |app| {
+                let config = self.config.statistical_scoring;
+                let weight = config.app_unigram_boost_weight_limit * app.total_count
+                    / (app.total_count + config.app_unigram_prior_count);
+                boost(personalized, app.frequency(app.count(word.ids.app)), weight)
             }),
         }
     }
@@ -175,43 +222,66 @@ impl<'a> Scoring<'a> {
             user: previous
                 .user
                 .with_word(ids.user, self.user.map_or(3, |user| user.history_limit)),
+            app: previous
+                .app
+                .with_word(ids.app, self.app.map_or(3, |app| app.history_limit)),
             last: Some(language),
             start: previous.start,
         }
     }
 
-    pub(super) fn field_history(&self, mut history: History, user: bool) -> History {
-        let corpus = if user { self.user } else { Some(self.base) };
+    pub(super) fn source_history(&self, history: History, source: ModelKind) -> History {
+        let (corpus, mut ids) = match source {
+            ModelKind::Base => (Some(self.base), history.base),
+            ModelKind::User => (self.user, history.user),
+            ModelKind::App => (self.app, history.app),
+        };
         let limit = corpus
             .and_then(|corpus| corpus.grams)
             .and_then(|grams| grams.sizes().iter().rposition(|&size| size != 0))
             .map_or(0, |index| index + 1);
-        let limit = if user { limit } else { limit.min(2) };
-        let mut ids = if user { history.user } else { history.base };
-        ids.len = ids.len.min(limit);
-        ids.ids[ids.len..].fill(WordId(0));
-        history = History::default();
-        if user {
-            history.user = ids;
+        ids.len = ids.len.min(if source == ModelKind::Base {
+            limit.min(2)
         } else {
-            history.base = ids;
+            limit
+        });
+        ids.ids[ids.len..].fill(WordId(0));
+        let mut history = History::default();
+        match source {
+            ModelKind::Base => history.base = ids,
+            ModelKind::User => history.user = ids,
+            ModelKind::App => history.app = ids,
         }
         history
     }
 
     pub(super) fn session(&self, field: Arc<FieldContext>) -> ScoreSession<'_, 'a> {
+        // Lease the shared base/user memo without waiting. App IDs and gram rows
+        // have a separate lease, so equal numeric IDs in another app cannot collide.
+        let resident = self
+            .contexts
+            .try_lock()
+            .ok()
+            .and_then(|mut cached| cached.take())
+            .unwrap_or_default();
+        let app = if self.app.is_some() {
+            self.app_contexts
+                .try_lock()
+                .ok()
+                .and_then(|mut cached| cached.take())
+                .unwrap_or_default()
+        } else {
+            ContextCache::default()
+        };
         ScoreSession {
             model: self,
             field,
             start_maxima: HashMap::new(),
-            // Lease the cached dictionary contexts for this request. Concurrent
-            // conversions compute locally, without waiting for the lease.
-            contexts: self
-                .contexts
-                .try_lock()
-                .ok()
-                .and_then(|mut cached| cached.take())
-                .unwrap_or_default(),
+            contexts: ContextCaches {
+                base: resident.base,
+                user: resident.user,
+                app,
+            },
         }
     }
 }
@@ -330,6 +400,7 @@ pub(super) struct StartSpan {
 pub(super) struct History {
     base: HistoryIds,
     user: HistoryIds,
+    app: HistoryIds,
     last: Option<Language>,
     start: Option<StartHistory>,
 }
@@ -341,11 +412,12 @@ impl History {
         self.base.len = self.base.len.min(2);
         self.base.ids[self.base.len..].fill(WordId(0));
         self.user = HistoryIds::default();
+        self.app = HistoryIds::default();
         self
     }
 
     pub(super) fn is_empty(self) -> bool {
-        self.base.len == 0 && self.user.len == 0
+        self.base.len == 0 && self.user.len == 0 && self.app.len == 0
     }
     pub(super) fn last(self) -> Option<Language> {
         self.last
@@ -398,14 +470,22 @@ struct BaseGram {
 type ContextCache<'a> = HashMap<ContextKey, Prepared<'a>, BuildHasherDefault<IdHasher>>;
 
 #[derive(Default)]
+struct ResidentContexts<'a> {
+    base: ContextCache<'a>,
+    user: ContextCache<'a>,
+}
+
+#[derive(Default)]
 struct ContextCaches<'a> {
     base: ContextCache<'a>,
     user: ContextCache<'a>,
+    app: ContextCache<'a>,
 }
 
 pub(super) struct CompletionBounds {
     base: HashMap<WordId, f64>,
     user: HashMap<WordId, f64>,
+    app: HashMap<WordId, f64>,
 }
 
 pub(super) struct ScoreSession<'model, 'data> {
@@ -491,6 +571,11 @@ impl ScoreSession<'_, '_> {
                 self.model.user.and_then(|user| user.grams),
                 histories.iter().map(|history| history.user),
             ),
+            app: completion_continuations(
+                &mut self.contexts.app,
+                self.model.app.and_then(|app| app.grams),
+                histories.iter().map(|history| history.app),
+            ),
         }
     }
 
@@ -506,12 +591,14 @@ impl ScoreSession<'_, '_> {
             .personalized;
         let base = word.word.ids.base.and_then(|id| bounds.base.get(&id));
         let user = word.word.ids.user.and_then(|id| bounds.user.get(&id));
+        let app = word.word.ids.app.and_then(|id| bounds.app.get(&id));
         // A base reward never exceeds log2(continuation / prior), so the
         // resulting probability and user boosts stay below their largest input.
         // The personalized unigram is also an upper bound on the base unigram.
         let upper = unigram
             .max(base.copied().unwrap_or_default())
-            .max(user.copied().unwrap_or_default());
+            .max(user.copied().unwrap_or_default())
+            .max(app.copied().unwrap_or_default());
         // Allow for accumulated rounding in rewards and the optimistic score.
         probability_bits(upper) - completion_cost(self.model.config.spelling_scoring, missing)
             + 1e-9
@@ -547,7 +634,9 @@ impl ScoreSession<'_, '_> {
                     .sentence_start_reward_limit_bits,
             )
             .unwrap_or_default();
-        if (!self.field.base.is_empty() || !self.field.user.is_empty())
+        if (!self.field.base.is_empty()
+            || !self.field.user.is_empty()
+            || !self.field.app.is_empty())
             && word.personal.is_none()
             && !word.verbatim
         {
@@ -596,6 +685,20 @@ impl ScoreSession<'_, '_> {
             }
             // User components are boosts; rounding in normalized weights must
             // not turn an otherwise neutral user mixture into a penalty.
+            priors.personalized = priors.personalized.max(mixed.min(1.0));
+        }
+        if let Some(app) = self.model.app.filter(|_| !self.field.app.is_empty()) {
+            let mut mixed = 0.0;
+            for row in &self.field.app {
+                let prior = priors.personalized;
+                let mut probability = prior;
+                for (observed, mass) in
+                    continuations(&mut self.contexts.app, app, row.history.app, ids.app)
+                {
+                    probability = probability.max(boost_app_gram(prior, observed, mass, config));
+                }
+                mixed += row.weight * probability;
+            }
             priors.personalized = priors.personalized.max(mixed.min(1.0));
         }
         priors
@@ -655,6 +758,20 @@ impl ScoreSession<'_, '_> {
                     mass,
                     self.model.config.statistical_scoring,
                 );
+            }
+        }
+        if let Some(app) = self.model.app {
+            let prior = priors.personalized;
+            for (observed, mass) in
+                continuations(&mut self.contexts.app, app, previous.app, word.ids.app)
+            {
+                // Orders compete against the same prior instead of stacking app boosts.
+                priors.personalized = priors.personalized.max(boost_app_gram(
+                    prior,
+                    observed,
+                    mass,
+                    self.model.config.statistical_scoring,
+                ));
             }
         }
         let cost = if missing > 0 {
@@ -721,10 +838,17 @@ impl ScoreSession<'_, '_> {
 
 impl Drop for ScoreSession<'_, '_> {
     fn drop(&mut self) {
+        let ContextCaches { base, user, app } = std::mem::take(&mut self.contexts);
         if let Ok(mut cached) = self.model.contexts.try_lock()
             && cached.is_none()
         {
-            *cached = Some(std::mem::take(&mut self.contexts));
+            *cached = Some(ResidentContexts { base, user });
+        }
+        if self.model.app.is_some()
+            && let Ok(mut cached) = self.model.app_contexts.try_lock()
+            && cached.is_none()
+        {
+            *cached = Some(app);
         }
     }
 }
@@ -801,6 +925,18 @@ fn boost_user_gram(prior: f64, count: f64, mass: f64, config: StatisticalScoring
             mass,
             config.user_word_gram_prior_count,
             config.word_gram_interpolation_weight_limit,
+        ),
+    )
+}
+
+fn boost_app_gram(prior: f64, count: f64, mass: f64, config: StatisticalScoringConfig) -> f64 {
+    boost(
+        prior,
+        count / mass,
+        gram_weight(
+            mass,
+            config.app_word_gram_prior_count,
+            config.app_word_gram_weight_limit,
         ),
     )
 }

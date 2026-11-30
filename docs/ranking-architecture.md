@@ -10,6 +10,14 @@ Whole spelling suggestions, completions and ordinary whole results share the
 same score order. Secure input suppresses suggestions, and direct input passes
 keys through.
 
+## App Learning statistics
+
+The existing default-off Enable App Learning switch controls both sampling and use of the current IMK client app’s saved `app.silex`/`app.sigram`. Rust queries base, global user and app lexical entries together and tracks each resource’s own word IDs. App-only words participate in lattice search, including mixed paths and prefixes; identical lexical identities are paired rather than counted twice.
+
+The existing base/user unigram receives an upward app interpolation `p + w * max(p_app - p, 0)`, with default `w = 0.3 * app_total / (app_total + 64)`. App continuation grams apply the same positive-only form after base/user transition scoring, with default `w = min(mass / (mass + 16), 0.3)`. Matching app gram orders use the largest interpolated result against the same prior, without stacking rewards. Independent app histories also score available preceding-field context. The four app tuning keys live under `[statistical_scoring]` in `config/si.conf`. Counts are never summed between models. App evidence does not change explicit learned-choice priority or presentation coverage ordering.
+
+The app prepares an immutable current-app decoder on its storage actor. Base/user lookup and correction indexes, statistics, written-text tables and resource-local gram memos remain resident; attachment builds only sparse app overlays and shares the neural model slot. A streaming two-index view preserves the joint spelling-group limits and candidate ordering without rebuilding the main/user indexes. Pending/missing app models use base/user conversion. Loads are revision/identity checked; changing app, user model, sampling revision or consent, and deleting/clearing data, invalidate old results. AX trust is required for new samples only. Secure/direct input suppresses app-model use. Representative ranking quality and live host behavior require the checks in [TESTING.md](TESTING.md#app-learning).
+
 ## Local model ranking
 
 **Local model ranking** is a separate Typing option enabled by default. With it on,

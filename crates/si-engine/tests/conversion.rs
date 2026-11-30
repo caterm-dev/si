@@ -4910,3 +4910,206 @@ fn cached_context_matches_fresh_decoding_across_edits_languages_and_resources() 
 
     Ok(())
 }
+
+#[test]
+fn app_conversion_combines_three_lexicons_without_crossing_resource_ids() -> io::Result<()> {
+    let base_dir = Scratch::new()?;
+    let user_dir = Scratch::new()?;
+    let app_dir = Scratch::new()?;
+    let mut base = Lexicon::new();
+    add(&mut base, EN, "hello", "hello", 10);
+    add(&mut base, ZH, "ni", "你", 10);
+    let base = base_dir.resources(&mut base, None)?;
+    let mut user = Lexicon::new();
+    add(&mut user, EN, "myzyq", "MyZyq", 10);
+    let user = user_dir.resources(&mut user, None)?;
+    let mut app = Lexicon::new();
+    add(&mut app, EN, "zyqwidget", "ZyqWidget", 10);
+    add(&mut app, EN, "hello", "hello", 10);
+    add(&mut app, ZH, "nv'hai", "女孩", 10);
+    let app = app_dir.resources(&mut app, None)?;
+    let engine = CandidateEngine::with_app(&base, Some(&user), Some(&app));
+    for (source, text, language) in [
+        (
+            "hellozyqwidgetmyzyq",
+            "hello ZyqWidget MyZyq",
+            CandidateLanguage::English,
+        ),
+        ("nizyqwidget", "你 ZyqWidget", CandidateLanguage::Mixed),
+        (
+            "nu:hai'zyqwidget",
+            "女孩 ZyqWidget",
+            CandidateLanguage::Mixed,
+        ),
+        ("zyqwidget", "ZyqWidget", CandidateLanguage::English),
+    ] {
+        let rows = engine.candidates(source, BILINGUAL);
+        assert!(
+            has(&rows, text, language, source.len()),
+            "{source}: {rows:?}"
+        );
+        assert!(has(&rows, source, CandidateLanguage::Literal, source.len()));
+        assert_eq!(rows, engine.candidates(source, BILINGUAL));
+    }
+    let prefix = engine.candidates("nu:hai'zyqwidget", BILINGUAL);
+    assert_eq!(
+        find(&prefix, "女孩", CandidateLanguage::Chinese, 7).consumed_bytes,
+        7
+    );
+    let rows = engine.candidates("hello", ENGLISH);
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row.text == "hello" && row.language == CandidateLanguage::English)
+            .count(),
+        1
+    );
+    assert!(!has(
+        &CandidateEngine::new(&base, Some(&user)).candidates("zyqwidget", ENGLISH),
+        "ZyqWidget",
+        CandidateLanguage::English,
+        9
+    ));
+    let rows = engine.candidates(
+        "ZyqWidget",
+        EnabledLanguages {
+            chinese: false,
+            english: false,
+        },
+    );
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].text, "ZyqWidget");
+    assert!(engine.candidates("", BILINGUAL).is_empty());
+    assert_eq!(
+        CandidateEngine::with_app(&base, Some(&user), None).candidates("hello", BILINGUAL),
+        CandidateEngine::new(&base, Some(&user)).candidates("hello", BILINGUAL)
+    );
+    Ok(())
+}
+
+#[test]
+fn app_conversion_unigrams_interpolate_independent_probabilities() -> io::Result<()> {
+    let base_dir = Scratch::new()?;
+    let user_dir = Scratch::new()?;
+    let app_dir = Scratch::new()?;
+    let mut base = Lexicon::new();
+    add(&mut base, EN, "rust", "rust", 100);
+    add(&mut base, EN, "rest", "rest", 100);
+    add(&mut base, EN, "other", "other", 800);
+    let base = base_dir.resources(&mut base, None)?;
+    let mut user = Lexicon::new();
+    add(&mut user, EN, "other", "other", 50);
+    add(&mut user, EN, "rust", "rust", 50);
+    let user = user_dir.resources(&mut user, None)?;
+    let mut app = Lexicon::new();
+    add(&mut app, EN, "other", "other", 10);
+    add(&mut app, EN, "rust", "rust", 90);
+    let app = app_dir.resources(&mut app, None)?;
+    let engine = CandidateEngine::with_app(&base, Some(&user), Some(&app));
+    let rows = engine.candidates("rust", ENGLISH);
+    let existing = 0.1 + (0.8 * 100.0 / 132.0) * (0.5 - 0.1);
+    let expected: f64 = existing + (0.3 * 100.0 / 164.0) * (0.9 - existing);
+    assert!(
+        (find(&rows, "rust", CandidateLanguage::English, 4)
+            .score_bits
+            .unwrap()
+            - expected.log2())
+        .abs()
+            < 1e-12
+    );
+    let original = CandidateEngine::new(&base, Some(&user));
+    assert_eq!(
+        find(
+            &engine.candidates("rest", ENGLISH),
+            "rest",
+            CandidateLanguage::English,
+            4
+        )
+        .score_bits,
+        find(
+            &original.candidates("rest", ENGLISH),
+            "rest",
+            CandidateLanguage::English,
+            4
+        )
+        .score_bits
+    );
+    Ok(())
+}
+
+#[test]
+fn app_conversion_grams_score_internal_and_field_context_and_keep_prefixes_stable() -> io::Result<()>
+{
+    let base_dir = Scratch::new()?;
+    let app_dir = Scratch::new()?;
+    let mut base = Lexicon::new();
+    for word in ["go", "star", "swift", "rust"] {
+        add(&mut base, EN, word, word, 10);
+    }
+    let base = base_dir.resources(&mut base, None)?;
+    let mut app = Lexicon::new();
+    // Different ID allocation from the base, including a word absent from the base.
+    let swift = add(&mut app, EN, "swift", "swift", 10);
+    let rust = add(&mut app, EN, "rust", "rust", 10);
+    let star = add(&mut app, EN, "star", "star", 10);
+    let go = add(&mut app, EN, "go", "go", 10);
+    let widget = add(&mut app, EN, "zyqwidget", "ZyqWidget", 10);
+    let mut grams = GramBuilder::new();
+    grams.add(&[go, swift], 100).unwrap();
+    grams.add(&[widget, swift], 100).unwrap();
+    grams.add(&[swift, star], 100).unwrap();
+    grams.add(&[go, swift, star], 100).unwrap();
+    grams.add(&[rust, go, swift, star], 100).unwrap();
+    let app = app_dir.resources(&mut app, Some(grams))?;
+    let engine = CandidateEngine::with_app(&base, None, Some(&app));
+    let config = engine_config(&base_dir, &[("app_unigram_boost_weight_limit", "0")])?;
+    let capped = CandidateEngine::with_app_config(&base, None, Some(&app), config);
+    let context = capped.convert_with_context(
+        "star",
+        ENGLISH,
+        false,
+        &[],
+        ConversionPreferences::default(),
+        "rust go swift ",
+    );
+    let expected = ((0.25_f64 + 0.3 * (1.0 - 0.25)) / 0.25).log2();
+    assert!(
+        (find(&context, "star", CandidateLanguage::English, 4).context_adjustment - expected).abs()
+            < 1e-12
+    );
+    let lexical = EngineResources::open(&app_dir.path("base.silex"), None)?;
+    let without_grams = CandidateEngine::with_app(&base, None, Some(&lexical));
+    for preview in [false, true] {
+        let convert = |engine: &CandidateEngine<'_>, source, preceding| {
+            engine.convert_with_options(
+                source,
+                ENGLISH,
+                preview,
+                &[],
+                ConversionPreferences::default(),
+                preceding,
+                ConversionOptions::default(),
+            )
+        };
+        let rows = convert(&engine, "goswift", None);
+        let baseline = convert(&without_grams, "goswift", None);
+        assert!(
+            find(&rows, "go swift", CandidateLanguage::English, 7).score_bits
+                > find(&baseline, "go swift", CandidateLanguage::English, 7).score_bits
+        );
+        for preceding in ["go ", "ZyqWidget "] {
+            let contextual = convert(&engine, "swift", Some(preceding));
+            assert!(
+                find(&contextual, "swift", CandidateLanguage::English, 5).context_adjustment > 0.0
+            );
+        }
+        let contextual = convert(&engine, "star", Some("rust go swift "));
+        assert!(find(&contextual, "star", CandidateLanguage::English, 4).context_adjustment > 0.0);
+        let short = convert(&engine, "goswiftx", None);
+        let long = convert(&engine, "goswiftxyz", None);
+        assert_eq!(
+            find(&short, "go swift", CandidateLanguage::English, 7).score_bits,
+            find(&long, "go swift", CandidateLanguage::English, 7).score_bits
+        );
+    }
+    Ok(())
+}

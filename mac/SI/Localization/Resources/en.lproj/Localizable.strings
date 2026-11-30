@@ -1,4 +1,10 @@
 // App interface strings. Keep keys and format placeholders aligned across locales.
+"UI" = "UI";
+"Language" = "Language";
+"Display language" = "Display language";
+"Follow System" = "Follow System";
+"Choose the language used by SI’s interface. Changes take effect after SI restarts." = "Choose the language used by SI’s interface. Changes take effect after SI restarts.";
+"Restart SI to apply the display language." = "Restart SI to apply the display language.";
 "Add Application" = "Add Application";
 "Add Application…" = "Add Application…";
 "Add Personal Phrase" = "Add Personal Phrase";
@@ -351,7 +357,7 @@
 
 "Enable App Learning" = "Enable App Learning";
 
-"Mouse movement, scrolling or keyboard activity triggers an eligible foreground app text sample through Accessibility, at most once every 30 seconds. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. These models do not affect candidates yet." = "Mouse movement, scrolling or keyboard activity triggers an eligible foreground app text sample through Accessibility, at most once every 30 seconds. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. These models do not affect candidates yet.";
+"Mouse movement, scrolling or keyboard activity triggers an eligible foreground app text sample through Accessibility, at most once every 30 seconds. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. While enabled, SI uses the current app’s saved words and word grams for conversion and ranking." = "Mouse movement, scrolling or keyboard activity triggers an eligible foreground app text sample through Accessibility, at most once every 30 seconds. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. While enabled, SI uses the current app’s saved words and word grams for conversion and ranking.";
 
 "Allow SI in macOS Accessibility settings, then refresh permission status here. No app text is read until permission is granted." = "Allow SI in macOS Accessibility settings, then refresh permission status here. No app text is read until permission is granted.";
 
@@ -363,7 +369,7 @@
 
 "No complete eligible AX snapshot was available. This sample was skipped." = "No complete eligible AX snapshot was available. This sample was skipped.";
 
-"App Learning is paused because data could not be saved. Retry or clear its data." = "App Learning is paused because data could not be saved. Retry or clear its data.";
+"App Learning is paused because data could not be opened or saved. Retry or clear its data." = "App Learning is paused because data could not be opened or saved. Retry or clear its data.";
 
 "Retry App Learning" = "Retry App Learning";
 
@@ -372,7 +378,7 @@
 "Saved App Data" = "Saved App Data";
 "Unavailable Application" = "Unavailable Application";
 
-"Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and keeps saved models." = "Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and keeps saved models.";
+"Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and use of saved models, keeping the files." = "Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and use of saved models, keeping the files.";
 
 "%ld words · %ld word grams" = "%ld words · %ld word grams";
 

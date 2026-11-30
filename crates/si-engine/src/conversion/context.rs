@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use si_lexicon::{IndexId, Lexicon, Word};
 
-use super::scoring::{History, Scoring};
+use super::scoring::{History, ModelKind, Scoring};
 use super::{Language, WordIds};
 use crate::resources::FieldContextConfig;
 use crate::segmentation::{Segment, SegmentKind, Segmenter};
@@ -26,6 +26,7 @@ pub(super) struct FieldContext {
     pub(super) start: History,
     pub(super) base: Vec<WeightedHistory>,
     pub(super) user: Vec<WeightedHistory>,
+    pub(super) app: Vec<WeightedHistory>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -38,27 +39,54 @@ pub(super) struct WeightedHistory {
 mod tests;
 
 pub(super) struct Context<'a> {
-    base_segmenter: Segmenter<'a>,
-    user_segmenter: Option<Segmenter<'a>>,
+    base_segmenter: Arc<Segmenter<'a>>,
+    user_segmenter: Option<Arc<Segmenter<'a>>>,
+    app_segmenter: Option<Segmenter<'a>>,
     base: &'a Lexicon,
     user: Option<&'a Lexicon>,
+    app: Option<&'a Lexicon>,
     config: FieldContextConfig,
     // Keeping the identity alive in a cache prevents allocator-address reuse.
     identity: Arc<()>,
 }
 
 impl<'a> Context<'a> {
+    #[cfg(test)]
     pub(super) fn new(
         base: &'a Lexicon,
         user: Option<&'a Lexicon>,
         config: FieldContextConfig,
     ) -> Self {
+        Self::with_app(base, user, None, config)
+    }
+
+    pub(super) fn with_app(
+        base: &'a Lexicon,
+        user: Option<&'a Lexicon>,
+        app: Option<&'a Lexicon>,
+        config: FieldContextConfig,
+    ) -> Self {
         Self {
-            base_segmenter: Segmenter::new(base),
-            user_segmenter: user.map(|user| Segmenter::with_user(base, user)),
+            app_segmenter: app.map(|app| Segmenter::with_user(base, app)),
+            app,
+            base_segmenter: Arc::new(Segmenter::new(base)),
+            user_segmenter: user.map(|user| Arc::new(Segmenter::with_user(base, user))),
             base,
             user,
             config,
+            identity: Arc::new(()),
+        }
+    }
+
+    pub(super) fn app_snapshot(&self, app: &'a Lexicon) -> Self {
+        Self {
+            base_segmenter: Arc::clone(&self.base_segmenter),
+            user_segmenter: self.user_segmenter.clone(),
+            app_segmenter: Some(Segmenter::with_shared_user(&self.base_segmenter, app)),
+            base: self.base,
+            user: self.user,
+            app: Some(app),
+            config: self.config,
             identity: Arc::new(()),
         }
     }
@@ -89,12 +117,23 @@ impl<'a> Context<'a> {
             }
         } else {
             FieldContext {
-                base: self.segment_histories(fragment, &self.base_segmenter, false, scoring),
+                base: self.segment_histories(
+                    fragment,
+                    &self.base_segmenter,
+                    ModelKind::Base,
+                    scoring,
+                ),
                 user: self
                     .user_segmenter
                     .as_ref()
                     .map_or_else(Vec::new, |segmenter| {
-                        self.segment_histories(fragment, segmenter, true, scoring)
+                        self.segment_histories(fragment, segmenter, ModelKind::User, scoring)
+                    }),
+                app: self
+                    .app_segmenter
+                    .as_ref()
+                    .map_or_else(Vec::new, |segmenter| {
+                        self.segment_histories(fragment, segmenter, ModelKind::App, scoring)
                     }),
                 ..FieldContext::default()
             }
@@ -117,13 +156,15 @@ impl<'a> Context<'a> {
         &self,
         text: &str,
         segmenter: &Segmenter<'_>,
-        user: bool,
+        source: ModelKind,
         scoring: &Scoring<'_>,
     ) -> Vec<WeightedHistory> {
         let single = || {
             vec![WeightedHistory {
-                history: scoring
-                    .field_history(self.segment_history(text, segmenter, scoring), user),
+                history: scoring.source_history(
+                    self.segment_history(text, segmenter, source, scoring),
+                    source,
+                ),
                 weight: 1.0,
             }]
         };
@@ -131,7 +172,10 @@ impl<'a> Context<'a> {
             return single();
         }
         let Some(mut rows) = segmenter.histories(text, History::default(), |history, segment| {
-            scoring.field_history(self.advance(history, text, segment, scoring), user)
+            scoring.source_history(
+                self.advance(history, text, segment, source, scoring),
+                source,
+            )
         }) else {
             return single();
         };
@@ -161,6 +205,7 @@ impl<'a> Context<'a> {
         &self,
         text: &str,
         segmenter: &Segmenter<'_>,
+        source: ModelKind,
         scoring: &Scoring<'_>,
     ) -> History {
         let mut history = History::default();
@@ -174,7 +219,7 @@ impl<'a> Context<'a> {
                 }
             };
             for segment in segmenter.segment(text) {
-                history = self.advance(history, text, &segment, scoring);
+                history = self.advance(history, text, &segment, source, scoring);
             }
         }
         history
@@ -185,48 +230,45 @@ impl<'a> Context<'a> {
         previous: History,
         text: &str,
         segment: &Segment,
+        source: ModelKind,
         scoring: &Scoring<'_>,
     ) -> History {
-        let (word, from_user) = match segment.kind {
-            SegmentKind::Word(id) => (self.base.word(id), false),
-            SegmentKind::UserWord(id) => (self.user.and_then(|user| user.word(id)), true),
+        let auxiliary = if source == ModelKind::App {
+            self.app
+        } else {
+            self.user
+        };
+        let word = match segment.kind {
+            SegmentKind::Word(id) => self.base.word(id),
+            SegmentKind::UserWord(id) => auxiliary.and_then(|lexicon| lexicon.word(id)),
             SegmentKind::Letter | SegmentKind::NewEnglishWord => {
-                self.english_word(&text[segment.range.clone()], self.user)
+                self.english_word(&text[segment.range.clone()], auxiliary)
             }
             SegmentKind::Space => return previous,
-            _ => (None, false),
+            _ => None,
         };
         word.and_then(|word| {
             let reading = word.reading?;
             let language = Language::from_index(reading.index)?;
             let paired =
                 |lexicon: &Lexicon| lexicon.find_reading(reading.index, reading.key, word.text);
-            let ids = if from_user {
-                WordIds {
-                    base: paired(self.base),
-                    user: Some(word.id),
-                }
-            } else {
-                WordIds {
-                    base: Some(word.id),
-                    user: self.user.and_then(paired),
-                }
+            let ids = WordIds {
+                base: paired(self.base),
+                user: self.user.and_then(paired),
+                app: self.app.and_then(paired),
             };
             Some(scoring.extend_history(previous, language, ids))
         })
         .unwrap_or_default()
     }
 
-    fn english_word(&self, surface: &str, user: Option<&'a Lexicon>) -> (Option<Word<'_>>, bool) {
+    fn english_word(&self, surface: &str, user: Option<&'a Lexicon>) -> Option<Word<'_>> {
         let lower = surface.to_ascii_lowercase();
         let find = |lexicon: &'a Lexicon| {
             lexicon
                 .find_reading(IndexId(1), lower.as_bytes(), &lower)
                 .and_then(|id| lexicon.word(id))
         };
-        match find(self.base) {
-            Some(word) => (Some(word), false),
-            None => (user.and_then(find), true),
-        }
+        find(self.base).or_else(|| user.and_then(find))
     }
 }

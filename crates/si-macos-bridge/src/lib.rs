@@ -19,7 +19,13 @@ use si_engine::{
     PersonalPhrase, PrecedingTextCache, TokenPreference,
 };
 
-struct OwnedResources(NonNull<(Arc<EngineResources>, Option<EngineResources>)>);
+struct ResourceSet {
+    base: Arc<EngineResources>,
+    user: Option<Arc<EngineResources>>,
+    app: Option<Arc<EngineResources>>,
+}
+
+struct OwnedResources(NonNull<ResourceSet>);
 
 impl Drop for OwnedResources {
     fn drop(&mut self) {
@@ -43,11 +49,25 @@ impl SIEngine {
         sensitivity: Option<CorrectionSensitivity>,
         rerankers: Arc<Models>,
     ) -> Self {
-        let resources = OwnedResources(NonNull::from(Box::leak(Box::new((base, user)))));
+        Self::with_resources(base, user.map(Arc::new), None, sensitivity, rerankers)
+    }
+
+    fn with_resources(
+        base: Arc<EngineResources>,
+        user: Option<Arc<EngineResources>>,
+        app: Option<Arc<EngineResources>>,
+        sensitivity: Option<CorrectionSensitivity>,
+        rerankers: Arc<Models>,
+    ) -> Self {
+        let resources = OwnedResources(NonNull::from(Box::leak(Box::new(ResourceSet {
+            base,
+            user,
+            app,
+        }))));
         // SAFETY: the allocation outlives the decoder and its data is immutable.
-        let (base, user) = unsafe { resources.0.as_ref() };
-        let mut decoder =
-            CandidateEngine::new(base, user.as_ref()).with_correction_sensitivity(sensitivity);
+        let ResourceSet { base, user, app } = unsafe { resources.0.as_ref() };
+        let decoder = CandidateEngine::with_app(base, user.as_deref(), app.as_deref())
+            .with_correction_sensitivity(sensitivity);
         decoder.prepare_pinyin_correction();
         Self {
             decoder,
@@ -59,7 +79,31 @@ impl SIEngine {
 
     fn base(&self) -> &Arc<EngineResources> {
         // SAFETY: the resource allocation stays live for the engine's lifetime.
-        &unsafe { self.resources.0.as_ref() }.0
+        &unsafe { self.resources.0.as_ref() }.base
+    }
+
+    fn app_snapshot(&self, app: EngineResources) -> Self {
+        // SAFETY: resource Arcs retain the exact backing allocations borrowed by
+        // the shared lookup and segmentation tables, even if this engine closes.
+        let current = unsafe { self.resources.0.as_ref() };
+        let resources = OwnedResources(NonNull::from(Box::leak(Box::new(ResourceSet {
+            base: Arc::clone(&current.base),
+            user: current.user.clone(),
+            app: Some(Arc::new(app)),
+        }))));
+        // SAFETY: the stable allocation owns the app snapshot until after decoder drop.
+        let app = unsafe { resources.0.as_ref() }
+            .app
+            .as_ref()
+            .expect("owned app");
+        let decoder = self.decoder.app_snapshot(app);
+        decoder.prepare_pinyin_correction();
+        Self {
+            decoder,
+            correction_sensitivity: self.correction_sensitivity,
+            rerankers: Arc::clone(&self.rerankers),
+            resources,
+        }
     }
 }
 
@@ -290,7 +334,7 @@ pub unsafe extern "C" fn si_engine_user_entry(
     };
     let resources = unsafe { engine.resources.0.as_ref() };
     let Some(word) = resources
-        .1
+        .user
         .as_ref()
         .and_then(|r| r.lexicon().words().nth(offset))
     else {

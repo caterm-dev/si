@@ -48,7 +48,7 @@ struct CandidateWidthTests {
         defer { panel.releasePresentation(); panel.close() }
         panel.claimPresentation()
         var selection = CandidateSelection()
-        selection.update(choices())
+        selection.update(longChoices())
         let expectedIDs = selection.candidates.map(\.id)
         let measure = CandidateListView()
         for count in stride(from: 6, through: 1, by: -1) {
@@ -72,7 +72,7 @@ struct CandidateWidthTests {
             }
             if [6, 3, 1].contains(count) { try snapshot(panel.list, name: "compact-\(count)") }
         }
-        let wide = try makeAnchor(availableWidth: 1300)
+        let wide = try makeAnchor(availableWidth: 12000)
         panel.fit(selection: &selection, at: wide)
         #expect(selection.visiblePageSize == 6)
     }
@@ -83,7 +83,7 @@ struct CandidateWidthTests {
         defer { panel.releasePresentation(); panel.close() }
         panel.claimPresentation()
         var selection = CandidateSelection()
-        selection.update(choices())
+        selection.update(longChoices())
         selection.setExpanded(true)
         selection.move(by: 4)
         let chosen = try #require(selection.selected)
@@ -128,7 +128,7 @@ struct CandidateWidthTests {
         panel.fit(selection: &selection, at: anchor)
         panel.show(at: anchor, clientLevel: 0)
         #expect(selection.visiblePageSize == 1 && panel.list.rows.count == 1)
-        #expect(panel.frame.width == 150 && panel.frame.minX == 100)
+        #expect(panel.frame.width == 480 && panel.frame.minX == 100)
         let row = try #require(panel.list.rows.first)
         #expect(row.candidateLabel.frame.width < row.candidateLabel.intrinsicContentSize.width)
         #expect(row.candidateLabel.stringValue.utf8.elementsEqual(text.utf8))
@@ -137,20 +137,20 @@ struct CandidateWidthTests {
         try snapshot(panel.list, name: "oversized-1")
     }
 
-    @Test func aShortCandidateUsesTheTripledMinimumWhileRespectingScreenSpace() throws {
+    @Test func aShortCandidateKeepsTheMinimumWidthEvenAtTheRightEdge() throws {
         _ = NSApplication.shared
         let panel = CandidatePanel()
         defer { panel.releasePresentation(); panel.close() }
         panel.claimPresentation()
         var selection = CandidateSelection()
         selection.update([InputCandidate(text: "一", language: .simplifiedChinese, score: 1, lexicalTokenCount: 1)])
-        for (available, expected) in [(900.0, 480.0), (300.0, 300.0)] {
+        for (available, expected) in [(1300.0, 480.0), (900.0, 480.0), (300.0, 480.0), (1.0, 480.0)] {
             let anchor = try makeAnchor(availableWidth: available)
             panel.fit(selection: &selection, at: anchor)
             panel.show(at: anchor, clientLevel: 0)
             #expect(abs(panel.frame.width - CGFloat(expected)) < 0.001)
             #expect(panel.frame.minX == 100)
-            if expected == 480 { try snapshot(panel.list, name: "minimum-480") }
+            try snapshot(panel.list, name: "minimum-480-\(Int(available))")
         }
     }
 
@@ -167,11 +167,18 @@ struct CandidateWidthTests {
         defer { panel.releasePresentation(); panel.close() }
         panel.claimPresentation()
         var selection = CandidateSelection()
-        selection.update(choices())
-        let anchor = try makeAnchor(availableWidth: 401.5)
+        selection.update([InputCandidate(text: String(repeating: "Synthetic long candidate ", count: 12),
+                                         language: .english, score: 100, lexicalTokenCount: 1)])
+        let anchor = try makeAnchor(availableWidth: 1001.5)
         panel.fit(selection: &selection, at: anchor)
         panel.show(at: anchor, clientLevel: 0)
         #expect(panel.frame.maxX <= anchor.screen.visibleFrame.maxX)
+    }
+
+    private func longChoices() -> [InputCandidate] {
+        (0..<9).map { InputCandidate(text: String(repeating: "候选文字", count: 24) + String($0),
+                                     language: .simplifiedChinese, score: 100 - $0, lexicalTokenCount: 1) }
+            + [InputCandidate(text: "Exact_Bytes", language: nil, score: 0)]
     }
 
     private func choices() -> [InputCandidate] {
@@ -181,9 +188,10 @@ struct CandidateWidthTests {
     }
 
     private func makeAnchor(availableWidth: CGFloat) throws -> CandidateAnchor {
-        let screen = CandidatePlacement.Screen(frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
-                                               visibleFrame: CGRect(x: 0, y: 40, width: 100 + availableWidth, height: 835))
-        return try #require(CandidateAnchor(CGRect(x: 100, y: 400, width: 1, height: 20), screens: [screen]))
+        let width = max(580, 100 + availableWidth)
+        let screen = CandidatePlacement.Screen(frame: CGRect(x: 0, y: 0, width: width, height: 900),
+                                               visibleFrame: CGRect(x: 0, y: 40, width: width, height: 835))
+        return try #require(CandidateAnchor(CGRect(x: width - availableWidth, y: 400, width: 1, height: 20), screens: [screen]))
     }
 
     private func snapshot(_ view: CandidateListView, name: String) throws {

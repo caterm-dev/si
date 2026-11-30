@@ -362,7 +362,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             }
         }
         let appSettings = ApplicationMemorySettings.shared
-        let memory = appSettings.snapshot(sentenceModel: SentenceLearningSettings.shared.modelForInput)
+        let userModel = SentenceLearningSettings.shared.modelForInput
+        let model = AppLearningSettings.shared.modelForInput(bundle: applicationID, userModel: userModel)
+        let memory = appSettings.snapshot(sentenceModel: model)
         let languages = LanguageSettings.shared
         let secureInput = IsSecureEventInputEnabled()
         if secureInput { session.setPrecedingText(nil) }
@@ -450,7 +452,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                                   prediction: aiPrediction.map { $0.candidate.text + $0.suffix },
                                   predictionStatus: aiPrediction == nil ? aiRowPhase?.message : nil)
         }
-        // Render at the captured start after the current row layout is ready.
+        // Show at the captured start after the current row layout is ready.
         DispatchQueue.main.async { [weak self, weak client] in
             guard let self, let client else { return }
             self.positionCandidatePanel(for: client, revision: revision, placementRevision: placementRevision)
@@ -472,63 +474,38 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         // TEMP-GEOMETRY-LOG
         #if DEBUG
         var samples: [(index: Int, rect: CGRect)] = []
-        var selectedIndex: Int?
         #endif
-        // Ask after marked-text layout. Same-line caret motion never changes the
-        // anchor; a visual-line transition resolves that line's first character.
-        if let text = markedTextState.text, let caret = markedTextState.caretUTF16Offset {
+        // Resolve only the composition start after marked-text layout. Once
+        // captured, edits, wrapping and prefix remainders reuse it without probes.
+        if markedTextState.candidateStart == nil, let text = markedTextState.text {
             let screens = NSScreen.screens.map { CandidatePlacement.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
             let marked = client.markedRange()
             guard isCurrent() else { return }
             var rangesAreCurrent = true
-            var rectangles: [Int: CGRect] = [:]
-            func rectangle(at index: Int) -> CGRect? {
-                guard isCurrent(), rangesAreCurrent else { return nil }
-                if let cached = rectangles[index] { return cached }
-                let rect = CandidateGeometryReader.read(inlineOffset: index,
-                    documentBounds: marked.length == text.utf16.count ? marked : nil, screens: screens,
-                    isCurrent: { isCurrent() && rangesAreCurrent }, documentRectangle: { range in
-                        var actual = NSRange(location: NSNotFound, length: 0)
-                        let rect = client.firstRect(forCharacterRange: range, actualRange: &actual)
-                        guard isCurrent() else { return nil }
-                        let currentMarked = client.markedRange()
-                        rangesAreCurrent = currentMarked == marked
-                        guard isCurrent(), rangesAreCurrent else { return nil }
-                        // TEMP-GEOMETRY-LOG
-                        #if DEBUG
-                        if !IsSecureEventInputEnabled() { samples.append((range.location, rect)) }
-                        #endif
-                        return (rect, actual)
-                    }, inlineRectangle: { index in
-                        var rect = NSRect.zero
-                        _ = client.attributes(forCharacterIndex: index, lineHeightRectangle: &rect)
-                        // TEMP-GEOMETRY-LOG
-                        #if DEBUG
-                        if !IsSecureEventInputEnabled() { samples.append((index, rect)) }
-                        #endif
-                        return rect
-                    })
-                rectangles[index] = rect
-                return rect
-            }
-            // The pre-marking selection can be a placeholder in an empty host
-            // field. Confirm the exact start after layout before retaining it.
-            if markedTextState.needsCandidateStartValidation {
-                guard let rect = rectangle(at: 0), isCurrent(), rangesAreCurrent else { return }
-                markedTextState.validateCandidateStart(rect, screens: screens)
-            }
-            let line = markedTextState.needsCandidateStartValidation ? nil : CandidateAnchor.activeLine(
-                inlineText: text, caretUTF16Offset: caret,
-                retainedStart: markedTextState.candidateLineStartUTF16Offset, screens: screens,
-                rectangleAt: rectangle)
-            guard isCurrent(), rangesAreCurrent else { return }
-            if let line {
-                markedTextState.updateCandidateLine(offset: line.offset, anchor: line.anchor)
-                // TEMP-GEOMETRY-LOG
-                #if DEBUG
-                selectedIndex = line.offset
-                #endif
-            }
+            guard let rect = CandidateGeometryReader.read(inlineOffset: 0,
+                documentBounds: marked.length == text.utf16.count ? marked : nil, screens: screens,
+                isCurrent: { isCurrent() && rangesAreCurrent }, documentRectangle: { range in
+                    var actual = NSRange(location: NSNotFound, length: 0)
+                    let rect = client.firstRect(forCharacterRange: range, actualRange: &actual)
+                    guard isCurrent() else { return nil }
+                    let currentMarked = client.markedRange()
+                    rangesAreCurrent = currentMarked == marked
+                    guard isCurrent(), rangesAreCurrent else { return nil }
+                    // TEMP-GEOMETRY-LOG
+                    #if DEBUG
+                    if !IsSecureEventInputEnabled() { samples.append((range.location, rect)) }
+                    #endif
+                    return (rect, actual)
+                }, inlineRectangle: { index in
+                    var rect = NSRect.zero
+                    _ = client.attributes(forCharacterIndex: index, lineHeightRectangle: &rect)
+                    // TEMP-GEOMETRY-LOG
+                    #if DEBUG
+                    if !IsSecureEventInputEnabled() { samples.append((index, rect)) }
+                    #endif
+                    return rect
+                }), isCurrent(), rangesAreCurrent else { return }
+            markedTextState.captureCandidateStart(rect, screens: screens)
         }
         guard let anchor = markedTextState.candidateStart else {
             candidatePanel.orderOut(nil)
@@ -549,7 +526,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             guard isCurrent(), !IsSecureEventInputEnabled() else { return }
             CandidateGeometryLog.shared.append(.init(
                 time: Date(), bundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown",
-                markedRange: marked, selectedRange: selected, samples: samples, selectedIndex: selectedIndex,
+                markedRange: marked, selectedRange: selected, samples: samples, selectedIndex: 0,
                 screen: anchor.screen, windowFrame: candidatePanel.isVisible ? candidatePanel.frame : nil
             ))
         }
@@ -669,33 +646,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         explicitlyNavigated = false
         let marked = MarkedTextPresentation(buffer: session.buffer, cursor: session.cursor, candidates: session.candidates)
         let markedSelection = NSRange(location: marked.cursorUTF16Offset, length: 0)
-        if !marked.text.isEmpty, !markedTextState.didCaptureCandidateStart {
-            let screens = NSScreen.screens.map { CandidatePlacement.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
-            var rangesAreCurrent = true
-            func isCurrent() -> Bool {
-                revision == presentationRevision && candidatePanel.ownsPresentation && rangesAreCurrent
-                    && (candidateClient as AnyObject?) === (client as AnyObject)
-            }
-            let insertion = client.selectedRange()
-            guard isCurrent() else { return }
-            // Before marking, document selection and inline zero both refer to
-            // the insertion point. Prefer a verified document rectangle when available.
-            guard let rect = CandidateGeometryReader.read(inlineOffset: 0, documentBounds: insertion, screens: screens,
-                isCurrent: isCurrent, documentRectangle: { range in
-                    var actual = NSRange(location: NSNotFound, length: 0)
-                    let rect = client.firstRect(forCharacterRange: range, actualRange: &actual)
-                    guard isCurrent() else { return nil }
-                    let currentInsertion = client.selectedRange()
-                    rangesAreCurrent = currentInsertion == insertion
-                    guard isCurrent() else { return nil }
-                    return (rect, actual)
-                }, inlineRectangle: { index in
-                    var rect = NSRect.zero
-                    _ = client.attributes(forCharacterIndex: index, lineHeightRectangle: &rect)
-                    return rect
-                }) else { return }
-            markedTextState.captureCandidateStart(rect, screens: screens)
-        }
         if markedTextState.shouldSend(marked.text, selection: markedSelection) {
             // Use the system's thin, unselected underline, like native Pinyin.
             // This is a presentation style; the spelling remains uncommitted.

@@ -47,6 +47,10 @@ settings_group!(StatisticalScoringConfig, "statistical_scoring", {
     word_gram_interpolation_weight_limit: f64 = (0.000, 0.800),
     user_unigram_prior_count: f64 = (0.001, 1000000.000),
     user_unigram_boost_weight_limit: f64 = (0.000, 0.800),
+    app_unigram_prior_count: f64 = (0.001, 1000000.000),
+    app_unigram_boost_weight_limit: f64 = (0.000, 0.800),
+    app_word_gram_prior_count: f64 = (0.001, 1000000.000),
+    app_word_gram_weight_limit: f64 = (0.000, 0.800),
 });
 
 settings_group!(SpellingScoringConfig, "spelling_scoring", {
@@ -127,6 +131,22 @@ impl EngineConfig {
     }
     fn parse(path: &Path, text: &str, defaults: Option<Self>) -> io::Result<Self> {
         let mut sections = sections(path, text)?;
+        // Older supplied statistical sections predate app scoring. Inherit only
+        // these new keys; existing required settings and unknown-key checks stay strict.
+        if defaults.is_some()
+            && let Some(section) = sections.get_mut("statistical_scoring")
+        {
+            let bundled = self::sections(path, include_str!("../../../../config/si.conf"))?;
+            let bundled = &bundled["statistical_scoring"];
+            for key in [
+                "app_unigram_prior_count",
+                "app_unigram_boost_weight_limit",
+                "app_word_gram_prior_count",
+                "app_word_gram_weight_limit",
+            ] {
+                section.values.entry(key).or_insert(bundled.values[key]);
+            }
+        }
         let result = Self {
             field_context: match sections.remove("field_context") {
                 Some(section) => FieldContextConfig::parse(section)?,
@@ -306,6 +326,26 @@ mod tests {
     use super::EngineConfig;
     use std::path::Path;
     const BUNDLED: &str = include_str!("../../../../config/si.conf");
+    #[test]
+    fn older_statistical_sections_inherit_new_app_scoring_defaults() {
+        let old = BUNDLED
+            .lines()
+            .filter(|line| !line.starts_with("app_unigram_") && !line.starts_with("app_word_gram_"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let actual = EngineConfig::parse_overrides(Path::new("older.conf"), &old).unwrap();
+        assert_eq!(actual, EngineConfig::default());
+        let changed = old.replace(
+            "user_unigram_prior_count = 32",
+            "user_unigram_prior_count = 64",
+        );
+        let actual = EngineConfig::parse_overrides(Path::new("older.conf"), &changed).unwrap();
+        assert_eq!(actual.statistical_scoring.user_unigram_prior_count, 64.0);
+        assert_eq!(
+            actual.statistical_scoring.app_unigram_boost_weight_limit,
+            0.3
+        );
+    }
     fn change(key: &str, value: &str) -> String {
         BUNDLED
             .lines()
@@ -445,6 +485,38 @@ mod tests {
                 "0.8",
                 "-0.01",
                 "1.8",
+                false,
+            ),
+            (
+                "app_unigram_prior_count",
+                "0.001",
+                "1000000",
+                "0",
+                "1000001",
+                false,
+            ),
+            (
+                "app_unigram_boost_weight_limit",
+                "0",
+                "0.8",
+                "-0.01",
+                "0.81",
+                false,
+            ),
+            (
+                "app_word_gram_prior_count",
+                "0.001",
+                "1000000",
+                "0",
+                "1000001",
+                false,
+            ),
+            (
+                "app_word_gram_weight_limit",
+                "0",
+                "0.8",
+                "-0.01",
+                "0.81",
                 false,
             ),
             ("completion_base_cost_bits", "0", "64", "-0.01", "65", false),

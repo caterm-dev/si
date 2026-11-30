@@ -24,6 +24,8 @@ struct SettingsDetail: View {
             AppLearningSettingsPage()
         case .inputHistory:
             InputHistorySection(history: inputHistory)
+        case .interface:
+            UISettingsPage(settings: .shared)
         case .permissions:
             ExperimentPermissionsSection()
         case .about:
