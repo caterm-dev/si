@@ -8,6 +8,7 @@ struct MarkedTextState {
     var caretUTF16Offset: Int? { selection?.location }
     private(set) var candidateStart: CandidateAnchor?
     private(set) var didCaptureCandidateStart = false
+    private(set) var needsCandidateStartValidation = true
     private(set) var candidateLineStartUTF16Offset = 0
 
     mutating func captureCandidateStart(_ rect: CGRect, screens: [CandidatePlacement.Screen]) {
@@ -19,6 +20,17 @@ struct MarkedTextState {
     mutating func resetCandidateStart() {
         candidateStart = nil
         didCaptureCandidateStart = false
+        needsCandidateStartValidation = true
+        candidateLineStartUTF16Offset = 0
+    }
+
+    /// Empty fields may expose a placeholder before the first marked-text layout.
+    /// Resolve only inline zero, never substitute a later caret for the start.
+    mutating func validateCandidateStart(_ rect: CGRect, screens: [CandidatePlacement.Screen]) {
+        guard needsCandidateStartValidation, let anchor = CandidateAnchor(rect, screens: screens) else { return }
+        candidateStart = anchor
+        didCaptureCandidateStart = true
+        needsCandidateStartValidation = false
         candidateLineStartUTF16Offset = 0
     }
 

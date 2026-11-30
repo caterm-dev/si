@@ -214,13 +214,40 @@ struct CandidatePlacementTests {
         #expect(state.candidateStart?.rect == nextStart)
     }
 
-    @Test func unavailableInitialGeometryIsNeverReplacedByALaterCaret() {
+    @Test func unavailableInitialGeometryCanResolveAtTheMarkedStartAfterLayout() {
         var state = MarkedTextState()
         state.captureCandidateStart(.zero, screens: [primary])
         #expect(state.didCaptureCandidateStart && state.candidateStart == nil)
+        _ = state.shouldSend("dd", selection: NSRange(location: 2, length: 0))
+        state.validateCandidateStart(.zero, screens: [primary])
+        #expect(state.candidateStart == nil && state.needsCandidateStartValidation)
+        let start = CGRect(x: 900, y: 200, width: 1, height: 20)
+        state.validateCandidateStart(start, screens: [primary])
+        #expect(state.candidateStart?.rect == start && !state.needsCandidateStartValidation)
         state.reset(preservingCandidateStart: true)
-        state.captureCandidateStart(CGRect(x: 900, y: 200, width: 1, height: 20), screens: [primary])
-        #expect(state.didCaptureCandidateStart && state.candidateStart == nil)
+        state.validateCandidateStart(CGRect(x: 100, y: 300, width: 1, height: 20), screens: [primary])
+        #expect(state.candidateStart?.rect == start && !state.needsCandidateStartValidation)
+        state.reset()
+        #expect(state.candidateStart == nil && state.needsCandidateStartValidation)
+    }
+
+    @Test func firstMarkedLayoutReplacesAnEmptyFieldPlaceholderEvenOnTheSameLine() throws {
+        var state = MarkedTextState()
+        let placeholder = CGRect(x: 0, y: 200, width: 1, height: 20)
+        let start = CGRect(x: 900, y: 200, width: 1, height: 20)
+        state.captureCandidateStart(placeholder, screens: [primary])
+        _ = state.shouldSend("dd", selection: NSRange(location: 2, length: 0))
+        state.validateCandidateStart(start, screens: [primary])
+        let anchor = try #require(state.candidateStart)
+        #expect(anchor.rect == start)
+        #expect(CandidatePlacement.frame(preferredSize: size, anchor: anchor)?.origin == CGPoint(x: 900, y: 164))
+
+        // More typing and caret edits retain the resolved start.
+        for caret in [3, 1, 0] {
+            _ = state.shouldSend("ddd", selection: NSRange(location: caret, length: 0))
+            state.validateCandidateStart(CGRect(x: 920, y: 200, width: 1, height: 20), screens: [primary])
+            #expect(state.candidateStart?.rect == start)
+        }
     }
 
     @Test func aWrappedPrefixRemainderRebasesItsLineOffsetBeforeMoreTyping() throws {
@@ -295,6 +322,8 @@ struct CandidatePlacementTests {
     @Test(arguments: [CGRect.zero, CGRect.null, CGRect.infinite,
                       CGRect(x: CGFloat.nan, y: 100, width: 1, height: 20),
                       CGRect(x: 100, y: 100, width: 1, height: 0),
+                      CGRect(x: 1.6e-314, y: 1.6e-314, width: 1.6e-314, height: 6.8e-313),
+                      CGRect(x: 100, y: 100, width: 1, height: 0.5),
                       CGRect(x: 100, y: 100, width: 1, height: -20),
                       CGRect(x: 9000, y: 9000, width: 1, height: 20)])
     func invalidInitialRectanglesAreRejected(invalid: CGRect) {

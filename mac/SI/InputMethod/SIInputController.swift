@@ -476,15 +476,16 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         #endif
         // Ask after marked-text layout. Same-line caret motion never changes the
         // anchor; a visual-line transition resolves that line's first character.
-        if markedTextState.candidateStart != nil,
-           let text = markedTextState.text, let caret = markedTextState.caretUTF16Offset {
+        if let text = markedTextState.text, let caret = markedTextState.caretUTF16Offset {
             let screens = NSScreen.screens.map { CandidatePlacement.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
             let marked = client.markedRange()
             guard isCurrent() else { return }
             var rangesAreCurrent = true
-            let line = CandidateAnchor.activeLine(inlineText: text, caretUTF16Offset: caret,
-                retainedStart: markedTextState.candidateLineStartUTF16Offset, screens: screens) { index in
-                CandidateGeometryReader.read(inlineOffset: index,
+            var rectangles: [Int: CGRect] = [:]
+            func rectangle(at index: Int) -> CGRect? {
+                guard isCurrent(), rangesAreCurrent else { return nil }
+                if let cached = rectangles[index] { return cached }
+                let rect = CandidateGeometryReader.read(inlineOffset: index,
                     documentBounds: marked.length == text.utf16.count ? marked : nil, screens: screens,
                     isCurrent: { isCurrent() && rangesAreCurrent }, documentRectangle: { range in
                         var actual = NSRange(location: NSNotFound, length: 0)
@@ -507,7 +508,19 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                         #endif
                         return rect
                     })
+                rectangles[index] = rect
+                return rect
             }
+            // The pre-marking selection can be a placeholder in an empty host
+            // field. Confirm the exact start after layout before retaining it.
+            if markedTextState.needsCandidateStartValidation {
+                guard let rect = rectangle(at: 0), isCurrent(), rangesAreCurrent else { return }
+                markedTextState.validateCandidateStart(rect, screens: screens)
+            }
+            let line = markedTextState.needsCandidateStartValidation ? nil : CandidateAnchor.activeLine(
+                inlineText: text, caretUTF16Offset: caret,
+                retainedStart: markedTextState.candidateLineStartUTF16Offset, screens: screens,
+                rectangleAt: rectangle)
             guard isCurrent(), rangesAreCurrent else { return }
             if let line {
                 markedTextState.updateCandidateLine(offset: line.offset, anchor: line.anchor)

@@ -501,7 +501,10 @@ reset, resizing, exact bottom-edge fits, below/above placement, vertical clampin
 and global display coordinates.
 `CandidateGeometryReaderTests` covers an on-screen inline placeholder being
 overridden by verified document geometry, initial selection and marked UTF-16
-positions, unsupported/mismatched document responses, and obsolete host calls.
+positions, unsupported/mismatched document responses, malformed subnormal
+rectangles, empty-field post-layout recovery, and obsolete host calls. Placement
+tests also cover replacing an initial placeholder on the same line, retaining
+the validated start across edits/prefixes, and reset for the next composition.
 `CandidatePanelOwnershipTests` covers a focus switch between rendering and display,
 and actual AppKit panel placement while candidate widths and expansion change.
 A visible expansion near the bottom flips above the line before deferred placement;
@@ -520,7 +523,11 @@ check a WeChat Moments reply field near the bottom of its window: the first
 candidate panel and subsequent edits must stay next to that reply's visual line,
 without jumping to the top of the window. Repeat after closing/reopening the reply
 and switching between replies and the normal chat composer. Check
-that the panel first appears at the composition start. In Chrome and Codex, place the
+that the panel first appears at the composition start. In WeChat, start with a
+completely empty chat composer and type `dd`; repeat after literal text, deleting
+all text, cancelling, confirming a prefix, and moving the window. The first panel
+must stay beside the marked spelling rather than the screen's lower-left corner.
+Repeat in TextEdit and a browser field. In Chrome and Codex, place the
 caret within a long line of synthetic text. Type until the marked spelling wraps,
 delete back across the wrap, and move the caret with Home and End. Verify that
 the panel moves to the earliest available position on the new visual line when
@@ -561,8 +568,10 @@ Repeat near the Dock and on an external display with a different global origin.
 The panel must use that display’s visible bounds when choosing above or below.
 Moving the mouse, moving
 the host window or disconnecting a display must not introduce mouse or previous-
-client fallback positions. An unavailable initial host rectangle must leave the panel hidden
-for that composition, without later geometry or mouse fallback. Delete the entire
+client fallback positions. When initial geometry is unavailable, only usable
+geometry at inline offset zero after marked-text layout may establish the start.
+If that remains unavailable, the panel must stay hidden; a later caret or mouse
+position must never substitute for it. Delete the entire
 spelling, press Escape, commit, switch focus and enable
 a direct-input rule in separate compositions. A queued update must not restore
 a dismissed panel or position it for another client. Exercise a shortcut during
@@ -593,6 +602,13 @@ rm -f "$HOME/Library/Logs/SI/CandidateGeometry.log"
 ```
 
 Live host behavior requires login-session verification.
+
+For the November 30, 2026 empty-composer positioning change, all 36 focused tests
+in `CandidatePlacementTests`, `CandidateGeometryReaderTests`, `MarkedTextStateTests`
+and `CandidatePanelOwnershipTests` passed, as did the Debug app build. The full
+Swift suite still reports vocabulary/ranking and Input History restore failures;
+its reported failure locations match the preceding local full-suite log. No
+installation or live WeChat, keyboard/VoiceOver, or appearance check was performed.
 
 ## Inline composition presentation
 

@@ -8,10 +8,12 @@ enum CandidatePlacement {
     }
 
     static func normalizedAnchor(_ rect: CGRect) -> CGRect? {
+        // Some unsupported host calls return subnormal positive dimensions.
+        // A line must cover at least one screen point to serve as an anchor.
         guard rect != .zero, !rect.isNull, !rect.isInfinite,
               rect.origin.x.isFinite, rect.origin.y.isFinite, rect.size.width.isFinite, rect.size.height.isFinite,
               rect.maxX.isFinite, rect.maxY.isFinite,
-              rect.size.width >= 0, rect.size.height > 0 else { return nil }
+              rect.size.width >= 0, rect.size.height >= 1 else { return nil }
         return CGRect(x: rect.minX, y: rect.minY, width: max(1, rect.width), height: rect.height)
     }
 

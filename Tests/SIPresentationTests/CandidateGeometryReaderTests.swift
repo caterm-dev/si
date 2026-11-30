@@ -40,6 +40,8 @@ struct CandidateGeometryReaderTests {
         let responses: [(CGRect, NSRange)?] = [
             nil,
             (.zero, NSRange(location: 46, length: 0)),
+            (CGRect(x: 1.6e-314, y: 1.6e-314, width: 1.6e-314, height: 6.8e-313),
+             NSRange(location: 46, length: 0)),
             (CGRect(x: 1e-314, y: 2_343_000, width: 1e-314, height: -1), NSRange(location: 46, length: 0)),
             (insertion, NSRange(location: NSNotFound, length: 0)),
             (insertion, NSRange(location: 42, length: 8)),
@@ -53,6 +55,25 @@ struct CandidateGeometryReaderTests {
                 })
             #expect(rect == insertion)
         }
+    }
+
+    @Test func emptyFieldPlacementRecoversFromMalformedDocumentGeometryAfterMarking() throws {
+        var state = MarkedTextState()
+        state.captureCandidateStart(CGRect(x: 0, y: 0, width: 1, height: 16), screens: [screen])
+        _ = state.shouldSend("dd", selection: NSRange(location: 2, length: 0))
+        let rect = try #require(CandidateGeometryReader.read(inlineOffset: 0,
+            documentBounds: NSRange(location: 0, length: 2), screens: [screen], isCurrent: { true },
+            documentRectangle: { requested in
+                (CGRect(x: 1.6e-314, y: 1.6e-314, width: 1.6e-314, height: 6.8e-313), requested)
+            }, inlineRectangle: { offset in
+                #expect(offset == 0)
+                return insertion
+            }))
+        state.validateCandidateStart(rect, screens: [screen])
+        let anchor = try #require(state.candidateStart)
+        #expect(anchor.rect.minX == insertion.minX && anchor.rect.minY == insertion.minY)
+        #expect(CandidatePlacement.frame(preferredSize: CGSize(width: 480, height: 36), anchor: anchor)?.origin
+                == CGPoint(x: 420, y: 84))
     }
 
     @Test func unavailableDocumentRangesDoNotTriggerGuessedQueries() {
