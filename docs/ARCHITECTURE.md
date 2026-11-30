@@ -449,9 +449,10 @@ counted in the summary and break the sequence. No gram crosses an unknown
 token or a line boundary. The pre-tokenized import increments gram counts.
 
 Builds require a new destination and sum repeated identities across the
-supplied CSV sources. There is no bulk CSV merge into an existing snapshot.
-Bulk vocabulary and reviewed-reading changes require a fresh build and
-regeneration of paired grams. Corpus add continues to accumulate gram counts. Keep source
+supplied CSV sources. Bulk `lexicon merge` appends new identities while retaining
+existing IDs and paired grams. Removing entries or recomputing historical
+segmentation requires a fresh build and regenerated paired grams.
+Corpus add continues to accumulate gram counts. Keep source
 CSVs and tokenized corpora separately for reproducibility. A sidecar lock
 serializes writes to each destination, and binary snapshots are atomically
 replaced after successful processing. Each dictionary has its own file, such
@@ -470,8 +471,8 @@ update preserves every word ID, reading, alias and other count, and leaves the
 paired gram file unchanged. Repeating the current count is a no-op. Saving
 uses the existing atomic snapshot replacement; loaded immutable engines need
 to be recreated to observe changes. Source CSVs are not edited, and later
-builds take counts from their source CSVs. The former CSV form of `lexicon add`,
-the `lexicon import` command and the unused batch-update resource API are removed.
+builds take counts from their source CSVs. The former CSV form of `lexicon add`
+and the `lexicon import` command remain removed.
 
 `lexicon add <lexicon.silex> <index> <reading> <text> <count>` uses
 `resources::add_lexicon_word` to append one new primary identity to an existing
@@ -482,6 +483,26 @@ a missing snapshot or pending paragraph publication also fails without changing
 the snapshot. The new identity receives the next word ID, preserving existing
 entries, aliases and paired grams. Publication is atomic. Source CSVs remain
 unchanged, and loaded engines must be recreated to observe the addition.
+
+`lexicon merge [--overwrite-weight] <lexicon.silex> <index> <csv-or-dir> ...`
+uses `resources::merge_lexicon` to merge one validated batch into an existing
+snapshot. Under the same sidecar lock and pending-ingest guard, it loads all
+sources into a temporary in-memory lexicon, summing repeated primary identities
+across rows/files and rejecting u64 count overflow before merging. Exact
+primary index/reading/text identities retain their IDs, aliases and counts by
+default, including corpus-derived counts. `--overwrite-weight` replaces
+existing counts with the aggregate CSV totals, including zero, rather than
+incrementing them. Lookup aliases do not identify primary entries. New words
+receive appended IDs in first-occurrence order (directory files use filename
+order), and entries missing from the sources remain untouched. The summary
+reports rows, added words, updated weights and unchanged existing words.
+Only a changed dictionary is atomically saved after the complete merge
+succeeds. Invalid sources, edit failures, a missing snapshot or pending ingest
+leave the original bytes intact. Repeating either merge policy with the same
+sources is idempotent. `scripts/si-lexicon-merge.sh` supplies `Data/Chinese`
+at index 0 and `Data/English` at index 1, forwarding the optional overwrite flag.
+Source CSVs and gram bytes stay unchanged; new words have no retroactive gram
+observations. Loaded engines must be recreated to observe merged vocabulary.
 
 [SI configuration](../config/si.conf) selects independent maximum counting
 orders and vocabulary thresholds for base and user resources, and model reward
@@ -818,9 +839,15 @@ with `corpus build --han` before adding more character observations.
 
 ## Interface localization
 
-`mac/SI/Localization/Resources/{en,zh-Hans}.lproj/Localizable.strings` provides the same English source keys and Simplified Chinese translations to SwiftUI and AppKit. **System → UI → Display language** offers Follow System (default), Simplified Chinese and English. `InterfaceLanguageSettings` persists the independent `ui.displayLanguage` preference in standard app defaults; it does not modify macOS `AppleLanguages` or conversion/consent preferences. `L10n` snapshots the saved choice for the process lifetime and resolves its interface bundle and SwiftUI locale from the same language. Follow System uses native macOS app-language negotiation with `en` as the development language; invalid saved values also follow the system. SwiftUI roots pass this locale to their sheets and controls; `L10n` resolves dynamic labels, errors and format arguments. The package builds the same helper/resources as `SILocalization`, using `Bundle.module` for tests. Language changes take effect on a normal process restart, with a Settings reminder while a different choice is pending. No input mode or keystroke shortcut is introduced.
+`mac/SI/Localization/Resources/{en,zh-Hans}.lproj/Localizable.strings` provides the same English source keys and Simplified Chinese translations to SwiftUI and AppKit. **System → UI → Display language** offers Follow System (default), Simplified Chinese and English. `InterfaceLanguageSettings` persists the independent `ui.displayLanguage` preference in standard app defaults; it does not modify macOS `AppleLanguages` or conversion/consent preferences. `InterfaceLanguageSettings` lives in `SILocalization` as a main-actor observable model. Changing its language immediately updates the cached interface bundle and SwiftUI locale together. Main-actor `L10n` helpers read that observable bundle, so dynamic labels and search results update alongside SwiftUI literal labels without rebuilding view identity or discarding sheet/editing state. Follow System uses native macOS app-language negotiation with `en` as the development language; invalid saved values also follow the system. SwiftUI roots pass this locale to their sheets and controls; `L10n` resolves dynamic labels, errors and format arguments. The package builds the same helper/resources as `SILocalization`, using `Bundle.module` for tests. A main-actor change notification refreshes AppKit window titles and the client-local candidate presentation without regenerating candidates, reading host text or changing selection. Candidate row caches include the localization bundle, preventing unchanged candidates from retaining stale descriptions. Saved status/error messages retain source keys or typed arguments and translate when displayed, so existing messages also follow language changes. The selected language is persisted immediately and needs no restart. No input mode or keystroke shortcut is introduced.
 
 Localization stays outside `SICore`. Stable language identifiers, core display-name/label metadata, candidate identity, ordering and exact commit bytes are unchanged. Settings localizes the core language/punctuation descriptions at presentation; `CandidateDescription` derives localized candidate labels from structured metadata. User text, phrase codes, application names/identifiers and archive contents are never treated as translation keys. E/C/A punctuation badges keep their existing identifiers while tooltips and accessibility descriptions are translated. No input or personal data is added to localization resources.
+
+## Interface appearance
+
+`mac/SI/Appearance` supplies the shared main-actor `AppearanceSettings` model and typed System/Dark/Light preference. The Swift package builds it as `SIAppearance`, independently of conversion, storage and localization. **System → UI → Appearance → Color scheme** persists `ui.appearance` in standard app defaults; missing or invalid values follow the system. Startup applies the saved preference, and changes immediately set `NSApplication.appearance` to nil, Dark Aqua or Aqua. A nil override lets AppKit continue tracking system changes, including automatic mode. SwiftUI hosting windows, sheets and native controls inherit the application's effective appearance.
+
+Each nonactivating `CandidatePanel` also applies the preference explicitly and listens for appearance changes. Its existing dynamic AppKit colors and effective-appearance redraws update backgrounds, text, selection, badges, outlines and the AI row without rebuilding rows, regenerating candidates, changing selection/page/anchor or reading host text. System removes the panel's explicit override. Appearance preferences do not alter languages, personal data, consent or the host application's appearance.
 
 ## Composition state and presentation scores
 

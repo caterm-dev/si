@@ -1,10 +1,14 @@
 // App interface strings. Keep keys and format placeholders aligned across locales.
+"Appearance" = "外观";
+"Color scheme" = "颜色模式";
+"Dark" = "深色";
+"Light" = "浅色";
+"Choose the appearance used by Settings and the candidate window. Changes take effect immediately." = "选择设置和候选框的外观，更改后立即生效。";
 "UI" = "UI";
 "Language" = "语言";
 "Display language" = "显示语言";
 "Follow System" = "跟随系统";
-"Choose the language used by SI’s interface. Changes take effect after SI restarts." = "选择 SI 的界面语言，重启 SI 后生效。";
-"Restart SI to apply the display language." = "请重启 SI 以应用显示语言。";
+"Choose the language used by SI’s interface. Changes take effect immediately." = "选择 SI 的界面语言，更改后立即生效。";
 "Add Application" = "添加应用";
 "Add Application…" = "添加应用…";
 "Add Personal Phrase" = "添加个人短语";

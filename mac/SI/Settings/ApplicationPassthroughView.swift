@@ -42,7 +42,7 @@ struct ApplicationPassthroughView: View {
             }
             Text("Lists apps in standard Applications folders and running apps. Use Add Application for apps stored elsewhere. Enabled rules remain available after an app is removed.")
                 .font(.caption).foregroundStyle(.secondary)
-            if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            if let errorMessage { Text(L10n.text(errorMessage)).foregroundStyle(.red) }
             HStack {
                 Button("Add Application…", action: addApplication).disabled(isLoading)
                 Button("Refresh") { refreshGeneration &+= 1 }.disabled(isLoading)
@@ -75,7 +75,7 @@ struct ApplicationPassthroughView: View {
             guard response == .OK, let url = panel.url else { return }
             Task { @MainActor in
                 guard let application = await ApplicationDiscovery.shared.application(at: url) else {
-                    errorMessage = L10n.text("This application does not provide a bundle identifier.")
+                    errorMessage = "This application does not provide a bundle identifier."
                     return
                 }
                 applications.removeAll { $0.id == application.id }

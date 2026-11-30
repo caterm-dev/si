@@ -18,13 +18,15 @@ final class SentenceLearningSettings {
     private(set) var generation: UInt64 = 0
     private(set) var isLoading: Bool
     private(set) var isClearing = false
-    private(set) var errorMessage: String?
+    private var errorMessageKey: String?
+    var errorMessage: String? { errorMessageKey.map { L10n.text($0) } }
     private(set) var model: SentenceLearningModel?
     private(set) var entries: [UserLexiconEntry] = []
     private(set) var isEditing = false
     private(set) var hasRetiredHistory = false
     private(set) var isDeletingRetiredHistory = false
-    private(set) var retiredHistoryError: String?
+    private var retiredHistoryErrorKey: String?
+    var retiredHistoryError: String? { retiredHistoryErrorKey.map { L10n.text($0) } }
     private(set) var canRetry = false
     private var hasPendingLearning = false
 
@@ -80,7 +82,7 @@ final class SentenceLearningSettings {
             model = snapshot.model
             entries = snapshot.entries
         } catch {
-            errorMessage = L10n.text("Personal phrases could not be opened. Delete all phrases to start again.")
+            errorMessageKey = "Personal phrases could not be opened. Delete all phrases to start again."
         }
         isLoading = false
     }
@@ -154,9 +156,9 @@ final class SentenceLearningSettings {
             await previous?.value
             do {
                 try await store.clear()
-                errorMessage = nil
+                errorMessageKey = nil
             } catch {
-                errorMessage = L10n.text("Personal phrases could not be deleted. Please try again.")
+                errorMessageKey = "Personal phrases could not be deleted. Please try again."
             }
             isClearing = false
             worker = nil
@@ -166,13 +168,13 @@ final class SentenceLearningSettings {
     func deleteRetiredHistory() {
         guard hasRetiredHistory, !isDeletingRetiredHistory, let retiredHistory else { return }
         isDeletingRetiredHistory = true
-        retiredHistoryError = nil
+        retiredHistoryErrorKey = nil
         deletion = Task {
             do {
                 try await retiredHistory.clear()
                 hasRetiredHistory = false
             } catch {
-                retiredHistoryError = L10n.text("Old Sentence History could not be deleted. Please retry.")
+                retiredHistoryErrorKey = "Old Sentence History could not be deleted. Please retry."
             }
             isDeletingRetiredHistory = false
         }
@@ -210,12 +212,12 @@ final class SentenceLearningSettings {
                     entries = updated.entries
                     failed = nil
                     canRetry = false
-                    errorMessage = nil
+                    errorMessageKey = nil
                 } catch {
                     guard epoch == storageGeneration else { return }
                     failed = batch
                     canRetry = true
-                    errorMessage = L10n.text("Sentence learning could not be saved. Retry while SI is running to process the pending text.")
+                    errorMessageKey = "Sentence learning could not be saved. Retry while SI is running to process the pending text."
                     break
                 }
             }

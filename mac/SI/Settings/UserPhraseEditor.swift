@@ -35,7 +35,7 @@ struct UserPhraseEditor: View {
             }
             Text("Enter lowercase Pinyin or English spelling. Entries use dictionary ranking; there is no pin or shortcut expansion.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            if let errorMessage { Text(L10n.text(errorMessage)).foregroundStyle(.red) }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(saving)
@@ -56,7 +56,7 @@ struct UserPhraseEditor: View {
                     text: text, reading: index == .max ? "" : input, index: index, count: frequency))
                 dismiss()
             } catch {
-                errorMessage = L10n.text("The entry could not be saved. Check the spelling and duplicates, or reopen the editor if the entry changed.")
+                errorMessage = "The entry could not be saved. Check the spelling and duplicates, or reopen the editor if the entry changed."
             }
             saving = false
         }

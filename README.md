@@ -232,11 +232,19 @@ Open **SI Settings…** from the input menu. **Typing** opens first, with langua
 
 ## Interface language
 
-The app supports English and Simplified Chinese. Open **SI Settings → System → UI** and choose **Follow System**, **中文（简体）**, or **English** under **Display language**. **Follow System** is the default and uses the macOS preferred app language, with English as the fallback. Restart SI normally for changes to take effect across Settings, input-menu actions, candidate descriptions and accessibility labels. Settings shows a restart reminder while the saved choice differs from the running choice. Do not launch a second copy of the input method.
+The app supports English and Simplified Chinese. Open **SI Settings → System → UI** and choose **Follow System**, **中文（简体）**, or **English** under **Display language**. **Follow System** is the default and uses the macOS preferred app language, with English as the fallback. Changes take effect immediately across Settings and its open data windows, input-menu actions, candidate descriptions and accessibility labels. The choice is saved for future launches; no restart is needed.
 
 Interface language is independent of the English/Chinese input-language switches. Changing it does not change candidates, committed text, personal phrases, learning consent or saved data. The compact E/C/A punctuation badges retain their existing identifiers; their full descriptions are localized.
 
+## Appearance
+
+Open **SI Settings → System → UI → Appearance** and choose **System**, **Dark**, or **Light** under **Color scheme**. System is the default and follows macOS, including automatic appearance changes. Dark and Light override the appearance of SI's Settings, data windows and candidate panel immediately. The choice is saved for future launches and is independent of display/input languages and learning/history consent. Returning to System removes the override. The candidate panel keeps its content, selection, page and position when appearance changes.
+
 ## Vocabulary maintenance
+
+The English vocabulary includes Nasdaq-listed securities symbols with
+uppercase output and lowercase spelling, such as `aapl` → `AAPL`.
+See [stock-symbol sources and maintenance](docs/ENGLISH_VOCABULARY.md#nasdaq-stock-symbols).
 
 Edit the `text,reading,weight` CSVs in [Data/Chinese](Data/Chinese/) and
 [Data/English](Data/English/). The `weight` field is an explicit nonnegative
@@ -259,9 +267,31 @@ not an increment. To append one new primary identity, use
 It assigns a new word ID while preserving existing entries and paired grams.
 An existing index/reading/text identity fails without changing its count.
 Both commands require an existing snapshot and leave source CSVs unchanged.
-The former CSV form of `lexicon add` and `lexicon import` are no longer
-accepted. To incorporate changed CSVs in bulk, build
-a fresh dictionary and regenerate its paired grams. A fresh build takes its
+
+To merge CSVs in bulk into an existing snapshot, use
+`si-cli lexicon merge [--overwrite-weight] <lexicon.silex> <index> <csv-or-dir> ...`.
+Existing identities retain their IDs, aliases and counts by default, including
+counts accumulated from corpus ingestion. New identities receive appended IDs
+and the CSV count. Repeated identities across all supplied CSVs are summed
+before merging. With `--overwrite-weight`, existing counts are replaced by
+those absolute CSV totals, including zero; counts are never incremented by a
+merge. Entries absent from the CSVs remain untouched. Invalid input or count
+overflow rejects the entire batch without publishing changes.
+
+Merge all maintained Chinese and English CSVs into `Data/Engine/main.silex`:
+
+```sh
+./scripts/si-lexicon-merge.sh
+# Explicitly replace existing counts with CSV totals:
+./scripts/si-lexicon-merge.sh --overwrite-weight
+cargo run --release --locked -p si-cli -- check-resources Data/Engine/main.silex Data/Engine/words.sigram
+```
+
+The script requires an existing lexicon and leaves the paired grams unchanged.
+New words do not acquire historical gram observations automatically; reprocess
+the corpus from fresh snapshots only when historical segmentation/counts need
+to reflect the updated vocabulary. The former CSV form of `lexicon add` and
+`lexicon import` are still rejected. A fresh `lexicon build` takes its
 counts from the supplied sources; it does not retain offline frequency edits
 unless they are reflected in those sources. Rebuild/reinstall the app
 to package an offline snapshot change; already loaded engines do not reload it.
@@ -588,7 +618,9 @@ corpus/.venv/bin/python corpus/prepare_si_raw_text.py
 ./scripts/si-lexicon-learn.sh
 ```
 
-The CSV import wrapper has been removed. A targeted `lexicon add` or
+Use `./scripts/si-lexicon-merge.sh` to merge all CSVs from `Data/Chinese` and
+`Data/English` into the existing base lexicon while retaining existing counts
+and word IDs. A bulk `lexicon merge`, targeted `lexicon add` or
 `lexicon update` does not require re-ingesting the corpus. For a fresh rebuild from `Data/Chinese` and
 `Data/English`, pass a temporary output path to `si-lexicon-build.sh`,
 regenerate matching word grams, then replace both
@@ -605,6 +637,7 @@ characters. Ingest and learn both read `config/si.conf`.
 ```sh
 cargo run --release --locked -p si-cli -- lexicon build .build/si-data/fresh.silex 0 Data/Chinese 1 Data/English
 cargo run --release --locked -p si-cli -- lexicon build .build/si-data/user.silex 0 /path/to/user-words.csv
+cargo run --release --locked -p si-cli -- lexicon merge Data/Engine/main.silex 0 Data/Chinese 1 Data/English
 cargo run --release --locked -p si-cli -- lexicon update Data/Engine/main.silex 0 ba 把 120000000
 cargo run --release --locked -p si-cli -- lexicon add Data/Engine/main.silex 0 "shi'li'ci" 示例词 1000
 cargo run --release --locked -p si-cli -- corpus build Data/Engine/main.silex Data/Engine/words.sigram /path/to/tokenized.txt
@@ -621,8 +654,9 @@ Repeated rows for the same index, exact text and primary reading are summed
 within one invocation. Use the whole language directory when you want the
 total across its category CSVs. `lexicon update` sets one existing identity's
 count and `lexicon add` appends one new identity without rebuilding. Both
-accept nonnegative u64 counts, including zero. CSV imports into an existing
-snapshot are not supported. See the
+accept nonnegative u64 counts, including zero. `lexicon merge` imports CSVs
+into an existing snapshot, preserving existing weights unless
+`--overwrite-weight` is specified. See the
 [resource workflow](docs/ARCHITECTURE.md#rust-resource-workflow) for ID and
 count semantics.
 

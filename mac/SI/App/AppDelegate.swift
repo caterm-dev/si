@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let logger = Logger(subsystem: "com.caterm.si", category: "Lifecycle")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppearanceSettings.shared.apply()
+        NotificationCenter.default.addObserver(self, selector: #selector(updateInterfaceLanguage),
+                                               name: InterfaceLanguageSettings.didChange, object: InterfaceLanguageSettings.shared)
         if RustConversion.shared == nil {
             logger.error("Unable to load the Rust conversion resources.")
         }
@@ -52,6 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    @objc private func updateInterfaceLanguage() {
+        settingsWindow?.title = L10n.text("SI Settings")
     }
 
     func showSettings() {

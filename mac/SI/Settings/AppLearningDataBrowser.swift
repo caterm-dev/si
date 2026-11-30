@@ -35,7 +35,8 @@ final class AppLearningDataBrowser {
     private(set) var gramCount = 0
     private(set) var isLoading = false
     private(set) var isDeleting = false
-    private(set) var errorMessage: String?
+    private var errorMessageKey: String?
+    var errorMessage: String? { errorMessageKey.map { L10n.text($0) } }
     @ObservationIgnored private var snapshot: UUID?
     @ObservationIgnored private var loadedDataRevision: UInt64?
     @ObservationIgnored private var loadedQuery: Query?
@@ -73,7 +74,7 @@ final class AppLearningDataBrowser {
         let dataRevision = settings.dataRevision
         isLoading = true
         selection = nil
-        errorMessage = nil
+        errorMessageKey = nil
         defer { if request == current { isLoading = false } }
         var opened: UUID?
         do {
@@ -103,7 +104,7 @@ final class AppLearningDataBrowser {
         } catch {
             if let opened { await settings.store.closeData(opened) }
             guard request == current, !closed, !Task.isCancelled, self.query == query else { return }
-            invalidate(message: L10n.text("App data could not be opened or has changed. Refresh to try again."))
+            invalidate(message: "App data could not be opened or has changed. Refresh to try again.")
         }
     }
 
@@ -116,15 +117,15 @@ final class AppLearningDataBrowser {
             try await settings.deleteData(snapshot: deletion.snapshot, kind: deletion.kind, id: deletion.entry.id)
             await load(refresh: true)
         } catch AppLearningStore.Failure.staleSnapshot {
-            invalidate(message: L10n.text("App data changed. Refresh before deleting an entry."))
+            invalidate(message: "App data changed. Refresh before deleting an entry.")
         } catch {
-            invalidate(message: L10n.text("The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings."))
+            invalidate(message: "The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings.")
         }
     }
 
     func savedDataChanged() {
         guard !isDeleting, loadedDataRevision != settings.dataRevision else { return }
-        invalidate(message: L10n.text("App data changed. Refresh before deleting an entry."))
+        invalidate(message: "App data changed. Refresh before deleting an entry.")
     }
 
     private func invalidate(message: String?) {
@@ -137,7 +138,7 @@ final class AppLearningDataBrowser {
         wordCount = 0
         gramCount = 0
         isLoading = false
-        errorMessage = message
+        errorMessageKey = message
         releaseSnapshot()
     }
 

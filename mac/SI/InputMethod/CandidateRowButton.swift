@@ -15,6 +15,7 @@ final class CandidateRowButton: NSButton {
     private(set) var isCompact = false
     private(set) var isKeyboardRow = true
     private var configuredCandidate: InputCandidate?
+    private var configuredBundleURL: URL?
     private var usesBadge = false
     private var hasSourceIndicator = false
 
@@ -46,12 +47,14 @@ final class CandidateRowButton: NSButton {
     }
 
     func configure(candidate: InputCandidate, number: Int, selected: Bool, compact: Bool = false,
-                   keyboardRow: Bool = true) {
+                   keyboardRow: Bool = true, bundle: Bundle = L10n.interfaceBundle) {
         if let previous = configuredCandidate, previous == candidate,
+           configuredBundleURL == bundle.bundleURL,
            previous.text.utf8.elementsEqual(candidate.text.utf8),
            numberLabel.stringValue == String(number), isCurrent == selected, isCompact == compact,
            isKeyboardRow == keyboardRow { return }
         configuredCandidate = candidate
+        configuredBundleURL = bundle.bundleURL
         candidateID = candidate.id
         isCurrent = selected
         isCompact = compact
@@ -63,11 +66,11 @@ final class CandidateRowButton: NSButton {
         usesBadge = showsPunctuation
         var details: [String] = []
         if let language = candidate.punctuationLanguage { details.append(language == .english ? "E" : "C") }
-        else if candidate.isApplicationVocabulary { details.append(L10n.text("Personal Learning")) }
-        else if candidate.isLiteral { details.append(usesBadge ? "A" : L10n.text("As Typed")) }
-        else if candidate.isPinyinCorrection { details.append(L10n.text("Spelling correction")) }
-        else if candidate.isUserPhrase { details.append(L10n.text("Personal")) }
-        else if candidate.hasLiteralSegments { details.append(L10n.text("Typed text")) }
+        else if candidate.isApplicationVocabulary { details.append(L10n.text("Personal Learning", bundle: bundle)) }
+        else if candidate.isLiteral { details.append(usesBadge ? "A" : L10n.text("As Typed", bundle: bundle)) }
+        else if candidate.isPinyinCorrection { details.append(L10n.text("Spelling correction", bundle: bundle)) }
+        else if candidate.isUserPhrase { details.append(L10n.text("Personal", bundle: bundle)) }
+        else if candidate.hasLiteralSegments { details.append(L10n.text("Typed text", bundle: bundle)) }
         detailLabel.stringValue = details.joined(separator: " · ")
         detailLabel.isHidden = details.isEmpty || (compact && !showsPunctuation)
         detailLabel.centersBadgeGlyph = usesBadge
@@ -83,10 +86,10 @@ final class CandidateRowButton: NSButton {
         sourceIndicator.image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         hasSourceIndicator = compact && symbol != nil && detailLabel.isHidden
         sourceIndicator.isHidden = !hasSourceIndicator
-        let description = CandidateDescription.label(for: candidate)
+        let description = CandidateDescription.label(for: candidate, bundle: bundle)
         toolTip = "\(candidate.text) — \(description)"
         setAccessibilityLabel("\(number), \(candidate.text), \(description)")
-        setAccessibilityValue(selected ? L10n.text("Selected") : "")
+        setAccessibilityValue(selected ? L10n.text("Selected", bundle: bundle) : "")
         candidateLabel.textColor = selected ? CandidateStyle.selectionText : .labelColor
         numberLabel.textColor = selected ? CandidateStyle.selectionText : .secondaryLabelColor
         numberLabel.alphaValue = keyboardRow || CandidateStyle.usesHighContrast ? 1 : 0.6

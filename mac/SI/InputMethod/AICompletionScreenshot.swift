@@ -24,7 +24,7 @@ struct AICompletionScreenshot: Sendable {
         case windowNotShareable
         case captureFailed(domain: String, code: Int)
 
-        var message: String {
+        @MainActor var message: String {
             switch self {
             case .permissionRequired: L10n.text("Allow SI in macOS Screen Recording settings to use AI completion.")
             case .windowNotFound(let level):

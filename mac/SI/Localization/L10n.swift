@@ -1,6 +1,7 @@
 import Foundation
 
-/// UI resources use a process-lifetime language, independently of enabled input languages.
+/// Observable UI localization, independent of enabled input languages and composition state.
+@MainActor
 public enum L10n {
     public static let bundle: Bundle = {
         #if SWIFT_PACKAGE
@@ -10,10 +11,9 @@ public enum L10n {
         #endif
     }()
 
-    // Snapshot once: AppKit and SwiftUI change language together on the next normal launch.
-    public static let interfaceLanguage = InterfaceLanguage.saved(in: .standard)
-    public static let interfaceBundle = interfaceLanguage.bundle(in: bundle)
-    public static let locale = Locale(identifier: interfaceLanguage.resolvedIdentifier(in: bundle))
+    public static var interfaceLanguage: InterfaceLanguage { InterfaceLanguageSettings.shared.language }
+    public static var interfaceBundle: Bundle { InterfaceLanguageSettings.shared.bundle }
+    public static var locale: Locale { InterfaceLanguageSettings.shared.locale }
 
     public static func text(_ key: String, bundle: Bundle = L10n.interfaceBundle) -> String {
         bundle.localizedString(forKey: key, value: key, table: nil)

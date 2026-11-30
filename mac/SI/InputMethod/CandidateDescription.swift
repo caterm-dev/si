@@ -5,6 +5,7 @@ import SILocalization
 #endif
 
 /// Localizes presentation metadata without changing core identity or committed text.
+@MainActor
 enum CandidateDescription {
     static func label(for candidate: InputCandidate, bundle: Bundle = L10n.interfaceBundle) -> String {
         let language: String

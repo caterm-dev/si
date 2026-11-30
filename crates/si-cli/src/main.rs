@@ -21,6 +21,7 @@ const USAGE: &str = "\
 Usage:
   si-cli [--config <si.conf>] <command> ...
   si-cli lexicon build <output.silex> <index> <csv-or-dir> [<index> <csv-or-dir> ...]
+  si-cli lexicon merge [--overwrite-weight] <lexicon.silex> <index> <csv-or-dir> [<index> <csv-or-dir> ...]
   si-cli lexicon add <lexicon.silex> <index> <reading> <text> <count>
   si-cli lexicon update <lexicon.silex> <index> <reading> <text> <count>
   si-cli lexicon export [--language <zh-Hans|en>] <lexicon.silex> <output.csv>
@@ -83,6 +84,26 @@ fn run(args: &[OsString], config: &SiConfig) -> Option<io::Result<()>> {
         [scope, action, output, inputs @ ..] if scope == "lexicon" && action == "build" => {
             let sources = lexicon_sources(inputs)?;
             Some(resources::build_lexicon(Path::new(output), &sources).map(print_lexicon))
+        }
+        [scope, action, inputs @ ..] if scope == "lexicon" && action == "merge" => {
+            let (overwrite_weight, inputs) = match inputs {
+                [flag, inputs @ ..] if flag == "--overwrite-weight" => (true, inputs),
+                _ => (false, inputs),
+            };
+            let [lexicon, inputs @ ..] = inputs else {
+                return None;
+            };
+            let sources = lexicon_sources(inputs)?;
+            Some(
+                resources::merge_lexicon(Path::new(lexicon), &sources, overwrite_weight).map(
+                    |report| {
+                        println!(
+                            "Read {} CSV rows. Added {} words, updated {} weights, left {} existing words unchanged.",
+                            report.rows, report.added, report.updated, report.unchanged
+                        );
+                    },
+                ),
+            )
         }
         [scope, action, lexicon, index, reading, text, count]
             if scope == "lexicon" && (action == "update" || action == "add") =>

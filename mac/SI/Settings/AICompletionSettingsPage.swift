@@ -64,7 +64,7 @@ struct AICompletionSettingsPage: View {
                     .foregroundStyle(.secondary)
             }
             if let error = settings.error {
-                Text(L10n.text(error)).font(.callout).foregroundStyle(.red)
+                Text(error).font(.callout).foregroundStyle(.red)
             }
         }
         Button("Open Screen Recording Settings…", action: permissions.openScreenRecordingSettings)

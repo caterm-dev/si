@@ -1,6 +1,7 @@
 import AppKit
 #if SWIFT_PACKAGE
 import SILocalization
+import SIAppearance
 #endif
 
 @MainActor
@@ -10,6 +11,7 @@ final class CandidatePanel: NSPanel {
     private static weak var presentationOwner: CandidatePanel?
     var ownsPresentation: Bool { Self.presentationOwner === self }
     var onLosePresentation: (() -> Void)?
+    var onInterfaceLanguageChange: (() -> Void)?
 
     func claimPresentation() {
         if let previous = Self.presentationOwner, previous !== self {
@@ -25,11 +27,14 @@ final class CandidatePanel: NSPanel {
     }
 
     let list = CandidateListView()
+    private let appearanceSettings: AppearanceSettings
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    init() {
+    init(appearanceSettings: AppearanceSettings = .shared) {
+        self.appearanceSettings = appearanceSettings
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        appearance = appearanceSettings.appearance.appKitAppearance
         contentView = list
         isReleasedWhenClosed = false
         isFloatingPanel = true
@@ -39,6 +44,21 @@ final class CandidatePanel: NSPanel {
         hasShadow = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         setAccessibilityLabel(L10n.text("SI candidates"))
+        NotificationCenter.default.addObserver(self, selector: #selector(updateInterfaceLanguage),
+                                               name: InterfaceLanguageSettings.didChange, object: InterfaceLanguageSettings.shared)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateAppearance),
+                                               name: AppearanceSettings.didChange, object: appearanceSettings)
+    }
+
+    @objc private func updateAppearance() {
+        appearance = appearanceSettings.appearance.appKitAppearance
+        list.needsDisplay = true
+    }
+
+    @objc private func updateInterfaceLanguage() {
+        setAccessibilityLabel(L10n.text("SI candidates"))
+        list.setAccessibilityLabel(L10n.text("SI candidates"))
+        if ownsPresentation { onInterfaceLanguageChange?() }
     }
 
     func render(selection: CandidateSelection, prediction: String? = nil, predictionStatus: String? = nil) {

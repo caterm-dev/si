@@ -7,19 +7,20 @@ import Sparkle
 @MainActor @Observable
 final class AppUpdater {
     private(set) var canCheckForUpdates = false
-    private(set) var availabilityMessage: String?
+    private var availabilityMessageKey: String?
+    var availabilityMessage: String? { availabilityMessageKey.map { L10n.text($0) } }
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
     @ObservationIgnored private var availability: AnyCancellable?
 
     func start() {
         guard controller == nil else { return }
         #if DEBUG
-        availabilityMessage = L10n.text("Updates are available in the installed Release app.")
+        availabilityMessageKey = "Updates are available in the installed Release app."
         #else
         let installedURL = FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Input Methods/SI.app", directoryHint: .isDirectory)
         guard Bundle.main.bundleURL.standardizedFileURL == installedURL.standardizedFileURL else {
-            availabilityMessage = L10n.text("Open the installed SI app to check for updates.")
+            availabilityMessageKey = "Open the installed SI app to check for updates."
             return
         }
         let controller = SPUStandardUpdaterController(
@@ -38,7 +39,7 @@ final class AppUpdater {
             availability?.cancel()
             self.controller = nil
             canCheckForUpdates = false
-            availabilityMessage = L10n.text("The updater could not start. Reinstall SI from the official download.")
+            availabilityMessageKey = "The updater could not start. Reinstall SI from the official download."
         }
         #endif
     }

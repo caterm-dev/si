@@ -56,6 +56,14 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             self.session.setPrecedingText(nil)
             self.invalidateAICompletion()
         }
+        panel.onInterfaceLanguageChange = { [weak self] in
+            guard let self else { return }
+            // Refresh presentation only; language changes must not read the host,
+            // regenerate candidates, move selection or invalidate an AI request.
+            self.candidatePanel.render(selection: self.selection,
+                                       prediction: self.aiPrediction.map { $0.candidate.text + $0.suffix },
+                                       predictionStatus: self.aiPrediction == nil ? self.aiRowPhase?.message : nil)
+        }
         panel.list.onSelect = { [weak self] id in
             guard let self, self.candidatePanel.ownsPresentation, let client = self.client(),
                   let candidate = self.session.candidates.first(where: { $0.id == id }) else { return }
@@ -578,20 +586,22 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let state = MainActor.assumeIsolated {
             (english: LanguageSettings.shared.englishEnabled,
              chinese: LanguageSettings.shared.chineseEnabled,
-             canCheckForUpdates: (NSApplication.shared.delegate as? AppDelegate)?.updater.canCheckForUpdates ?? false)
+             canCheckForUpdates: (NSApplication.shared.delegate as? AppDelegate)?.updater.canCheckForUpdates ?? false,
+             englishTitle: L10n.text("English"), chineseTitle: L10n.text("Chinese (Simplified)"),
+             settingsTitle: L10n.text("SI Settings…"), updatesTitle: L10n.text("Check for Updates…"))
         }
         let menu = NSMenu(title: "SI")
         menu.autoenablesItems = false
         // Separate selectors avoid relying on NSMenuItem targets or represented objects
         // surviving IMK's doCommandBySelector:commandDictionary: bridge.
-        let english = menu.addItem(withTitle: L10n.text("English"), action: #selector(toggleEnglish(_:)), keyEquivalent: "")
+        let english = menu.addItem(withTitle: state.englishTitle, action: #selector(toggleEnglish(_:)), keyEquivalent: "")
         english.state = state.english ? .on : .off
-        let chinese = menu.addItem(withTitle: L10n.text("Chinese (Simplified)"), action: #selector(toggleChinese(_:)), keyEquivalent: "")
+        let chinese = menu.addItem(withTitle: state.chineseTitle, action: #selector(toggleChinese(_:)), keyEquivalent: "")
         chinese.state = state.chinese ? .on : .off
         menu.addItem(.separator())
-        menu.addItem(withTitle: L10n.text("SI Settings…"), action: #selector(showPreferences(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: state.settingsTitle, action: #selector(showPreferences(_:)), keyEquivalent: "")
         // IMK dispatches menu selectors here via doCommandBySelector:commandDictionary:.
-        let item = menu.addItem(withTitle: L10n.text("Check for Updates…"), action: #selector(checkForUpdates(_:)), keyEquivalent: "")
+        let item = menu.addItem(withTitle: state.updatesTitle, action: #selector(checkForUpdates(_:)), keyEquivalent: "")
         item.isEnabled = state.canCheckForUpdates
         return menu
     }
@@ -733,7 +743,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let requestID = activity.begin(.readingContext)
         aiRequestID = requestID
         guard CGPreflightScreenCaptureAccess() else {
-            settings.reportFailure(AICompletionScreenshot.Failure.permissionRequired.message)
+            settings.reportScreenshotFailure(.permissionRequired)
             showAIPhase(.failed, requestID: requestID, to: client)
             return true
         }
@@ -755,7 +765,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let windowLevel = Int(client.windowLevel())
         guard revision == presentationRevision, aiRequestID == requestID else { return true }
         guard let window = AICompletionScreenshot.frontWindow(pid: pid, level: windowLevel) else {
-            settings.reportFailure(AICompletionScreenshot.Failure.windowNotFound(windowLevel).message)
+            settings.reportScreenshotFailure(.windowNotFound(windowLevel))
             showAIPhase(.failed, requestID: requestID, to: client)
             return true
         }
@@ -809,8 +819,11 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                 self.showAIPhase(.ready, requestID: requestID, to: client)
             } catch {
                 guard isCurrent() else { return }
-                settings.reportFailure((error as? AICompletionScreenshot.Failure)?.message
-                    ?? (error as? AICompletionProvider.Failure)?.message ?? AICompletionProvider.Failure.request.message)
+                if let failure = error as? AICompletionScreenshot.Failure {
+                    settings.reportScreenshotFailure(failure)
+                } else {
+                    settings.reportFailure((error as? AICompletionProvider.Failure)?.message ?? AICompletionProvider.Failure.request.message)
+                }
                 self.showAIPhase(.failed, requestID: requestID, to: client)
             }
         }

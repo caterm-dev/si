@@ -27,11 +27,13 @@ final class AppLearningSettings {
     private(set) var generation: UInt64 = 0
     private(set) var dataRevision: UInt64 = 0
     private(set) var profiles: [AppLearningStore.Profile] = []
-    private(set) var errorMessage: String?
+    private var errorMessageKey: String?
+    var errorMessage: String? { errorMessageKey.map { L10n.text($0) } }
     private(set) var isClearing = false
     private(set) var isSampling = false
     private(set) var lastSample: Date?
-    private(set) var status = L10n.text("Waiting for computer activity. Samples are at least 30 seconds apart.")
+    private var statusKey = "Waiting for computer activity. Samples are at least 30 seconds apart."
+    var status: String { L10n.text(statusKey) }
     @ObservationIgnored let store: AppLearningStore
     @ObservationIgnored var onConfigurationChanged: (@MainActor () -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
@@ -118,19 +120,19 @@ final class AppLearningSettings {
     func sampled(changed: Bool) async {
         if changed { dataRevision &+= 1; invalidateConversion() }
         lastSample = .now
-        status = L10n.text(changed ? "App vocabulary and word grams saved." : "Unchanged text was not counted again.")
+        statusKey = changed ? "App vocabulary and word grams saved." : "Unchanged text was not counted again."
         await load()
     }
 
-    func skipped() { status = L10n.text("No complete eligible AX snapshot was available. This sample was skipped.") }
+    func skipped() { statusKey = "No complete eligible AX snapshot was available. This sample was skipped." }
 
     func failed() {
         invalidateConversion()
-        errorMessage = L10n.text("App Learning is paused because data could not be opened or saved. Retry or clear its data.")
+        errorMessageKey = "App Learning is paused because data could not be opened or saved. Retry or clear its data."
     }
 
     func retry() {
-        errorMessage = nil
+        errorMessageKey = nil
         generation &+= 1
         invalidateConversion()
         onConfigurationChanged?()
@@ -146,7 +148,7 @@ final class AppLearningSettings {
         defer { isClearing = false; dataRevision &+= 1 }
         do {
             try await store.clear(bundle: bundle)
-            errorMessage = nil
+            errorMessageKey = nil
             profiles = try await store.profiles()
         } catch { failed() }
     }

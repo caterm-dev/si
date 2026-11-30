@@ -25,12 +25,18 @@ final class InputHistorySettings {
     private(set) var isClearing = false
     private(set) var isReading = false
     private(set) var isExporting = false
-    private(set) var exportNotice: String?
-    private(set) var exportError: String?
+    private var exportedCount: Int?
+    var exportNotice: String? {
+        exportedCount.map { L10n.format("Exported %ld history records. SI has not sent the file anywhere.", $0) }
+    }
+    private var exportErrorKey: String?
+    var exportError: String? { exportErrorKey.map { L10n.text($0) } }
     private(set) var entries: [InputHistoryEntry] = []
     private(set) var nextCursor: Int64?
-    private(set) var errorMessage: String?
-    private(set) var operationError: String?
+    private var errorMessageKey: String?
+    var errorMessage: String? { errorMessageKey.map { L10n.text($0) } }
+    private var operationErrorKey: String?
+    var operationError: String? { operationErrorKey.map { L10n.text($0) } }
     private(set) var pendingOperations = 0
     private(set) var pendingRetryCount = 0
     @ObservationIgnored private let defaults: UserDefaults
@@ -66,10 +72,10 @@ final class InputHistorySettings {
         do {
             try await store.prepare()
             loadSucceeded = true
-            errorMessage = nil
+            errorMessageKey = nil
         } catch {
             loadSucceeded = false
-            errorMessage = L10n.text("Input history could not be opened. Recording is paused; reopen or clear history to try again. Existing data is kept.")
+            errorMessageKey = "Input history could not be opened. Recording is paused; reopen or clear history to try again. Existing data is kept."
         }
         isLoading = false
     }
@@ -113,9 +119,9 @@ final class InputHistorySettings {
                 try await store.append(self.failedEntries)
                 self.failedEntries.removeAll()
                 self.pendingRetryCount = 0
-                self.errorMessage = nil
+                self.errorMessageKey = nil
             } catch {
-                self.errorMessage = L10n.text("Input history could not be saved. Recording is paused. Retry saving before quitting; pending records are only in memory.")
+                self.errorMessageKey = "Input history could not be saved. Recording is paused. Retry saving before quitting; pending records are only in memory."
             }
         }
     }
@@ -129,13 +135,13 @@ final class InputHistorySettings {
                 try await store.remove(id: id)
                 self.failedEntries.removeAll { $0.id == id }
                 self.pendingRetryCount = self.failedEntries.count
-                if self.failedEntries.isEmpty && self.loadSucceeded { self.errorMessage = nil }
+                if self.failedEntries.isEmpty && self.loadSucceeded { self.errorMessageKey = nil }
                 self.entries.removeAll { $0.id == id }
-                self.operationError = nil
+                self.operationErrorKey = nil
                 self.readGeneration &+= 1
                 self.isReading = false
             } catch {
-                self.operationError = L10n.text("The history entry could not be deleted. Please try deleting it again.")
+                self.operationErrorKey = "The history entry could not be deleted. Please try deleting it again."
             }
         }
     }
@@ -159,11 +165,11 @@ final class InputHistorySettings {
                 self.currentCursor = nil
                 self.previousCursors.removeAll()
                 self.loadSucceeded = true
-                self.errorMessage = nil
-                self.operationError = nil
+                self.errorMessageKey = nil
+                self.operationErrorKey = nil
             } catch {
                 self.loadSucceeded = false
-                self.errorMessage = L10n.text("Input history could not be cleared. Recording is paused. Please try clearing it again.")
+                self.errorMessageKey = "Input history could not be cleared. Recording is paused. Please try clearing it again."
             }
             self.isClearing = false
         }
@@ -172,20 +178,20 @@ final class InputHistorySettings {
     func export(to destination: URL) async {
         guard !isExporting, !isLoading, !isClearing, let store else { return }
         isExporting = true
-        exportError = nil
-        exportNotice = nil
+        exportErrorKey = nil
+        exportedCount = nil
         // Share the mutation queue so normal termination also waits for accepted exports.
         enqueue {
             defer { self.isExporting = false }
             guard self.loadSucceeded, self.failedEntries.isEmpty, !self.isClearing else {
-                self.exportError = L10n.text("History could not be exported. Resolve pending save errors or wait for clearing to finish, then try again.")
+                self.exportErrorKey = "History could not be exported. Resolve pending save errors or wait for clearing to finish, then try again."
                 return
             }
             do {
                 let count = try await store.export(to: destination)
-                self.exportNotice = L10n.format("Exported %ld history records. SI has not sent the file anywhere.", count)
+                self.exportedCount = count
             } catch {
-                self.exportError = L10n.text("History export failed. Existing history and any previous destination file are kept. Check the JSONL destination and history storage before retrying.")
+                self.exportErrorKey = "History export failed. Existing history and any previous destination file are kept. Check the JSONL destination and history storage before retrying."
             }
         }
         await pendingWrite?.value
@@ -223,11 +229,11 @@ final class InputHistorySettings {
             entries = page.entries
             nextCursor = page.nextCursor
             currentCursor = cursor
-            operationError = nil
+            operationErrorKey = nil
         } catch {
             guard request == readGeneration else { return }
             loadSucceeded = false
-            errorMessage = L10n.text("Input history could not be opened. Recording is paused; reopen or clear history to try again. Existing data is kept.")
+            errorMessageKey = "Input history could not be opened. Recording is paused; reopen or clear history to try again. Existing data is kept."
         }
         isReading = false
     }
@@ -235,7 +241,7 @@ final class InputHistorySettings {
     private func retainForRetry(_ entry: InputHistoryEntry) {
         failedEntries.append(entry)
         pendingRetryCount = failedEntries.count
-        errorMessage = L10n.text("Input history could not be saved. Recording is paused. Retry saving before quitting; pending records are only in memory.")
+        errorMessageKey = "Input history could not be saved. Recording is paused. Retry saving before quitting; pending records are only in memory."
     }
 
     private func enqueue(_ operation: @escaping @MainActor () async -> Void) {

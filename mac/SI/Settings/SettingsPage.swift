@@ -1,5 +1,6 @@
 import Foundation
 
+@MainActor
 enum SettingsPage: Hashable {
     case typing
     case aiCompletion
@@ -75,7 +76,8 @@ enum SettingsPage: Hashable {
         case .learning: ["Manage Learning Data…", "Clear Personal Learning Data…"]
         case .appLearning: ["Enable App Learning", "Accessibility", "Saved App Data", "Clear All App Learning Data…"]
         case .inputHistory: ["Save Input History", "Export Input History…", "Clear Input History…"]
-        case .interface: ["Display language", "Follow System", "English", "Chinese (Simplified)"]
+        case .interface: ["Display language", "Follow System", "English", "Chinese (Simplified)",
+                          "Appearance", "Color scheme", "System", "Dark", "Light"]
         case .permissions: ["Accessibility", "Screen Recording"]
         case .about: ["Software Updates", "Check for Updates…", "Version", "Keyboard Shortcuts", "GitHub"]
         }

@@ -16,7 +16,7 @@ final class AICompletionActivity {
         case readingContext, predicting, noSuggestion, ready
         case contextChanged, cancelled, failed
 
-        var message: String {
+        @MainActor var message: String {
             switch self {
             case .appUnavailable: L10n.text("Waiting for the input app to become active.")
             case .secureInput: L10n.text("AI completion is unavailable during secure input.")

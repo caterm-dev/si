@@ -24,8 +24,13 @@ it sets one existing primary identity's absolute count and preserves other
 entries and gram compatibility. To append one new primary identity, use
 `si-cli lexicon add <lexicon.silex> <index> <reading> <text> <count>`;
 an existing identity is an error. It preserves existing IDs and paired grams.
-For bulk vocabulary or reviewed-reading changes, use a fresh `lexicon build`
-followed by regeneration of the paired grams. See
+For bulk additions, use `./scripts/si-lexicon-merge.sh` or
+`si-cli lexicon merge <lexicon.silex> <index> <csv-or-dir> ...`. Existing IDs,
+aliases and counts are preserved; duplicate CSV identities sum before merging.
+Use `lexicon merge --overwrite-weight ...` only to explicitly replace existing
+counts with the CSV totals, including any corpus-derived frequency. Missing
+CSV entries are not deleted. Removing entries or rebuilding historical corpus
+segmentation requires a fresh `lexicon build` and regenerated paired grams. See
 [vocabulary maintenance](README.md#vocabulary-maintenance).
 Retain source attribution/licenses with the dictionary resources. New external
 sources still require the review below. Private phrases, learning and history

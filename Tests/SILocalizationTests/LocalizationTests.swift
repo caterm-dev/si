@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import SILocalization
 
+@MainActor
 struct LocalizationTests {
     @Test func displayLanguageOverridesSystemNegotiationWithoutChangingResourceText() {
         let chinese = InterfaceLanguage.simplifiedChinese.bundle(in: L10n.bundle)

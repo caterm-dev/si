@@ -45,7 +45,7 @@ struct UserDictionaryView: View {
                     Button("Delete", role: .destructive) {
                         Task {
                             do { try await dictionary.editEntry(old: phrase, new: nil); errorMessage = nil }
-                            catch { errorMessage = L10n.text("The entry could not be saved. It may have changed; refresh and try again.") }
+                            catch { errorMessage = "The entry could not be saved. It may have changed; refresh and try again." }
                         }
                     }
                     .accessibilityLabel(L10n.format("Delete phrase %@, code %@", phrase.text, phrase.reading))
@@ -61,7 +61,7 @@ struct UserDictionaryView: View {
             }
             if dictionary.isClearing { ProgressView("Deleting personal phrases…").controlSize(.small) }
             else if dictionary.isLoading || dictionary.isEditing { ProgressView().controlSize(.small) }
-            if let error = dictionary.errorMessage ?? errorMessage { Text(error).foregroundStyle(.red) }
+            if let error = dictionary.errorMessage ?? errorMessage { Text(L10n.text(error)).foregroundStyle(.red) }
             if dictionary.canRetry { Button("Retry Sentence Learning", action: dictionary.retry) }
             Text(L10n.format("Personal phrases: %ld", dictionary.entries.count))
                 .font(.caption).foregroundStyle(.secondary)

@@ -4,7 +4,23 @@ import SICore
 import SILocalization
 @testable import SIPresentation
 
+@MainActor
 struct CandidateDescriptionTests {
+    @Test func unchangedCandidateRefreshesCachedLabelsWhenItsLanguageChanges() throws {
+        let candidate = InputCandidate(text: "Hello e\u{301}", language: .english, score: 10, isUserPhrase: true)
+        let row = CandidateRowButton()
+        for language in ["en", "zh-Hans", "en"] {
+            let bundle = try localizedBundle(language)
+            row.configure(candidate: candidate, number: 2, selected: true, bundle: bundle)
+            #expect(row.detailLabel.stringValue == L10n.text("Personal", bundle: bundle))
+            #expect((row.accessibilityValue() as? String) == L10n.text("Selected", bundle: bundle))
+            #expect(row.toolTip == "\(candidate.text) — \(CandidateDescription.label(for: candidate, bundle: bundle))")
+            #expect(row.candidateID == candidate.id)
+            #expect(row.candidateLabel.stringValue.utf8.elementsEqual(candidate.text.utf8))
+            #expect(row.numberLabel.stringValue == "2" && row.isCurrent)
+        }
+    }
+
     @Test func englishLabelsRetainTheirExistingMeaning() throws {
         let bundle = try localizedBundle("en")
         let candidates = [

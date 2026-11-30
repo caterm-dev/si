@@ -35,9 +35,14 @@ snapshot. Regenerate its word grams when the pair fails compatibility checks.
 cargo run --release --locked -p si-cli -- check-resources Data/Engine/main.silex Data/Engine/words.sigram
 ```
 
-The maintenance scripts use this directory for base resources. Generate a
-fresh lexicon at a temporary path when removing entries, regenerate its word
-grams, then replace and validate the pair together. Incremental imports preserve
-existing word IDs. Generated exports, review CSVs and lock files remain ignored.
+The maintenance scripts use this directory for base resources. For routine
+CSV additions, run `./scripts/si-lexicon-merge.sh` to merge all maintained
+Chinese and English CSVs into the existing lexicon without changing old IDs,
+counts or gram bytes. Pass `--overwrite-weight` only to explicitly replace
+existing counts with the summed CSV weights. Entries missing from the CSVs
+remain available. New words do not gain historical gram observations.
+Generate a fresh lexicon at a temporary path when removing entries, regenerate
+its word grams, then replace and validate the pair together. Incremental imports
+preserve existing word IDs. Generated exports, review CSVs and lock files remain ignored.
 Local user dictionaries and profiles belong in ignored paths such as
 `.build/si-data/`.

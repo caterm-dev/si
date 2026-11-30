@@ -90,6 +90,7 @@ struct AppLearningDataView: View {
         }
         .padding()
         .frame(minWidth: 760, minHeight: 480)
+        .environment(\.locale, L10n.locale)
         .task(id: browser.query) { await browser.searchPage() }
         .onChange(of: browser.settings.dataRevision) { browser.savedDataChanged() }
     }

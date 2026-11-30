@@ -2,12 +2,13 @@ import SwiftUI
 
 struct UISettingsPage: View {
     @Bindable var settings: InterfaceLanguageSettings
+    @Bindable var appearanceSettings: AppearanceSettings = .shared
 
     var body: some View {
         SettingsGroup("Language") {
             SettingsRow(
                 title: Text("Display language"),
-                detail: Text("Choose the language used by SI’s interface. Changes take effect after SI restarts.")
+                detail: Text("Choose the language used by SI’s interface. Changes take effect immediately.")
             ) {
                 Picker("Display language", selection: $settings.language) {
                     Text("Follow System").tag(InterfaceLanguage.system)
@@ -16,10 +17,18 @@ struct UISettingsPage: View {
                 }
                 .labelsHidden()
             }
-            if settings.requiresRestart {
-                Text("Restart SI to apply the display language.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+        }
+        SettingsGroup("Appearance") {
+            SettingsRow(
+                title: Text("Color scheme"),
+                detail: Text("Choose the appearance used by Settings and the candidate window. Changes take effect immediately.")
+            ) {
+                Picker("Color scheme", selection: $appearanceSettings.appearance) {
+                    Text("System").tag(InterfaceAppearance.system)
+                    Text("Dark").tag(InterfaceAppearance.dark)
+                    Text("Light").tag(InterfaceAppearance.light)
+                }
+                .labelsHidden()
             }
         }
     }

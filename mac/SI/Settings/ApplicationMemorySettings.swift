@@ -23,10 +23,12 @@ final class ApplicationMemorySettings {
     private(set) var generation: UInt64 = 0
     private(set) var isLoading = true
     private(set) var isSaving = false
-    private(set) var errorMessage: String?
+    private var errorMessageKey: String?
+    var errorMessage: String? { errorMessageKey.map { L10n.text($0) } }
     private(set) var hasLegacyLearningData = false
     private(set) var isRemovingLegacyData = false
-    private(set) var legacyRemovalError: String?
+    private var legacyRemovalErrorKey: String?
+    var legacyRemovalError: String? { legacyRemovalErrorKey.map { L10n.text($0) } }
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let store: ApplicationMemoryStore?
     @ObservationIgnored private let allowsRecording: @MainActor () -> Bool
@@ -64,7 +66,7 @@ final class ApplicationMemorySettings {
             memory = try await store.load()
             loadSucceeded = true
         } catch {
-            errorMessage = L10n.text("Personal Learning data could not be opened. Clear personal learning data to start again.")
+            errorMessageKey = "Personal Learning data could not be opened. Clear personal learning data to start again."
         }
         isLoading = false
         invalidateConsent()
@@ -117,11 +119,11 @@ final class ApplicationMemorySettings {
                 try await store?.erase(revision: currentRevision)
                 guard revision == currentRevision else { return }
                 loadSucceeded = true
-                errorMessage = nil
+                errorMessageKey = nil
                 isSaving = false
             } catch {
                 guard revision == currentRevision else { return }
-                errorMessage = L10n.text("Learning data could not be cleared. Recording and suggestions remain paused; retry clearing.")
+                errorMessageKey = "Learning data could not be cleared. Recording and suggestions remain paused; retry clearing."
                 isSaving = false
             }
         }
@@ -130,7 +132,7 @@ final class ApplicationMemorySettings {
     func clearLegacyLearningData() {
         guard hasLegacyLearningData, !isRemovingLegacyData, let store else { return }
         isRemovingLegacyData = true
-        legacyRemovalError = nil
+        legacyRemovalErrorKey = nil
         legacyRemoval = Task {
             do {
                 try await store.eraseLegacyLearningData()
@@ -138,7 +140,7 @@ final class ApplicationMemorySettings {
                 defaults.removeObject(forKey: "personalization.enabled")
                 defaults.removeObject(forKey: "personalization.contextEnabled")
             } catch {
-                legacyRemovalError = L10n.text("Old shared learning data could not be deleted. Please retry.")
+                legacyRemovalErrorKey = "Old shared learning data could not be deleted. Please retry."
             }
             isRemovingLegacyData = false
         }
@@ -171,11 +173,11 @@ final class ApplicationMemorySettings {
             do {
                 try await store?.save(snapshot, revision: currentRevision)
                 guard revision == currentRevision else { return }
-                errorMessage = nil
+                errorMessageKey = nil
                 isSaving = false
             } catch {
                 guard revision == currentRevision else { return }
-                errorMessage = L10n.text("Personal Learning changes could not be saved. They remain in memory; retry saving before quitting.")
+                errorMessageKey = "Personal Learning changes could not be saved. They remain in memory; retry saving before quitting."
                 isSaving = false
             }
         }

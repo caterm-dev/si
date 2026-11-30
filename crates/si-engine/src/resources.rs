@@ -69,6 +69,14 @@ pub struct LexiconImport {
     pub words: usize,
 }
 
+#[derive(Debug, Default, Eq, PartialEq)]
+pub struct LexiconMerge {
+    pub rows: usize,
+    pub added: usize,
+    pub updated: usize,
+    pub unchanged: usize,
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub struct CorpusImport {
     pub sentences: usize,
@@ -115,6 +123,49 @@ pub fn build_lexicon(output: &Path, sources: &[LexiconSource]) -> io::Result<Lex
             rows,
             words: lexicon.len(),
         })
+    })
+}
+
+/// Merge CSV totals into an existing dictionary without changing IDs or aliases.
+/// Existing counts are retained unless `overwrite_weight` explicitly replaces them.
+pub fn merge_lexicon(
+    path: &Path,
+    sources: &[LexiconSource],
+    overwrite_weight: bool,
+) -> io::Result<LexiconMerge> {
+    require_sources(sources)?;
+    with_destination(path, true, || {
+        let mut lexicon = Lexicon::open(path)?;
+        let mut incoming = Lexicon::new();
+        let rows = read_lexicon_sources(sources, &mut incoming)?;
+        let mut report = LexiconMerge {
+            rows,
+            ..LexiconMerge::default()
+        };
+        for word in incoming.words() {
+            let reading = word.reading.expect("CSV entries have primary readings");
+            if let Some(id) = lexicon.find_reading(reading.index, reading.key, word.text) {
+                if overwrite_weight
+                    && lexicon.word(id).expect("resolved word ID").count != word.count
+                {
+                    lexicon
+                        .set_count(id, word.count)
+                        .map_err(io::Error::other)?;
+                    report.updated += 1;
+                } else {
+                    report.unchanged += 1;
+                }
+            } else {
+                lexicon
+                    .add_reading(reading.index, reading.key, word.text, word.count)
+                    .map_err(io::Error::other)?;
+                report.added += 1;
+            }
+        }
+        if report.added > 0 || report.updated > 0 {
+            lexicon.save(path)?;
+        }
+        Ok(report)
     })
 }
 

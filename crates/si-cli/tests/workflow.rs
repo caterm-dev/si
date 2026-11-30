@@ -1935,6 +1935,243 @@ fn restore_rejects_inconsistent_ids_and_aliases_without_publishing_a_snapshot() 
 }
 
 #[test]
+fn lexicon_merge_preserves_counts_ids_aliases_and_grams_and_sums_new_words() -> io::Result<()> {
+    let scratch = ScratchDirectory::new()?;
+    scratch.write(
+        "snapshot.csv",
+        concat!(
+            "kind,id,text,weight,index,reading,key_hex\n",
+            "word,0,重,18446744073709551615,0,chong,\n",
+            "word,1,庆,9,0,qing,\nalias,0,,,2,cz,\n",
+        ),
+    )?;
+    scratch.run(&["lexicon", "restore", "snapshot.csv", "base.silex"])?;
+    scratch.write("tokens.txt", "重 庆\n")?;
+    scratch.run(&["corpus", "build", "base.silex", "base.sigram", "tokens.txt"])?;
+    let path = scratch.0.join("base.silex");
+    let grams_path = scratch.0.join("base.sigram");
+    let original = EngineResources::open(&path, Some(&grams_path))?;
+    let gram_bytes = fs::read(&grams_path)?;
+    fs::create_dir(scratch.0.join("chinese"))?;
+    scratch.write("chinese/z.csv", "text,reading,weight\n茶,cha,4\n")?;
+    scratch.write(
+        "chinese/a.csv",
+        "text,reading,weight\n重,chong,1\n茶,cha,2\n茶,cha,3\n重,zhong,0\n",
+    )?;
+    scratch.write(
+        "english.csv",
+        "text,reading,weight\n重,chong,11\nTea,tea,6\ntea,tea,7\n",
+    )?;
+    scratch.write("alias.csv", "text,reading,weight\n重,cz,13\n")?;
+    let args = [
+        "lexicon",
+        "merge",
+        "base.silex",
+        "0",
+        "chinese",
+        "1",
+        "english.csv",
+        "2",
+        "alias.csv",
+    ];
+    let output = scratch.run(&args)?;
+    assert!(String::from_utf8_lossy(&output.stdout).contains(
+        "Read 9 CSV rows. Added 6 words, updated 0 weights, left 1 existing words unchanged."
+    ));
+    let merged = EngineResources::open(&path, Some(&grams_path))?;
+    for word in original.lexicon().words() {
+        assert_eq!(merged.lexicon().word(word.id), Some(word));
+    }
+    for (ordinal, index, reading, text, count) in [
+        (2, 0, "cha", "茶", 9),
+        (3, 0, "zhong", "重", 0),
+        (4, 1, "chong", "重", 11),
+        (5, 1, "tea", "Tea", 6),
+        (6, 1, "tea", "tea", 7),
+        (7, 2, "cz", "重", 13),
+    ] {
+        let id = merged
+            .lexicon()
+            .find_reading(IndexId(index), reading.as_bytes(), text)
+            .unwrap();
+        assert_eq!(id.0, ordinal);
+        assert_eq!(merged.lexicon().word(id).unwrap().count, count);
+    }
+    let alias_ids: Vec<_> = merged
+        .lexicon()
+        .exact(IndexId(2), b"cz")
+        .map(|word| word.id.0)
+        .collect();
+    assert_eq!(alias_ids, [0, 7]);
+    assert_eq!(fs::read(&grams_path)?, gram_bytes);
+    let saved = fs::read(&path)?;
+    let repeated = scratch.run(&args)?;
+    assert!(String::from_utf8_lossy(&repeated.stdout).contains(
+        "Read 9 CSV rows. Added 0 words, updated 0 weights, left 7 existing words unchanged."
+    ));
+    assert_eq!(fs::read(&path)?, saved);
+    scratch.run(&["check-resources", "base.silex", "base.sigram"])?;
+    Ok(())
+}
+
+#[test]
+fn lexicon_merge_overwrites_absolute_aggregated_weights_only_when_requested() -> io::Result<()> {
+    let scratch = ScratchDirectory::new()?;
+    scratch.write(
+        "seed.csv",
+        "text,reading,weight\nalpha,alpha,18446744073709551615\nbeta,beta,99\nkept,kept,42\n",
+    )?;
+    scratch.run(&["lexicon", "build", "base.silex", "1", "seed.csv"])?;
+    scratch.write("tokens.txt", "alpha beta\n")?;
+    scratch.run(&["corpus", "build", "base.silex", "base.sigram", "tokens.txt"])?;
+    let path = scratch.0.join("base.silex");
+    let grams_path = scratch.0.join("base.sigram");
+    let original = EngineResources::open(&path, Some(&grams_path))?;
+    let gram_bytes = fs::read(&grams_path)?;
+    scratch.write(
+        "first.csv",
+        "text,reading,weight\nalpha,alpha,0\nbeta,beta,5\n",
+    )?;
+    scratch.write(
+        "second.csv",
+        "text,reading,weight\nalpha,alpha,0\nbeta,beta,6\ngamma,gamma,18446744073709551615\n",
+    )?;
+    let args = [
+        "lexicon",
+        "merge",
+        "--overwrite-weight",
+        "base.silex",
+        "1",
+        "first.csv",
+        "1",
+        "second.csv",
+    ];
+    let output = scratch.run(&args)?;
+    assert!(String::from_utf8_lossy(&output.stdout).contains(
+        "Read 5 CSV rows. Added 1 words, updated 2 weights, left 0 existing words unchanged."
+    ));
+    let merged = EngineResources::open(&path, Some(&grams_path))?;
+    for (text, count) in [("alpha", 0), ("beta", 11), ("kept", 42)] {
+        let old = original.lexicon().find_word(text).unwrap();
+        assert_eq!(merged.lexicon().find_word(text), Some(old));
+        assert_eq!(merged.lexicon().word(old).unwrap().count, count);
+    }
+    let gamma = merged.lexicon().find_word("gamma").unwrap();
+    assert_eq!(gamma.0 as usize, original.lexicon().len());
+    assert_eq!(merged.lexicon().word(gamma).unwrap().count, u64::MAX);
+    assert_eq!(fs::read(&grams_path)?, gram_bytes);
+    let saved = fs::read(&path)?;
+    scratch.run(&args)?;
+    assert_eq!(fs::read(&path)?, saved);
+    Ok(())
+}
+
+#[test]
+fn lexicon_merge_rejects_invalid_batches_and_pending_ingestion_atomically() -> io::Result<()> {
+    let scratch = ScratchDirectory::new()?;
+    scratch.write(
+        "snapshot.csv",
+        "kind,id,text,weight,index,reading,key_hex\nword,0,甲,9,0,jia,\nword,1,未注音,1,,,\n",
+    )?;
+    scratch.run(&["lexicon", "restore", "snapshot.csv", "base.silex"])?;
+    scratch.write("valid.csv", "text,reading,weight\n甲,jia,1\n乙,yi,3\n")?;
+    scratch.write("invalid.csv", "text,reading,weight\n丙,,2\n")?;
+    scratch.write(
+        "overflow.csv",
+        "text,reading,weight\n甲,jia,18446744073709551615\n甲,jia,1\n",
+    )?;
+    scratch.write(
+        "unresolved.csv",
+        "text,reading,weight\n未注音,wei'zhu'yin,2\n",
+    )?;
+    let path = scratch.0.join("base.silex");
+    let saved = fs::read(&path)?;
+    for flag in [None, Some("--overwrite-weight")] {
+        for bad_source in [
+            "invalid.csv",
+            "overflow.csv",
+            "unresolved.csv",
+            "missing.csv",
+        ] {
+            let mut args = vec!["lexicon", "merge"];
+            args.extend(flag);
+            args.extend(["base.silex", "0", "valid.csv", "0", bad_source]);
+            let output = scratch.command(&args).output()?;
+            assert!(!output.status.success(), "{args:?}");
+            assert_eq!(fs::read(&path)?, saved);
+        }
+    }
+    for args in [
+        vec!["lexicon", "merge"],
+        vec!["lexicon", "merge", "base.silex"],
+        vec!["lexicon", "merge", "base.silex", "0"],
+        vec!["lexicon", "merge", "base.silex", "bad", "valid.csv"],
+        vec![
+            "lexicon",
+            "merge",
+            "--unknown",
+            "base.silex",
+            "0",
+            "valid.csv",
+        ],
+        vec!["lexicon", "merge", "missing.silex", "0", "valid.csv"],
+    ] {
+        assert!(
+            !scratch.command(&args).output()?.status.success(),
+            "{args:?}"
+        );
+        assert_eq!(fs::read(&path)?, saved);
+    }
+    assert!(!scratch.0.join("missing.silex").exists());
+    fs::create_dir(scratch.0.join("base.silex.ingest-pending"))?;
+    let output = scratch
+        .command(&["lexicon", "merge", "base.silex", "0", "valid.csv"])
+        .output()?;
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("pending corpus ingest"));
+    assert_eq!(fs::read(path)?, saved);
+    Ok(())
+}
+
+#[test]
+fn concurrent_lexicon_merges_preserve_both_batches_without_incrementing_duplicates()
+-> io::Result<()> {
+    let scratch = ScratchDirectory::new()?;
+    scratch.write("seed.csv", "text,reading,weight\n甲,jia,9\n")?;
+    scratch.run(&["lexicon", "build", "base.silex", "0", "seed.csv"])?;
+    scratch.write(
+        "first.csv",
+        "text,reading,weight\n甲,jia,1\n乙,yi,2\n丙,bing,3\n",
+    )?;
+    scratch.write(
+        "second.csv",
+        "text,reading,weight\n甲,jia,4\n乙,yi,5\n丁,ding,6\n",
+    )?;
+    let mut first = scratch
+        .command(&["lexicon", "merge", "base.silex", "0", "first.csv"])
+        .stdout(Stdio::null())
+        .spawn()?;
+    let mut second = scratch
+        .command(&["lexicon", "merge", "base.silex", "0", "second.csv"])
+        .stdout(Stdio::null())
+        .spawn()?;
+    assert!(first.wait()?.success());
+    assert!(second.wait()?.success());
+    let merged = EngineResources::open(&scratch.0.join("base.silex"), None)?;
+    let count = |text| {
+        let id = merged.lexicon().find_word(text).unwrap();
+        merged.lexicon().word(id).unwrap().count
+    };
+    assert_eq!(merged.lexicon().len(), 4);
+    assert_eq!(merged.lexicon().find_word("甲").unwrap().0, 0);
+    assert_eq!(count("甲"), 9);
+    assert!(matches!(count("乙"), 2 | 5));
+    assert_eq!(count("丙"), 3);
+    assert_eq!(count("丁"), 6);
+    Ok(())
+}
+
+#[test]
 fn lexicon_add_appends_new_id_preserves_existing_entries_and_rejects_duplicates() -> io::Result<()>
 {
     let scratch = ScratchDirectory::new()?;

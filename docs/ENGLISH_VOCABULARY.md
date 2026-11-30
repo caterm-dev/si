@@ -22,3 +22,30 @@ shortlisting. The movie category has its own CSV.
 
 Use the same Rust compiler and validation commands as Chinese vocabulary.
 [Build and validate the lexicon](CHINESE_VOCABULARY.md) · [Candidate ranking](UNIFIED_RANKING.md)
+
+## Nasdaq stock symbols
+
+[stocks.csv](../Data/English/stocks.csv) supplements the English vocabulary
+with symbols from the official Nasdaq-listed securities directory. It preserves
+uppercase output and uses lowercase readings, such as `AAPL,aapl,10`.
+The snapshot includes ETFs, warrants and other non-test securities as well as
+ordinary shares; it does not cover other exchanges' listings.
+
+To regenerate, download `nasdaqlisted.txt` from the source URL in
+[stocks.source.json](../Data/English/stocks.source.json). Parse the UTF-8
+pipe-separated records, excluding the final `File Creation Time` row. Keep
+only `Test Issue=N`, preserve `Symbol` as output text, and lowercase it for
+the reading. Exclude exact text/reading pairs already present in the other
+English category CSVs so their counts remain unchanged. Deduplicate symbols,
+sort in ASCII order and write `text,reading,weight` with LF line endings.
+New entries use the local-addition weight of 10, an editorial count rather
+than a measured typing frequency. No market capitalization or trading volume
+is used for ranking.
+
+Update the source/output checksums, retrieval time, source footer, record
+counts and overlap list in the metadata when refreshing the snapshot. Rebuild
+and validate resources with the existing vocabulary workflow; dictionary
+matches do not guarantee a particular candidate-window position. Ordinary
+conversion does not fetch listings. Preserve the
+[Nasdaq source notice](../mac/SI/Core/Resources/English/Nasdaq-NOTICE.txt)
+with distributed resources.

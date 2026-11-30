@@ -1,0 +1,25 @@
+Nasdaq-listed securities symbols
+
+Provider: Nasdaq, Inc.
+Source: https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt
+Field definitions: https://www.nasdaqtrader.com/Trader.aspx?id=SymbolDirDefs
+Source terms: https://www.nasdaqtrader.com/trader.aspx?id=copydisclaimmain
+Copyright: Nasdaq, Inc. All rights reserved.
+
+SI's stocks.csv contains symbols from the November 30, 2026 snapshot.
+Source bytes, SHA-256 checksum, retrieval time, source file timestamp,
+output checksum and transformation counts are recorded in
+Data/English/stocks.source.json.
+
+SI excludes test securities and the file-creation footer, retaining ETFs,
+warrants and other non-test securities. Exact output symbols are preserved;
+readings are ASCII lowercase. Exact text/reading identities already present
+in other English category CSVs are omitted to retain their existing counts.
+New symbols are deduplicated, sorted and assigned an editorial weight of 10.
+This weight is not an upstream frequency, market ranking or trading measure.
+Company names and other source fields are not imported into the vocabulary.
+
+This notice records attribution and transformations; it does not grant
+additional rights to the source data or relicense it under SI's GPLv3
+software license. No upstream code, quote feed or runtime dependency is
+included. Ordinary conversion performs no network lookup.

@@ -17,6 +17,8 @@ struct DirectInputShortcutRecorder: NSViewRepresentable {
     }
 
     func updateNSView(_ view: CaptureView, context: Context) {
+        view.setAccessibilityLabel(L10n.text("Record Direct Input Shortcut"))
+        view.setAccessibilityHelp(L10n.text("Press a letter, number or punctuation key with Control, Option or Command. Escape cancels."))
         view.onRecord = onRecord
         view.onCancel = onCancel
     }

@@ -1,10 +1,14 @@
 // App interface strings. Keep keys and format placeholders aligned across locales.
+"Appearance" = "Appearance";
+"Color scheme" = "Color scheme";
+"Dark" = "Dark";
+"Light" = "Light";
+"Choose the appearance used by Settings and the candidate window. Changes take effect immediately." = "Choose the appearance used by Settings and the candidate window. Changes take effect immediately.";
 "UI" = "UI";
 "Language" = "Language";
 "Display language" = "Display language";
 "Follow System" = "Follow System";
-"Choose the language used by SI’s interface. Changes take effect after SI restarts." = "Choose the language used by SI’s interface. Changes take effect after SI restarts.";
-"Restart SI to apply the display language." = "Restart SI to apply the display language.";
+"Choose the language used by SI’s interface. Changes take effect immediately." = "Choose the language used by SI’s interface. Changes take effect immediately.";
 "Add Application" = "Add Application";
 "Add Application…" = "Add Application…";
 "Add Personal Phrase" = "Add Personal Phrase";

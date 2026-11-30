@@ -26,7 +26,9 @@ final class AICompletionSettings {
     }
     private(set) var hasAPIKey = false
     private(set) var generation: UInt64 = 0
-    private(set) var error: String?
+    private var errorKey: String?
+    private var screenshotFailure: AICompletionScreenshot.Failure?
+    var error: String? { screenshotFailure?.message ?? errorKey.map { L10n.text($0) } }
     private var cliPaths: [String: String]
     private(set) var resolvedCLIPath: String?
     @ObservationIgnored private var cliLookupGeneration: UInt64 = 0
@@ -63,14 +65,14 @@ final class AICompletionSettings {
         let resolved = await AICompletionExecutable.resolve(provider: selected, configuredPath: path)
         guard lookup == cliLookupGeneration, provider == selected else { return false }
         guard path == nil || resolved != nil else {
-            error = "Enter an absolute path to an executable file."
+            reportFailure("Enter an absolute path to an executable file.")
             return false
         }
         cliPaths[selected.rawValue] = path
         defaults.set(cliPaths, forKey: "aiCompletion.cliPaths")
         resolvedCLIPath = resolved
         enabled = false
-        error = nil
+        reportFailure(nil)
         return true
     }
 
@@ -82,11 +84,17 @@ final class AICompletionSettings {
         enabled = false
         let saved = await AICompletionCredentials.shared.save(value)
         if saved { hasAPIKey = value != nil }
-        error = saved ? nil : "Could not update the OpenAI API key in Keychain."
+        reportFailure(saved ? nil : "Could not update the OpenAI API key in Keychain.")
     }
 
     func reportFailure(_ message: String?) {
-        error = message
+        screenshotFailure = nil
+        errorKey = message
+    }
+
+    func reportScreenshotFailure(_ failure: AICompletionScreenshot.Failure) {
+        errorKey = nil
+        screenshotFailure = failure
     }
 }
 
