@@ -63,9 +63,9 @@ exec /bin/mv "$@"
         self.app(self.source, b"new app")
         resources = self.source / "Contents/Resources/SIEngine"
         resources.mkdir(parents=True)
-        (resources / "main.silex").write_bytes(b"SILEX\0\x03\0synthetic lexicon")
-        (resources / "words.sigram").write_bytes(b"SIGRAM\x04\0synthetic word grams")
-        for model, weight in (("RerankerSmall", "weights.f32"), ("RerankerLarge", "weights.f16")):
+        (resources / "main.silex").write_bytes(b"SILEX\0\x04\0synthetic lexicon")
+        (resources / "words.sigram").write_bytes(b"SIGRAM\x05\0synthetic word grams")
+        for model, weight in (("RerankerSmall", "weights.f16"), ("RerankerLarge", "weights.f16")):
             reranker = resources / model
             reranker.mkdir()
             files = {}
@@ -102,9 +102,9 @@ exec /bin/mv "$@"
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.destination / "Contents/synthetic").read_bytes(), b"new app")
         self.assertEqual((self.destination / "Contents/Resources/SIEngine/main.silex").read_bytes(),
-                         b"SILEX\0\x03\0synthetic lexicon")
+                         b"SILEX\0\x04\0synthetic lexicon")
         self.assertEqual((self.destination / "Contents/Resources/SIEngine/words.sigram").read_bytes(),
-                         b"SIGRAM\x04\0synthetic word grams")
+                         b"SIGRAM\x05\0synthetic word grams")
         self.assertFalse((self.destination / "Contents/Resources/SIEngine/Ranking").exists())
 
     def test_all_nested_code_uses_selected_developer_id(self):

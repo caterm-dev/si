@@ -78,6 +78,24 @@ impl<'a> Context<'a> {
         }
     }
 
+    pub(super) fn base_text_index(&self) -> Arc<Segmenter<'a>> {
+        Arc::clone(&self.base_segmenter)
+    }
+
+    pub(super) fn user_snapshot(&self, user: Option<&'a Lexicon>) -> Self {
+        Self {
+            base_segmenter: Arc::clone(&self.base_segmenter),
+            user_segmenter: user
+                .map(|user| Arc::new(Segmenter::with_shared_user(&self.base_segmenter, user))),
+            app_segmenter: None,
+            base: self.base,
+            user,
+            app: None,
+            config: self.config,
+            identity: Arc::new(()),
+        }
+    }
+
     pub(super) fn app_snapshot(&self, app: &'a Lexicon) -> Self {
         Self {
             base_segmenter: Arc::clone(&self.base_segmenter),

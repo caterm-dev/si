@@ -82,14 +82,16 @@ supplied sections require every current key. Conversion reads no configuration
 files. The CLI's `candidates --model <bundle>` runs the same character model.
 
 After server startup the app loads only the enabled, selected model in the
-background: Small from FP32 or Large from FP16. The model slot is shared with
+background: both Small and Large from FP16. The model slot is shared with
 existing and future user-dictionary snapshots. Settings changes request a new
 selection; disabled ranking releases the old weights. Loads are serialized and
 revision-checked; typing never loads weights, and loading/failure uses statistical
 ranking until a subsequent candidate generation can use the ready model.
 Loading completion does not change an already displayed list. A request selects
-at most one model. Large uses FP16 matrix operands with FP32 outputs on Apple
-Silicon; its other operations and portable fallback retain FP32.
+at most one model. Both use FP16 matrix operands with FP32 outputs on Apple
+Silicon; their other operations retain FP32, with log probabilities accumulated
+in FP64. FP16 matrices have one retained representation; embedding access and
+the bounded FP32 fallback widen only requested rows or 64-row tiles.
 Secure input and provisional preview skip
 inference. Missing or invalid weights, an unscorable pool or inference errors
 use the statistical results. All scoring runs locally and transiently.

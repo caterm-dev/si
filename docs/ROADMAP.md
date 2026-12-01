@@ -43,7 +43,7 @@ and [bridge checks](TESTING.md#automated-checks).
 - [ ] Broader unknown-word/language-boundary detection beyond bounded lexical heuristics.
 - [x] Opt-in global Personal Learning with shared usage/correction counts, neutral first choices, one-correction exact-spelling priority, bounded frequency rewards and global management; no per-app learning controls, decay or age expiry.
 - [x] Local learning from Return field snapshots persists the Rust user lexicon and word grams.
-- [x] Independent default-off App Learning settings and activity-triggered background AX sampling with a global 30-second cooldown into private per-app lexical/word-gram pairs, with one previous snapshot per app, append-only paragraph differences, one fixed file pair, automatic capacity pruning and explicit deletion.
+- [x] Independent default-off App Learning settings and activity-triggered background AX sampling with a global 30-second cooldown into private per-app Chinese-only lexical/word-gram pairs, with one previous snapshot per app, append-only paragraph differences, one fixed file pair, automatic capacity pruning and explicit deletion.
 - [x] Current-app lexical conversion and bounded statistical scoring from App Learning, controlled by its existing switch, with asynchronous paired snapshots, separate base/user/app IDs and invalidation on updates/deletion/disable.
 - [x] App Learning detail windows for paired vocabulary/word-gram browsing, search, count sorting and bounded pages, with revision-checked per-entry deletion and word-ID/gram-reference maintenance.
 - [ ] Native App Learning timer, AX coverage, secure/direct-input, permission and Settings accessibility verification.

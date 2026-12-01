@@ -296,6 +296,13 @@ def evaluate_recall(args, suites, manifest):
             'results': results}
 
 
+def weight_file(model):
+    metadata = json.loads((model / 'model.json').read_text())
+    format = metadata.get('weight_format', 'f32')
+    ensure(format in ('f32', 'f16'), 'Unsupported model weight format')
+    return model / f'weights.{format}'
+
+
 def evaluate_ranking(args, suites, manifest):
     context = suites[FILES[1]]
     free = suites[FILES[2]]
@@ -305,7 +312,7 @@ def evaluate_ranking(args, suites, manifest):
     return {'protocol': 'Isolated character LM on ordered frozen candidate pools; abstentions count as misses',
             'datasets': {name: manifest['files'][name]['sha256'] for name in FILES[1:]},
             'cli_sha256': sha256(args.cli), 'model_sha256': sha256(args.model / 'model.json'),
-            'weights_sha256': sha256(args.model / 'weights.f32'),
+            'weights_sha256': sha256(weight_file(args.model)),
             'contextual': {'with_context': summarize(conditioned), 'without_context': summarize(ablated),
                            'paired_with_context': paired_top1(context, conditioned),
                            'paired_without_context': paired_top1(context, ablated),

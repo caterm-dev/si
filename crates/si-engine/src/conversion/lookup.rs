@@ -104,7 +104,8 @@ pub(super) struct Lookup<'a> {
     abbreviated: HashMap<Vec<u8>, Vec<Entry<'a>>>,
     correction_order: OnceLock<HashMap<Vec<u8>, correction::CorrectionRows>>,
     resident: Option<Arc<Lookup<'a>>>,
-    app_ids: HashMap<WordIds, WordId>,
+    layer: usize,
+    paired_ids: HashMap<WordIds, WordId>,
     aliases: HashMap<WordIds, Vec<(usize, Vec<u8>)>>,
     prefixes: [prefix::PrefixCache; 2],
 }
@@ -214,10 +215,12 @@ impl<'a> Lookup<'a> {
         }
         for lane in &mut entries {
             lane.sort_unstable_by(entry_order);
+            lane.shrink_to_fit();
         }
         for rows in abbreviated.values_mut() {
             rows.sort_unstable_by(abbreviation_order);
             rows.truncate(ABBREVIATION_ROWS);
+            rows.shrink_to_fit();
         }
         Self {
             search_config: config.candidate_search,
@@ -226,10 +229,24 @@ impl<'a> Lookup<'a> {
             abbreviated,
             correction_order: OnceLock::new(),
             resident: None,
-            app_ids: HashMap::new(),
+            layer: 0,
+            paired_ids: HashMap::new(),
             aliases,
             prefixes: Default::default(),
         }
+    }
+
+    pub(super) fn user_snapshot(
+        resident: Arc<Self>,
+        base: &'a Lexicon,
+        user: &'a Lexicon,
+        config: EngineConfig,
+    ) -> Self {
+        let mut resident = resident;
+        while let Some(parent) = &resident.resident {
+            resident = Arc::clone(parent);
+        }
+        Self::overlay(resident, [Some(base), Some(user), None], 1, config)
     }
 
     pub(super) fn app_snapshot(
@@ -239,115 +256,172 @@ impl<'a> Lookup<'a> {
         app: &'a Lexicon,
         config: EngineConfig,
     ) -> Self {
-        let resident = resident.resident.clone().unwrap_or(resident);
-        let mut lookup = Self::indexed(
-            [None, None, Some(app)],
-            [Some(base), user, Some(app)],
-            config,
-            false,
-        );
-        for word in app.words() {
+        let resident = if resident.layer == 2 {
+            Arc::clone(resident.resident.as_ref().expect("app parent"))
+        } else {
+            resident
+        };
+        Self::overlay(resident, [Some(base), user, Some(app)], 2, config)
+    }
+
+    /// Index only the changed resource. Whole affected spelling groups are copied
+    /// from the inherited view to preserve joint completion/correction limits.
+    fn overlay(
+        resident: Arc<Self>,
+        lexicons: [Option<&'a Lexicon>; 3],
+        layer: usize,
+        config: EngineConfig,
+    ) -> Self {
+        let mut sources = [None; 3];
+        sources[layer] = lexicons[layer];
+        let mut lookup = Self::indexed(sources, lexicons, config, false);
+        lookup.layer = layer;
+        lookup.resident = Some(resident);
+        let resident = lookup.resident.as_ref().expect("overlay parent");
+        for word in lexicons[layer].expect("overlay resource").words() {
             let Some(reading) = word.reading else {
                 continue;
             };
             let ids = WordIds {
-                base: base.find_reading(reading.index, reading.key, word.text),
-                user: user
-                    .and_then(|user| user.find_reading(reading.index, reading.key, word.text)),
+                base: lexicons[0]
+                    .and_then(|base| base.find_reading(reading.index, reading.key, word.text)),
+                user: if layer == 2 {
+                    lexicons[1]
+                        .and_then(|user| user.find_reading(reading.index, reading.key, word.text))
+                } else {
+                    None
+                },
                 app: None,
             };
             if ids.base.is_some() || ids.user.is_some() {
-                lookup.app_ids.insert(ids, word.id);
+                lookup.paired_ids.insert(ids, word.id);
             }
         }
         let mut affected = BTreeSet::new();
         for (language, entries) in lookup.entries.iter().enumerate() {
             for row in entries {
                 affected.insert((language, row.spelling.to_vec()));
-                let ids = WordIds {
-                    app: None,
-                    ..row.word.ids
-                };
-                if let Some(aliases) = resident.aliases.get(&ids) {
-                    affected.extend(aliases.iter().cloned());
+                // An observation must also hydrate IDs on inherited aliases that
+                // are absent from the changed resource's own lookup keys.
+                for parent in resident.layers().into_iter().flatten() {
+                    let ids = WordIds {
+                        base: row.word.ids.base,
+                        user: if parent.layer == 0 {
+                            None
+                        } else {
+                            row.word.ids.user
+                        },
+                        app: None,
+                    };
+                    if let Some(aliases) = parent.aliases.get(&ids) {
+                        affected.extend(aliases.iter().cloned());
+                    }
                 }
             }
         }
         let mut copied: [Vec<Entry<'a>>; 2] = Default::default();
         for (language, spelling) in affected {
-            let rows = &resident.entries[language];
-            let start = rows.partition_point(|row| row.spelling.as_ref() < spelling.as_slice());
-            for row in rows[start..]
-                .iter()
-                .take_while(|row| row.spelling.as_ref() == spelling.as_slice())
-            {
+            let rows = Rows {
+                layers: resident.layers().map(|parent| {
+                    parent.map_or(&[][..], |parent| {
+                        let rows = &parent.entries[language];
+                        let start =
+                            rows.partition_point(|row| row.spelling.as_ref() < spelling.as_slice());
+                        let end = start
+                            + rows[start..].partition_point(|row| {
+                                row.spelling.as_ref() == spelling.as_slice()
+                            });
+                        &rows[start..end]
+                    })
+                }),
+            };
+            rows.visit(|row| {
                 let mut row = row.clone();
-                row.word = lookup.app_word(row.word);
+                row.word = lookup.word(row.word);
                 copied[language].push(row);
-            }
+            });
         }
         for (language, mut rows) in copied.into_iter().enumerate() {
             rows.append(&mut lookup.entries[language]);
             rows.sort_by(entry_order);
             rows.dedup_by(|right, left| entry_order(left, right).is_eq());
+            rows.shrink_to_fit();
             lookup.entries[language] = rows;
         }
-        for (key, app_rows) in &mut lookup.abbreviated {
-            let mut combined: Vec<_> = resident
-                .abbreviated
-                .get(key)
-                .into_iter()
-                .flatten()
-                .cloned()
-                .collect();
-            // Duplicates retain the resident lexical count used by abbreviation limits.
-            for row in app_rows.iter_mut() {
-                if let Some(old) = combined.iter().find(|old| {
-                    old.reading == row.reading
-                        && old.word.text == row.word.text
-                        && old.word.ids.base == row.word.ids.base
-                        && old.word.ids.user == row.word.ids.user
-                }) {
-                    row.word.count = old.word.count;
+        // Construct replacements before borrowing the abbreviation map mutably.
+        let abbreviations: Vec<_> = lookup
+            .abbreviated
+            .iter()
+            .map(|(key, rows)| {
+                let mut combined: Vec<_> = resident
+                    .abbreviations(key)
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+                    .collect();
+                for row in &mut combined {
+                    row.word = lookup.word(row.word);
                 }
-            }
-            combined.append(app_rows);
-            combined.sort_by(abbreviation_order);
-            combined.dedup_by(|right, left| {
-                left.reading == right.reading
-                    && left.word.text == right.word.text
-                    && left.word.ids.base == right.word.ids.base
-                    && left.word.ids.user == right.word.ids.user
-            });
-            combined.truncate(ABBREVIATION_ROWS);
-            *app_rows = combined;
-        }
-        lookup.resident = Some(resident);
+                combined.extend(rows.iter().cloned());
+                combined.sort_by(abbreviation_order);
+                combined.dedup_by(|right, left| entry_order(left, right).is_eq());
+                combined.truncate(ABBREVIATION_ROWS);
+                combined.shrink_to_fit();
+                (key.clone(), combined)
+            })
+            .collect();
+        lookup.abbreviated.extend(abbreviations);
         lookup
     }
 
-    fn app_word(&self, mut word: Lexeme<'a>) -> Lexeme<'a> {
-        if word.ids.app.is_none() {
-            word.ids.app = self.app_ids.get(&word.ids).copied();
+    fn layers(&self) -> [Option<&Self>; 3] {
+        let mut layers = [None; 3];
+        let mut current = Some(self);
+        while let Some(index) = current {
+            layers[index.layer] = Some(index);
+            current = index.resident.as_deref();
+        }
+        layers
+    }
+
+    fn word(&self, mut word: Lexeme<'a>) -> Lexeme<'a> {
+        if let Some(parent) = &self.resident {
+            word = parent.word(word);
+        }
+        let ids = WordIds {
+            base: word.ids.base,
+            user: if self.layer == 2 { word.ids.user } else { None },
+            app: None,
+        };
+        if self.layer == 1 && word.ids.user.is_none() {
+            word.ids.user = self.paired_ids.get(&ids).copied();
+        } else if self.layer == 2 && word.ids.app.is_none() {
+            word.ids.app = self.paired_ids.get(&ids).copied();
         }
         word
     }
 
+    fn abbreviations(&self, key: &[u8]) -> Option<&[Entry<'a>]> {
+        self.abbreviated.get(key).map(Vec::as_slice).or_else(|| {
+            self.resident
+                .as_ref()
+                .and_then(|parent| parent.abbreviations(key))
+        })
+    }
+
     fn query(&self, language: Language) -> (Rows<'_, 'a>, Query<'_, '_, 'a>) {
-        let resident = self.resident.as_deref().unwrap_or(self);
-        let base = resident.entries[language as usize].as_slice();
-        let app = if self.resident.is_some() {
-            self.entries[language as usize].as_slice()
-        } else {
-            &[]
+        let layers = self.layers();
+        let rows = Rows {
+            layers: layers.map(|index| {
+                index.map_or(&[][..], |index| index.entries[language as usize].as_slice())
+            }),
         };
-        (
-            Rows { base, app },
-            Query {
-                base: resident.prefixes[language as usize].query(base),
-                app: self.prefixes[language as usize].query(app),
-            },
-        )
+        let prefixes = Query {
+            layers: std::array::from_fn(|i| {
+                layers[i].unwrap_or(self).prefixes[language as usize].query(rows.layers[i])
+            }),
+        };
+        (rows, prefixes)
     }
 
     pub(super) fn personal(phrases: &[PersonalPhrase<'a>], config: EngineConfig) -> Self {
@@ -404,7 +478,8 @@ impl<'a> Lookup<'a> {
             abbreviated: HashMap::new(),
             correction_order: OnceLock::new(),
             resident: None,
-            app_ids: HashMap::new(),
+            layer: 0,
+            paired_ids: HashMap::new(),
             aliases: HashMap::new(),
             prefixes: Default::default(),
         }
@@ -434,10 +509,7 @@ impl<'a> Lookup<'a> {
             let eligible = if end == input.len() {
                 rows
             } else {
-                Rows {
-                    base: terminals,
-                    app: &[],
-                }
+                Rows::single(terminals)
             };
             let mut separators = input.separators(start, end).peekable();
             let first_separator = separators.peek().copied();
@@ -478,7 +550,7 @@ impl<'a> Lookup<'a> {
                 {
                     emit(Match {
                         end,
-                        word: self.app_word(row.word),
+                        word: self.word(row.word),
                         missing,
                         reading: row.reading,
                         abbreviated: false,
@@ -495,11 +567,7 @@ impl<'a> Lookup<'a> {
                 if key.contains(&0) {
                     break;
                 }
-                let Some(rows) = self.abbreviated.get(key).or_else(|| {
-                    self.resident
-                        .as_ref()
-                        .and_then(|resident| resident.abbreviated.get(key))
-                }) else {
+                let Some(rows) = self.abbreviations(key) else {
                     continue;
                 };
                 let separators = input.separators(start, end);
@@ -510,7 +578,7 @@ impl<'a> Lookup<'a> {
                     {
                         emit(Match {
                             end,
-                            word: self.app_word(row.word),
+                            word: self.word(row.word),
                             missing: 0,
                             reading: row.reading,
                             abbreviated: true,
@@ -659,5 +727,46 @@ fn lookup_syllable(syllable: &str) -> Cow<'_, str> {
             Cow::Borrowed(original) if value == *original => Cow::Borrowed(original),
             _ => Cow::Owned(value.to_owned()),
         },
+    }
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+
+    #[test]
+    fn user_and_app_snapshots_share_one_base_and_only_store_affected_spellings() {
+        let mut base = Lexicon::new();
+        for i in 0..4096 {
+            let text = format!("synthetic{i}");
+            base.add_reading(si_lexicon::IndexId(1), text.as_bytes(), &text, 10)
+                .unwrap();
+        }
+        let make_overlay = |text: &str| {
+            let mut lexicon = Lexicon::new();
+            lexicon
+                .add_reading(si_lexicon::IndexId(1), b"synthetic1", "synthetic1", 100)
+                .unwrap();
+            lexicon
+                .add_reading(si_lexicon::IndexId(1), text.as_bytes(), text, 10)
+                .unwrap();
+            lexicon
+        };
+        let user_lexicon = make_overlay("userzxq");
+        let app = make_overlay("appzxq");
+        let config = EngineConfig::default();
+        let root = Arc::new(Lookup::new(&base, None, None, config));
+        let user = Arc::new(Lookup::user_snapshot(
+            Arc::clone(&root),
+            &base,
+            &user_lexicon,
+            config,
+        ));
+        let app = Lookup::app_snapshot(Arc::clone(&user), &base, Some(&user_lexicon), &app, config);
+        assert!(std::ptr::eq(app.layers()[0].unwrap(), &*root));
+        assert!(std::ptr::eq(app.layers()[1].unwrap(), &*user));
+        assert_eq!(root.entries[1].len(), 4096);
+        assert_eq!(user.entries[1].len(), 2);
+        assert_eq!(app.entries[1].len(), 2);
     }
 }

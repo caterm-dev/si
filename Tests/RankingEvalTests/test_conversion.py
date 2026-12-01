@@ -3,14 +3,25 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-from evaluate_conversion import DATA, load_data, paired_top1, ranking_eval, recall_eval, recall_metrics, sha256
+from evaluate_conversion import DATA, load_data, paired_top1, ranking_eval, recall_eval, recall_metrics, sha256, weight_file
 
 
 class ConversionEvalTests(unittest.TestCase):
+    def test_weight_identity_uses_the_manifest_precision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = Path(directory)
+            for fields, name in [({}, 'weights.f32'), ({'weight_format': 'f16'}, 'weights.f16')]:
+                (model / 'model.json').write_text(json.dumps(fields))
+                self.assertEqual(weight_file(model), model / name)
+            (model / 'model.json').write_text('{"weight_format":"unknown"}')
+            with self.assertRaises(ValueError):
+                weight_file(model)
+
     def test_recent_replacements_preserve_the_reported_failure_and_reconstruct_the_old_suite(self):
         suites, manifest = load_data()
         revision = manifest['replacement_review']

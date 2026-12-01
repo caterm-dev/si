@@ -305,6 +305,15 @@ impl Lexicon {
         &mut self,
         mut keep: impl FnMut(Word<'_>) -> bool,
     ) -> Result<Vec<Option<WordId>>, EditError> {
+        let (next, mapping) = self.retained(&mut keep)?;
+        *self = next;
+        Ok(mapping)
+    }
+
+    fn retained(
+        &self,
+        mut keep: impl FnMut(Word<'_>) -> bool,
+    ) -> Result<(Self, Vec<Option<WordId>>), EditError> {
         let mut next = Self::new();
         let mut mapping = vec![None; self.len()];
         for word in self.words().filter(|word| keep(*word)) {
@@ -318,22 +327,21 @@ impl Lexicon {
             }
         }
         next.compact()?;
-        *self = next;
-        Ok(mapping)
+        Ok((next, mapping))
     }
 
     /// Exact size of a snapshot saved in the current file format; performs no file I/O.
     pub fn serialized_size(&mut self) -> Result<u64, EditError> {
         self.compact()?;
-        Ok(file::serialized_size(self))
+        file::serialized_size(self)
     }
 
     /// Remove the lowest-count words until the saved dictionary fits `max_bytes`.
     /// Equal counts remove lower old IDs first. Returns the ID mapping used by `retain`.
     /// Even an empty dictionary needs its file header; smaller limits fail without deleting words.
     pub fn prune_to_bytes(&mut self, max_bytes: u64) -> Result<Vec<Option<WordId>>, EditError> {
-        let mut size = self.serialized_size()?;
-        if max_bytes < file::serialized_size(&Self::new()) {
+        let size = self.serialized_size()?;
+        if max_bytes < file::serialized_size(&Self::new())? {
             return Err(EditError::CapacityExceeded);
         }
         if size <= max_bytes {
@@ -342,42 +350,24 @@ impl Lexicon {
         let mut order: Vec<_> = self.words().map(|word| (word.count, word.id.0)).collect();
         order.sort_unstable();
         let mut rank = vec![0; self.len()];
-        let mut costs: Vec<_> = self.words().map(file::word_size).collect();
         for (index, &(_, id)) in order.iter().enumerate() {
             rank[id as usize] = index;
         }
-        // A key's record/bytes disappear only when its last posting is removed. Charge them
-        // to the last word in removal order, and each posting to its own word.
-        let mut group: Option<(Reading<'_>, usize)> = None;
-        for (reading, id) in self.lookup_keys() {
-            let id = id.0 as usize;
-            costs[id] += 4;
-            match group {
-                Some((previous, last)) if previous == reading => {
-                    if rank[id] > rank[last] {
-                        group = Some((reading, id));
-                    }
-                }
-                previous => {
-                    if let Some((key, last)) = previous {
-                        costs[last] += file::key_size(key);
-                    }
-                    group = Some((reading, id));
-                }
+        // Shared trie paths and integer widths make per-word byte costs nonadditive.
+        // Removing more lowest-count entries cannot add components, keys or wider values.
+        // Measure retained snapshots to find the smallest removal prefix that fits.
+        let mut low = 1;
+        let mut high = self.len();
+        while low < high {
+            let removed = low + (high - low) / 2;
+            let (candidate, _) = self.retained(|word| rank[word.id.0 as usize] >= removed)?;
+            if file::serialized_size(&candidate)? <= max_bytes {
+                high = removed;
+            } else {
+                low = removed + 1;
             }
         }
-        if let Some((key, last)) = group {
-            costs[last] += file::key_size(key);
-        }
-        let mut removed = 0;
-        for &(_, id) in &order {
-            if size <= max_bytes {
-                break;
-            }
-            size -= costs[id as usize];
-            removed += 1;
-        }
-        self.retain(|word| rank[word.id.0 as usize] >= removed)
+        self.retain(|word| rank[word.id.0 as usize] >= low)
     }
 
     /// Exact key lookup in ascending word-ID order.

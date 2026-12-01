@@ -143,14 +143,7 @@ impl<'a> Lookup<'a> {
                 let (exact, _) = rows.terminals(length);
                 if reachable[end] && !exact.is_empty() || terminal {
                     let separators = input.separators(start, end);
-                    let eligible = if terminal {
-                        rows
-                    } else {
-                        Rows {
-                            base: exact,
-                            app: &[],
-                        }
-                    };
+                    let eligible = if terminal { rows } else { Rows::single(exact) };
                     let mut found = false;
                     eligible.visit(|row| {
                         if found {
@@ -233,15 +226,11 @@ impl<'a> Lookup<'a> {
                 let mut depth = position + reading_len;
                 while consumed <= last_end && !rows.is_empty() && probes > 0 && terminals > 0 {
                     probes -= 1;
-                    let (terminal_rows, app_group) = rows.terminals(depth);
+                    let (terminal_rows, layer) = rows.terminals(depth);
                     let terminal = terminal_rows.len();
                     if consumed >= 2 && depth >= 2 && correction_suffixes[start + consumed] {
                         let offsets = if terminal > MAX_ROWS_PER_SPELLING {
-                            let index = if app_group {
-                                self
-                            } else {
-                                self.resident.as_deref().unwrap_or(self)
-                            };
+                            let index = self.layers()[layer].expect("terminal index");
                             index
                                 .correction_order
                                 .get()
@@ -283,7 +272,7 @@ impl<'a> Lookup<'a> {
                                 } else {
                                     matches.push(Match {
                                         end,
-                                        word: self.app_word(row.word),
+                                        word: self.word(row.word),
                                         missing: 0,
                                         reading: row.reading,
                                         abbreviated: false,
@@ -311,26 +300,10 @@ impl<'a> Lookup<'a> {
             }
 
             let mut remaining = rows.remaining(position);
-            let mut exact_branch = Rows {
-                base: &[],
-                app: &[],
-            };
+            let mut exact_branch = Rows::default();
             while let Some(first) = remaining.first() {
                 let letter = first.spelling[position];
-                let base = remaining
-                    .base
-                    .partition_point(|row| row.spelling[position] == letter);
-                let app = remaining
-                    .app
-                    .partition_point(|row| row.spelling[position] == letter);
-                let branch = Rows {
-                    base: &remaining.base[..base],
-                    app: &remaining.app[..app],
-                };
-                let tail = Rows {
-                    base: &remaining.base[base..],
-                    app: &remaining.app[app..],
-                };
+                let (branch, tail) = remaining.split_letter(position, letter);
                 if typed == letter {
                     exact_branch = branch;
                 }

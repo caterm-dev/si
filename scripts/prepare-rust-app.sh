@@ -67,6 +67,7 @@ rm -rf "$resource_dir/Ranking"
 rm -f "$resource_dir/main.sigram"
 for model in RerankerSmall RerankerLarge; do
     mkdir -p "$resource_dir/$model"
+    rm -f "$resource_dir/$model/weights.f32" "$resource_dir/$model/weights.f16"
     cp -R "Data/$model/." "$resource_dir/$model/"
     chmod -R a+rX "$resource_dir/$model"
 done

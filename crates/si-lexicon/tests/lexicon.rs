@@ -248,12 +248,19 @@ fn a_legacy_aggregate_cannot_be_updated_as_an_individual_reading() -> io::Result
     let id = lexicon.add_word("重", 10).unwrap();
     lexicon.add_key(FULL, b"chong", id).unwrap();
     lexicon.add_key(FULL, b"zhong", id).unwrap();
-    lexicon.save(&path)?;
-    let mut legacy = fs::read(&path)?;
-    let reading_record = 32 + 16 + "重".len();
-    legacy.drain(reading_record..reading_record + 8);
-    legacy.drain(28..32);
-    legacy[6] = 2;
+    // Version 2 had no primary-reading table; this word has two aliases.
+    let mut legacy = b"SILEX\0\x02\0".to_vec();
+    for value in [1_u32, 3, 2, 10, 2, 3] {
+        legacy.extend(value.to_le_bytes());
+    }
+    legacy.extend(10_u64.to_le_bytes());
+    legacy.extend(0_u32.to_le_bytes());
+    legacy.extend("重".as_bytes());
+    for value in [FULL.0, 5, 1, FULL.0, 10, 2] {
+        legacy.extend(value.to_le_bytes());
+    }
+    legacy.extend(b"chongzhong");
+    legacy.extend([0_u8; 8]);
     fs::write(&path, legacy)?;
 
     let mut lexicon = Lexicon::open(&path)?;
@@ -300,4 +307,162 @@ impl Drop for ScratchDirectory {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn compact_storage_preserves_components_binary_keys_unicode_and_full_counts() -> io::Result<()> {
+    let directory = ScratchDirectory::new()?;
+    let path = directory.0.join("compact.silex");
+    let mut lexicon = Lexicon::new();
+    let cases: &[(&[u8], &str, u64)] = &[
+        (b"ni'hao", "你好", 0),
+        (b"ni'men", "你们", 255),
+        (b"shi", "是", 256),
+        (b"shi", "时", u64::from(u32::MAX) + 1),
+        (b"'a''", "é", u64::MAX),
+        (b"a!", "e\u{301}", 17),
+        (b"a'b", "Ab", 7),
+        (b"a", "a", 2),
+        (b"\0'\xff", "原样", 3),
+        (b"'", "分隔", 4),
+    ];
+    for &(key, text, count) in cases {
+        let id = lexicon
+            .add_reading(IndexId(u32::MAX), key, text, count)
+            .unwrap();
+        lexicon.add_key(IndexId(0), b"alias'\xff", id).unwrap();
+    }
+    let unindexed = lexicon.add_word("<s>", 0).unwrap();
+    lexicon.add_key(IndexId(1), b"symbol", unindexed).unwrap();
+    let expected_size = lexicon.serialized_size().unwrap();
+    lexicon.save(&path)?;
+    let bytes = fs::read(&path)?;
+    assert_eq!(&bytes[..8], b"SILEX\0\x04\0");
+    assert_eq!(bytes.len() as u64, expected_size);
+    let mut reopened = Lexicon::open(&path)?;
+    assert_eq!(
+        lexicon.words().collect::<Vec<_>>(),
+        reopened.words().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        lexicon.lookup_keys().collect::<Vec<_>>(),
+        reopened.lookup_keys().collect::<Vec<_>>()
+    );
+    for prefix in [b"".as_slice(), b"a", b"'", b"ni'", b"\0", b"\xff"] {
+        assert_eq!(
+            lexicon
+                .prefix(IndexId(u32::MAX), prefix)
+                .collect::<Vec<_>>(),
+            reopened
+                .prefix(IndexId(u32::MAX), prefix)
+                .collect::<Vec<_>>()
+        );
+    }
+    reopened.save(&path)?;
+    assert_eq!(
+        fs::read(&path)?,
+        bytes,
+        "encoding is deterministic across reopen"
+    );
+    reopened.set_count(WordId(3), 12).unwrap();
+    reopened.set_count(WordId(4), 13).unwrap();
+    reopened.add_reading(FULL, b"new'path", "新增", 1).unwrap();
+    reopened.save(&path)?;
+    assert_eq!(
+        Lexicon::open(&path)?.words().collect::<Vec<_>>(),
+        reopened.words().collect::<Vec<_>>()
+    );
+    Ok(())
+}
+
+#[test]
+fn compact_widths_cross_word_id_boundaries_without_truncation() -> io::Result<()> {
+    let directory = ScratchDirectory::new()?;
+    let path = directory.0.join("widths.silex");
+    let mut lexicon = Lexicon::new();
+    for id in 0..65_538_u32 {
+        lexicon
+            .add_reading(FULL, b"shared", &format!("word{id}"), u64::from(id))
+            .unwrap();
+    }
+    lexicon.save(&path)?;
+    let reopened = Lexicon::open(&path)?;
+    assert_eq!(reopened.exact(FULL, b"shared").count(), 65_538);
+    for id in [0, 255, 256, 65_535, 65_536, 65_537] {
+        assert_eq!(reopened.word(WordId(id)), lexicon.word(WordId(id)));
+    }
+    Ok(())
+}
+
+#[test]
+fn deep_component_paths_do_not_use_recursive_encoding_or_decoding() -> io::Result<()> {
+    let directory = ScratchDirectory::new()?;
+    let path = directory.0.join("deep.silex");
+    let mut lexicon = Lexicon::new();
+    let key = "a'".repeat(4_096);
+    let id = lexicon.add_reading(FULL, key.as_bytes(), "深", 1).unwrap();
+    lexicon.save(&path)?;
+    assert_eq!(Lexicon::open(&path)?.word(id), lexicon.word(id));
+    Ok(())
+}
+
+#[test]
+fn version_three_primary_readings_upgrade_losslessly() -> io::Result<()> {
+    let directory = ScratchDirectory::new()?;
+    let path = directory.0.join("v3.silex");
+    let mut bytes = b"SILEX\0\x03\0".to_vec();
+    for value in [1_u32, 3, 1, 2, 1, 2, 3] {
+        bytes.extend(value.to_le_bytes());
+    }
+    bytes.extend(77_u64.to_le_bytes());
+    bytes.extend(0_u32.to_le_bytes());
+    bytes.extend("词".as_bytes());
+    for value in [FULL.0, 2] {
+        bytes.extend(value.to_le_bytes());
+    }
+    bytes.extend(b"ci");
+    for value in [FULL.0, 2, 1] {
+        bytes.extend(value.to_le_bytes());
+    }
+    bytes.extend(b"ci");
+    bytes.extend(0_u32.to_le_bytes());
+    fs::write(&path, &bytes)?;
+    let mut lexicon = Lexicon::open(&path)?;
+    assert_eq!(lexicon.find_reading(FULL, b"ci", "词"), Some(WordId(0)));
+    assert_eq!(lexicon.word(WordId(0)).unwrap().count, 77);
+    assert_eq!(
+        fs::read(&path)?,
+        bytes,
+        "reading a legacy file must not rewrite it"
+    );
+    lexicon.save(&path)?;
+    assert_eq!(&fs::read(&path)?[..8], b"SILEX\0\x04\0");
+    assert_eq!(
+        Lexicon::open(&path)?.word(WordId(0)),
+        lexicon.word(WordId(0))
+    );
+    Ok(())
+}
+
+#[test]
+fn counts_widen_on_save_without_losing_large_values() -> io::Result<()> {
+    let directory = ScratchDirectory::new()?;
+    let path = directory.0.join("counts.silex");
+    let mut lexicon = Lexicon::new();
+    let id = lexicon.add_reading(FULL, b"ci", "词", 0).unwrap();
+    for count in [
+        0,
+        255,
+        256,
+        65_535,
+        65_536,
+        u64::from(u32::MAX),
+        u64::from(u32::MAX) + 1,
+        u64::MAX,
+    ] {
+        lexicon.set_count(id, count).unwrap();
+        lexicon.save(&path)?;
+        assert_eq!(Lexicon::open(&path)?.word(id).unwrap().count, count);
+    }
+    Ok(())
 }

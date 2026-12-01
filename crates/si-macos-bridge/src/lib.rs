@@ -82,6 +82,28 @@ impl SIEngine {
         &unsafe { self.resources.0.as_ref() }.base
     }
 
+    fn user_snapshot(&self, user: EngineResources) -> Self {
+        let resources = OwnedResources(NonNull::from(Box::leak(Box::new(ResourceSet {
+            base: Arc::clone(self.base()),
+            user: Some(Arc::new(user)),
+            app: None,
+        }))));
+        // SAFETY: the new resource set retains the shared base allocations and
+        // the new user data borrowed by the decoder, independently of the source.
+        let user = unsafe { resources.0.as_ref() }
+            .user
+            .as_ref()
+            .expect("owned user");
+        let decoder = self.decoder.user_snapshot(user);
+        decoder.prepare_pinyin_correction();
+        Self {
+            decoder,
+            correction_sensitivity: self.correction_sensitivity,
+            rerankers: Arc::clone(&self.rerankers),
+            resources,
+        }
+    }
+
     fn app_snapshot(&self, app: EngineResources) -> Self {
         // SAFETY: resource Arcs retain the exact backing allocations borrowed by
         // the shared lookup and segmentation tables, even if this engine closes.
@@ -427,12 +449,7 @@ pub unsafe extern "C" fn si_engine_load_user(
         return false;
     };
     *out = user.map_or(ptr::null_mut(), |user| {
-        Box::into_raw(Box::new(SIEngine::new(
-            Arc::clone(engine.base()),
-            Some(user),
-            engine.correction_sensitivity,
-            engine.rerankers.clone(),
-        )))
+        Box::into_raw(Box::new(engine.user_snapshot(user)))
     });
     true
 }
@@ -484,8 +501,8 @@ pub unsafe extern "C" fn si_engine_ingest_user(
     }
     let lexicon = engine.base().lexicon();
     store
-        .ingest(
-            lexicon,
+        .ingest_with_base_index(
+            &engine.decoder.base_text_index(),
             batch_id,
             submissions.into_iter().flat_map(str::lines).map(Ok),
         )
@@ -896,6 +913,73 @@ mod context_tests {
     use si_engine::resources::{LexiconSource, build_lexicon, ingest_corpus};
     use std::io;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[test]
+    fn user_handles_share_base_and_survive_source_release_without_old_user_data() -> io::Result<()>
+    {
+        let directory =
+            std::env::temp_dir().join(format!("si-bridge-user-shared-{}", std::process::id()));
+        std::fs::create_dir(&directory)?;
+        let run = || -> io::Result<()> {
+            let source = directory.join("base.csv");
+            let lexicon = directory.join("base.silex");
+            std::fs::write(&source, "text,reading,weight\nhello,hello,10\n")?;
+            build_lexicon(
+                &lexicon,
+                &[LexiconSource {
+                    index: si_engine::IndexId(1),
+                    path: source,
+                }],
+            )?;
+            let root = SIEngine::new(
+                Arc::new(EngineResources::open(&lexicon, None)?),
+                None,
+                None,
+                Arc::default(),
+            );
+            let mut handles: Vec<Box<SIEngine>> = Vec::new();
+            for (name, text) in [("first", "FirstZxq"), ("second", "SecondZxq")] {
+                let profile = directory.join(format!("{name}.si-user"));
+                UserModelStore::new(&profile).ingest(root.base().lexicon(), name, [Ok(text)])?;
+                let profile = std::ffi::CString::new(profile.to_str().unwrap()).unwrap();
+                let mut handle = ptr::null_mut();
+                let source = handles.last().map(Box::as_ref).unwrap_or(&root);
+                // SAFETY: the source and C string remain live; output is writable.
+                assert!(unsafe { si_engine_load_user(source, profile.as_ptr(), &mut handle) });
+                assert!(!handle.is_null());
+                // SAFETY: the successful loader returns a uniquely owned handle.
+                handles.push(unsafe { Box::from_raw(handle) });
+            }
+            let second = handles.pop().unwrap();
+            let first = handles.pop().unwrap();
+            // SAFETY: these engines own their stable resource sets during the checks.
+            let old_user =
+                unsafe { Arc::downgrade(first.resources.0.as_ref().user.as_ref().unwrap()) };
+            assert!(Arc::ptr_eq(root.base(), second.base()));
+            drop(first);
+            drop(root);
+            assert!(old_user.upgrade().is_none());
+            let rows = second.decoder.candidates(
+                "hellosecondzxq",
+                EnabledLanguages {
+                    chinese: false,
+                    english: true,
+                },
+            );
+            assert!(rows.iter().any(|row| row.text == "hello SecondZxq"));
+            assert!(
+                !second
+                    .decoder
+                    .candidates("firstzxq", EnabledLanguages::default())
+                    .iter()
+                    .any(|row| row.text == "FirstZxq")
+            );
+            Ok(())
+        };
+        let result = run();
+        std::fs::remove_dir_all(directory)?;
+        result
+    }
 
     #[test]
     fn bridge_distinguishes_unavailable_and_confirmed_empty_prefixes() -> io::Result<()> {

@@ -211,11 +211,11 @@
       "top5": 531,
       "mrr": 0.8297237915881983
     },
-    "note": "Authored synthetic fixed candidate pools; not app-level accuracy."
+    "note": "Authored synthetic fixed candidate pools; not app-level accuracy. Historical FP32 export results; not validation of this FP16 conversion."
   },
   "files": {
     "NOTICE.md": "f9af8c0c946920015d2f2a8812a214c4a846a76fb2346ffb4c9b9e165f95ab62",
-    "README.md": "f797240cddec594b3184dc9802ed10aacb75b1b5f5a03a72f932c15cfa2cdb8a",
+    "README.md": "24a600ba152a9bc7cc8c0b6d788ea6475576c5f2a7fe1d2ba842bf28e412873b",
     "licenses/lccc-DATASET_CARD.md": "51d1d953671afc7fd5c0294518372839581c40946f275cabd79e52b3e2ed616e",
     "licenses/lccc-LICENSE.txt": "03da0dd5f60f263f146b6e9c8922ddbce716ffb1ddb8cbceacb0a76f1940b366",
     "metadata/chinese-chatbot-corpus/attribution/chinese-chatbot-corpus.md": "39693c3b2de51a72b15cf229827d8c5003163b428f86d1780f1b659b07785e4b",
@@ -225,7 +225,6 @@
     "metadata/chinese-chatbot-corpus/attribution/metadata/dialog-corpus-README.md": "03ce341fcaf67bb934c8b28a608f840f98e3b0318e52d4b142bddebb088f247d",
     "metadata/chinese-chatbot-corpus/attribution/metadata/douban-README.md": "37a3b6b6c5499857bbd987a90faf76bdfdb8c47ce90d2b278da8434961378e16",
     "metadata/chinese-chatbot-corpus/attribution/metadata/ptt-README.md": "b4ce834b2f61b388389f21ed3ea75aaa57c772759c20de79120c7ba78724cf63",
-    "metadata/chinese-chatbot-corpus/manifest.json": "b673560147403c5a50c73863baed49f60d9bf69b700f830b448f3c575c665c34",
     "metadata/dialogue/attribution/acquisition.json": "14a4b998ac67579a9d5fa9a59ee80964a15acb0157d44653871dc747e4c93cec",
     "metadata/dialogue/attribution/download-manifest.json": "189394de073c7cc687499720a45e7f70e570b007d620fac8226a96b36e9d1ce7",
     "metadata/dialogue/attribution/licenses/crosswoz-LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
@@ -238,7 +237,6 @@
     "metadata/dialogue/attribution/metadata/kdconv-README.md": "367143877472b758f894fe02d312d24f78271e4c26ae283237d0a13c7acee630",
     "metadata/dialogue/attribution/metadata/lccc-DATASET_CARD.md": "51d1d953671afc7fd5c0294518372839581c40946f275cabd79e52b3e2ed616e",
     "metadata/dialogue/attribution/metadata/oasst1-README.md": "68483ac2fcc2f3f7779f453352363827678070ef35b6d746ccb2ca6958540fff",
-    "metadata/dialogue/manifest.json": "289c7f494f875c01bfdd09bf71f07a769cc7064529cc2101af1184eda1d1873b",
     "metadata/lineage/small-character-v1/NOTICE.md": "bdd4794bd437dd422cbc92e3a06839fba893554a838e67359f955129ab240acd",
     "metadata/lineage/small-character-v1/licenses/kubernetes-LICENSE.txt": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
     "metadata/lineage/small-character-v1/licenses/lccc-DATASET_CARD.md": "51d1d953671afc7fd5c0294518372839581c40946f275cabd79e52b3e2ed616e",
@@ -265,7 +263,6 @@
     "metadata/lineage/small-chat-v2/metadata/chinese-chatbot-corpus/attribution/metadata/dialog-corpus-README.md": "03ce341fcaf67bb934c8b28a608f840f98e3b0318e52d4b142bddebb088f247d",
     "metadata/lineage/small-chat-v2/metadata/chinese-chatbot-corpus/attribution/metadata/douban-README.md": "37a3b6b6c5499857bbd987a90faf76bdfdb8c47ce90d2b278da8434961378e16",
     "metadata/lineage/small-chat-v2/metadata/chinese-chatbot-corpus/attribution/metadata/ptt-README.md": "b4ce834b2f61b388389f21ed3ea75aaa57c772759c20de79120c7ba78724cf63",
-    "metadata/lineage/small-chat-v2/metadata/chinese-chatbot-corpus/manifest.json": "b673560147403c5a50c73863baed49f60d9bf69b700f830b448f3c575c665c34",
     "metadata/lineage/small-chat-v2/metadata/dialogue/attribution/acquisition.json": "14a4b998ac67579a9d5fa9a59ee80964a15acb0157d44653871dc747e4c93cec",
     "metadata/lineage/small-chat-v2/metadata/dialogue/attribution/download-manifest.json": "189394de073c7cc687499720a45e7f70e570b007d620fac8226a96b36e9d1ce7",
     "metadata/lineage/small-chat-v2/metadata/dialogue/attribution/licenses/crosswoz-LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
@@ -278,14 +275,25 @@
     "metadata/lineage/small-chat-v2/metadata/dialogue/attribution/metadata/kdconv-README.md": "367143877472b758f894fe02d312d24f78271e4c26ae283237d0a13c7acee630",
     "metadata/lineage/small-chat-v2/metadata/dialogue/attribution/metadata/lccc-DATASET_CARD.md": "51d1d953671afc7fd5c0294518372839581c40946f275cabd79e52b3e2ed616e",
     "metadata/lineage/small-chat-v2/metadata/dialogue/attribution/metadata/oasst1-README.md": "68483ac2fcc2f3f7779f453352363827678070ef35b6d746ccb2ca6958540fff",
-    "metadata/lineage/small-chat-v2/metadata/dialogue/manifest.json": "289c7f494f875c01bfdd09bf71f07a769cc7064529cc2101af1184eda1d1873b",
     "metadata/lineage/small-chat-v2/source-lock.json": "41bed3064f9be8286f89de01bcc86194d2c313e4db023ee4294f9cf6f46cb266",
-    "model.json": "e25f2c13ee86a0155dcd16f66d7dfcdc0ea1dcaecbeeea576e4aa8bba098dd68",
+    "model.json": "9adae4624ac38791be0d0d48d280d904e38ee014bce9900278062edf6371c3a7",
     "source-lock.json": "b3accca14142d320f49b028f37b9c09f5b72cc270e375371b94938dda49203f3",
-    "weights.f32": "3d348a0cdbde81a28f739916ab71d3680411efe47479a9c6b95c02752fa189e6"
+    "weights.f16": "5acc06c8ab4c9dde1a2816c3d3ffa74b046c0c66c69b3ba7326852b8f24d4766",
+    "metadata/chinese-chatbot-corpus/manifest.json": "b673560147403c5a50c73863baed49f60d9bf69b700f830b448f3c575c665c34",
+    "metadata/dialogue/manifest.json": "289c7f494f875c01bfdd09bf71f07a769cc7064529cc2101af1184eda1d1873b",
+    "metadata/lineage/small-chat-v2/metadata/chinese-chatbot-corpus/manifest.json": "b673560147403c5a50c73863baed49f60d9bf69b700f830b448f3c575c665c34",
+    "metadata/lineage/small-chat-v2/metadata/dialogue/manifest.json": "289c7f494f875c01bfdd09bf71f07a769cc7064529cc2101af1184eda1d1873b"
   },
   "note": "FP32 inference export. Current and inherited source declarations are preserved separately. No blanket model-weight license is assigned.",
-  "validation": {
+  "precision_conversion": {
+    "method": "IEEE-754 binary32 to binary16, round-to-nearest ties-to-even; no retraining",
+    "source_weights_sha256": "3d348a0cdbde81a28f739916ab71d3680411efe47479a9c6b95c02752fa189e6",
+    "source_model_sha256": "e25f2c13ee86a0155dcd16f66d7dfcdc0ea1dcaecbeeea576e4aa8bba098dd68",
+    "source_manifest_sha256": "699ff5bc7cb9b5f04d6e8d1789b7850d1816e378d217101c81ec02807c66aa43",
+    "compute_precision": "fp16",
+    "source_resource_commit": "2038c09702256d4d35e1d2558da52b2fb8185df1"
+  },
+  "source_precision_validation": {
     "resource_manifest": "passed",
     "fixed_pool_report_exact_match": true,
     "scoring_parity": {
@@ -304,5 +312,60 @@
       "test_expectations_and_ranking_policy_changed": false
     },
     "native_host_checks": "not run"
+  },
+  "validation": {
+    "resource_manifest": "passed",
+    "ranking_comparison": "not run",
+    "native_host_checks": "not run",
+    "precision_comparison": {
+      "datasets": {
+        "ranking/context.jsonl": "9b555d90e099b851a7df376f8496c0aa35bd2af37c39edda628c5bbd4ed580aa",
+        "ranking/context-free.jsonl": "bd6502f43b5d0aacc6fce24326ea39f2da9def997ab50e48def1689877ce4834"
+      },
+      "fixed_pools": {
+        "conditioned": {
+          "queries": 442,
+          "top1_changes": 0,
+          "order_changes": 0,
+          "max_absolute_returned_score_delta": 0.005374431610107422
+        },
+        "ablated": {
+          "queries": 442,
+          "top1_changes": 0,
+          "order_changes": 0,
+          "max_absolute_returned_score_delta": 0.0036411285400390625
+        },
+        "context_free": {
+          "queries": 543,
+          "top1_changes": 0,
+          "order_changes": 0,
+          "max_absolute_returned_score_delta": 0.008740425109863281
+        }
+      },
+      "native": {
+        "queries": 1002,
+        "top1_changes": 0,
+        "candidate_set_changes": 0,
+        "order_changed_ids": [
+          "free-114",
+          "free-424",
+          "free-472",
+          "ctx-011-b",
+          "ctx-053-b",
+          "ctx-198-b"
+        ]
+      },
+      "window": {
+        "queries": 1002,
+        "top1_changes": 0,
+        "candidate_set_changes": 0,
+        "order_changed_ids": [
+          "ctx-011-b"
+        ]
+      },
+      "max_app_adjustment_delta_bits": 0.0095426981588278,
+      "note": "Synthetic suites only; no ranking parameters or evaluation data changed."
+    },
+    "rust_workspace": "passed"
   }
 }

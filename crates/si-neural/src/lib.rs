@@ -16,7 +16,7 @@ use serde_json::Value;
 #[cfg(feature = "pinyin-generation")]
 pub use pinyin::{Generation, Pinyin};
 pub use reranker::{Ranking, Reranker, SequenceScores};
-use tensor::{Matrix, Weights};
+use tensor::{Matrix, WeightMatrix, Weights};
 
 pub type Result<T> = io::Result<T>;
 #[cfg(feature = "pinyin-generation")]
@@ -197,22 +197,25 @@ impl Tokenizer {
     }
 }
 
-fn embed(embedding: &Matrix, positions: &Matrix, tokens: &[usize], scale: f32) -> Matrix {
+fn embed(
+    embedding: &WeightMatrix,
+    positions: &WeightMatrix,
+    tokens: &[usize],
+    scale: f32,
+) -> Matrix {
     embed_at(embedding, positions, tokens, 0..tokens.len(), scale)
 }
 
 fn embed_at(
-    embedding: &Matrix,
-    positions: &Matrix,
+    embedding: &WeightMatrix,
+    positions: &WeightMatrix,
     tokens: &[usize],
     position_ids: impl IntoIterator<Item = usize>,
     scale: f32,
 ) -> Matrix {
-    let mut out = embedding.select_rows(tokens.iter().copied());
+    let mut out = embedding.select_as_f32(tokens.iter().copied());
     for (i, position) in position_ids.into_iter().enumerate() {
-        for (x, position) in out.row_mut(i).iter_mut().zip(positions.row(position)) {
-            *x = *x * scale + position;
-        }
+        positions.add_position(out.row_mut(i), position, scale);
     }
     out
 }

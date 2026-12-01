@@ -53,33 +53,25 @@ pub fn prune_model_to_bytes(
         candidates!(grams.fourgrams(), 4usize);
         candidates!(grams.fivegrams(), 5usize);
         order.sort_unstable();
-        let mut cutoff = None;
-        for key in order {
-            if bytes <= max_bytes {
-                break;
-            }
-            bytes -= (4 * key.1.0 + 8) as u64;
-            cutoff = Some(key);
-        }
-        let mut builder = GramBuilder::new();
-        macro_rules! keep {
-            ($rows:expr, $n:expr) => {
-                for (index, (ids, count)) in $rows.enumerate() {
-                    if cutoff.is_none_or(|cutoff| (count, Reverse($n), index) > cutoff) {
-                        builder.add(&ids, count).map_err(io::Error::other)?;
-                    }
+        // V5 sizes depend on shared histories and block widths; subtracting a fixed
+        // number of bytes per removed row no longer measures the actual snapshot.
+        // Keep a verified fitting upper bound while searching removal prefixes. Block
+        // boundary changes need not be monotonic, so this does not claim a minimal cut.
+        let budget = max_bytes.saturating_sub(lexicon_bytes);
+        let mut low = 1;
+        let mut high = order.len();
+        let mut next = retained_grams(lexicon, grams, order[high - 1])?;
+        if next.serialized_size() <= budget {
+            while low < high {
+                let mid = low + (high - low) / 2;
+                let candidate = retained_grams(lexicon, grams, order[mid - 1])?;
+                if candidate.serialized_size() <= budget {
+                    high = mid;
+                    next = candidate;
+                } else {
+                    low = mid + 1;
                 }
-            };
-        }
-        keep!(grams.bigrams(), 2usize);
-        keep!(grams.trigrams(), 3usize);
-        keep!(grams.fourgrams(), 4usize);
-        keep!(grams.fivegrams(), 5usize);
-        let mut next = builder.finish().map_err(io::Error::other)?;
-        if grams.uses_surface_tokens() {
-            next.bind_surface_lexicon(lexicon)?;
-        } else {
-            next.bind_lexicon(lexicon)?;
+            }
         }
         *grams = next;
     }
@@ -98,10 +90,67 @@ pub fn prune_model_to_bytes(
     })
 }
 
+fn retained_grams(
+    lexicon: &Lexicon,
+    grams: &GramModel,
+    cutoff: (u64, Reverse<usize>, usize),
+) -> io::Result<GramModel> {
+    let mut builder = GramBuilder::new();
+    macro_rules! keep {
+        ($rows:expr, $n:expr) => {
+            for (index, (ids, count)) in $rows.enumerate() {
+                if (count, Reverse($n), index) > cutoff {
+                    builder.add(&ids, count).map_err(io::Error::other)?;
+                }
+            }
+        };
+    }
+    keep!(grams.bigrams(), 2usize);
+    keep!(grams.trigrams(), 3usize);
+    keep!(grams.fourgrams(), 4usize);
+    keep!(grams.fivegrams(), 5usize);
+    let mut next = builder.finish().map_err(io::Error::other)?;
+    if grams.uses_surface_tokens() {
+        next.bind_surface_lexicon(lexicon)?;
+    } else {
+        next.bind_lexicon(lexicon)?;
+    }
+    Ok(next)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use si_lexicon::IndexId;
+
+    #[test]
+    fn capacity_checks_actual_sizes_when_count_blocks_shift() {
+        let mut lexicon = Lexicon::new();
+        let mut builder = GramBuilder::new();
+        for i in 0..600 {
+            let id = lexicon.add_word(&format!("word{i}"), 1).unwrap();
+            builder
+                .add(
+                    &[si_lexicon::WordId(0), id],
+                    if i == 256 || i == 300 { 65_536 } else { 1 },
+                )
+                .unwrap();
+        }
+        let mut grams = builder.finish().unwrap();
+        grams.bind_lexicon(&lexicon).unwrap();
+        let budget = lexicon.serialized_size().unwrap() + grams.serialized_size() - 1;
+        let report = prune_model_to_bytes(&mut lexicon, &mut grams, budget).unwrap();
+        assert!(report.bytes <= budget);
+        assert!(report.removed_grams > 0);
+        assert_eq!(report.removed_words, 0);
+        for id in [256, 300] {
+            assert_eq!(
+                grams.count(&[si_lexicon::WordId(0), si_lexicon::WordId(id)]),
+                Some(65_536)
+            );
+        }
+        grams.check_lexicon(&lexicon).unwrap();
+    }
 
     fn fixture(surface: bool) -> (Lexicon, GramModel) {
         let mut lexicon = Lexicon::new();

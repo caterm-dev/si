@@ -355,7 +355,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("missing SIEngine/main.silex", result.stderr)
         engine = resources / "SIEngine"
         engine.mkdir()
-        (engine / "main.silex").write_bytes(b"SILEX\0\x03\0synthetic lexicon")
+        (engine / "main.silex").write_bytes(b"SILEX\0\x04\0synthetic lexicon")
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("missing SIEngine/words.sigram", result.stderr)
@@ -364,14 +364,21 @@ class ReleaseTests(unittest.TestCase):
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("invalid SIEngine/words.sigram header", result.stderr)
-        grams.write_bytes(b"SIGRAM\x04\0synthetic word grams")
+        grams.write_bytes(b"SIGRAM\x05\0synthetic word grams")
 
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("missing SIEngine/RerankerSmall/manifest.json", result.stderr)
         model = engine / "RerankerSmall"
         shutil.copytree(ROOT / "Data/RerankerSmall", model)
+        shutil.copytree(ROOT / "Data/RerankerLarge", engine / "RerankerLarge")
         subprocess.run(command, check=True, capture_output=True)
+        obsolete = model / "weights.f32"
+        obsolete.write_bytes(b"old weights")
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("obsolete SIEngine/RerankerSmall/weights.f32", result.stderr)
+        obsolete.unlink()
         ranking = engine / "Ranking"
         ranking.mkdir()
         result = subprocess.run(command, capture_output=True, text=True)
@@ -383,10 +390,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("obsolete Swift conversion resources", result.stderr)
         (resources / "KenLM").rmdir()
-        (model / "weights.f32").write_bytes(b"invalid")
+        (model / "weights.f16").write_bytes(b"invalid")
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Checksum differs for SIEngine/RerankerSmall/weights.f32", result.stderr)
+        self.assertIn("Checksum differs for SIEngine/RerankerSmall/weights.f16", result.stderr)
 
     def test_rejected_notarization_does_not_expose_final_image(self):
         output = self.directory / "failed"

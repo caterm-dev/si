@@ -17,6 +17,32 @@ struct RustConversionIntegrationTests {
         ApplicationMemorySnapshot(sentenceModel: SentenceLearningModel(conversion: try #require(rankingConversion)))
     }
 
+    @Test func inactiveSessionReleasesModelAndReconfiguresBeforeResuming() throws {
+        let conversion = try #require(RustConversion.shared)
+        var model: SentenceLearningModel? = SentenceLearningModel(conversion: conversion)
+        weak var retainedModel = model
+        var session = InputSession()
+        session.configure(languages: [.simplifiedChinese],
+                          applicationMemory: ApplicationMemorySnapshot(sentenceModel: model))
+        model = nil
+        session.append("nihao")
+        let candidates = session.candidates
+        session.releaseInactiveResources()
+        #expect(retainedModel != nil)
+        #expect(session.buffer == "nihao")
+        #expect(session.candidates == candidates)
+
+        session.reset()
+        session.releaseInactiveResources()
+        #expect(retainedModel == nil)
+        let current = SentenceLearningModel(conversion: conversion)
+        session.configure(languages: [.simplifiedChinese],
+                          applicationMemory: ApplicationMemorySnapshot(sentenceModel: current))
+        session.append("nihao")
+        #expect(session.candidates == candidates)
+        #expect(session.candidates.last?.isLiteral == true)
+    }
+
     @Test func switchingModelRefreshesCompositionAndRejectsOldScores() throws {
         let languages: Set<InputLanguage> = [.simplifiedChinese]
         let memory = try Self.rankingMemory()

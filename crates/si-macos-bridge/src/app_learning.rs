@@ -12,7 +12,9 @@ pub extern "C" fn si_app_learning_snapshot_byte_limit() -> usize {
 }
 
 pub struct SIAppLearning {
-    base: Arc<EngineResources>,
+    // Drop the borrowed index before its backing resource owner.
+    text_index: Arc<si_engine::segmentation::Segmenter<'static>>,
+    _base: Arc<EngineResources>,
     pub(crate) session: AppLearningSession,
 }
 
@@ -44,7 +46,10 @@ pub unsafe extern "C" fn si_engine_load_app(
     let Ok(snapshot) = AppDataSnapshot::open(PathBuf::from(directory), bundle.to_owned()) else {
         return false;
     };
-    *out = Box::into_raw(Box::new(engine.app_snapshot(snapshot.into_resources())));
+    let Ok(resources) = snapshot.into_resources() else {
+        return false;
+    };
+    *out = Box::into_raw(Box::new(engine.app_snapshot(resources)));
     true
 }
 
@@ -74,7 +79,8 @@ pub unsafe extern "C" fn si_app_learning_open(
         return std::ptr::null_mut();
     };
     Box::into_raw(Box::new(SIAppLearning {
-        base: engine.base().clone(),
+        text_index: engine.decoder.base_text_index(),
+        _base: engine.base().clone(),
         session,
     }))
 }
@@ -109,7 +115,7 @@ pub unsafe extern "C" fn si_app_learning_observe(
         return if len == 0 {
             handle
                 .session
-                .observe(handle.base.lexicon(), &[])
+                .observe_with_base_index(&handle.text_index, &[])
                 .map(i32::from)
                 .unwrap_or(-1)
         } else {
@@ -135,7 +141,10 @@ pub unsafe extern "C" fn si_app_learning_observe(
     if start != len {
         return -1;
     }
-    match handle.session.observe(handle.base.lexicon(), &paragraphs) {
+    match handle
+        .session
+        .observe_with_base_index(&handle.text_index, &paragraphs)
+    {
         Ok(changed) => i32::from(changed),
         Err(_) => -1,
     }
@@ -183,7 +192,7 @@ mod tests {
             let app = root.join("app");
             let bundle = "org.example.synthetic";
             AppLearningSession::open(app.clone(), bundle.into())?
-                .observe(engine.base().lexicon(), &["ZyqApp"])?;
+                .observe(engine.base().lexicon(), &["甲 ZyqApp"])?;
             let app = CString::new(app.to_str().unwrap()).unwrap();
             let bundle = CString::new(bundle).unwrap();
             let mut combined = std::ptr::null_mut();
@@ -197,17 +206,34 @@ mod tests {
                 )
             });
             assert!(!combined.is_null());
+            // SAFETY: the source and both C strings remain live while opening.
+            let learning =
+                unsafe { si_app_learning_open(engine.as_ref(), app.as_ptr(), bundle.as_ptr()) };
+            assert!(!learning.is_null());
+            // SAFETY: the returned learning handle is live and owns its index.
+            assert!(unsafe {
+                Arc::ptr_eq(&(*learning).text_index, &engine.decoder.base_text_index())
+            });
             drop(engine);
             // SAFETY: successful load returns a uniquely owned engine, independently retained.
             let combined = unsafe { Box::from_raw(combined) };
             let rows = combined.decoder.candidates(
-                "helloglobalzxqzyqapp",
+                "helloglobalzxqjia",
                 si_engine::EnabledLanguages {
-                    chinese: false,
+                    chinese: true,
                     english: true,
                 },
             );
-            assert!(rows.iter().any(|row| row.text == "hello GlobalZxq ZyqApp"));
+            assert!(rows.iter().any(|row| row.text == "hello GlobalZxq 甲"));
+            let text = "乙 AnotherZxq".as_bytes();
+            let end = text.len();
+            // SAFETY: the learning handle retains its base owner after the source
+            // engine closes; all supplied buffers remain live through observation.
+            assert_eq!(
+                unsafe { si_app_learning_observe(learning, text.as_ptr(), text.len(), &end, 1) },
+                1
+            );
+            unsafe { si_app_learning_close(learning) };
             Ok(())
         };
         let result = run();

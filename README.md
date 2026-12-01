@@ -72,13 +72,16 @@ confidence margin. They keep exact typed source spans and require explicit
 acceptance; Return still submits the original spelling.
 
 **Local model ranking** is on by default and can be turned off under Typing.
-Small is the default. Enable **Use large ranking model** in the same pane to
-use the 15.6M weight-edited student. Its FP16 bundle (31,184,640 bytes)
-selects FP16 matrix operands with FP32 outputs on Apple Silicon. Normalization
-and attention reductions retain FP32 precision; candidate log probabilities
-accumulate in FP64.
-Rust prepares model-owned half weights during background loading and retains FP32 weights for
-embedding lookup and fallback. Other platforms and portable builds use FP32.
+Small is the default. Its FP16 weight file is 14,838,784 bytes. Enable
+**Use large ranking model** in the same pane to use the 15.6M weight-edited
+student, whose FP16 weight file is 31,184,640 bytes. Both use FP16 matrix
+operands with FP32 outputs on Apple Silicon. Normalization and attention
+reductions retain FP32 precision; candidate log probabilities accumulate in FP64.
+Rust retains one copy of each matrix in its file precision. Requested embedding
+rows become FP32 states, and fallback computation widens at most 64 weight rows
+at a time. Small normalization/bias vectors remain FP32. Other platforms and
+portable builds use that bounded FP32 fallback. No full FP32 matrix copy remains
+resident for FP16 bundles.
 Both models use the same statistical fusion and candidate limits. [Large model provenance](Data/RerankerLarge/NOTICE.md)
 
 After the input-method server starts, SI loads only the selected ranking model
@@ -228,17 +231,17 @@ The macOS input-source menu for SI includes independent **English** and **Chines
 
 ## SI Settings
 
-Open **SI Settings…** from the input menu. **Typing** opens first, with language and composition controls. **AI Completion** is a separate page under **Input**. Use the sidebar or search for a setting such as “punctuation”, “export” or “screen recording”. **Personal Data** groups Personal Phrases, Personal Learning and Input History into separate pages. Experimental permissions and software updates are under **System**.
+Open **SI Settings…** from the input menu. **Typing** opens first, with language and composition controls. **AI Completion** is a separate page under **Input**. Use the sidebar or search for a setting such as “punctuation”, “export” or “screen recording”. **Personal Data** groups Personal Phrases, Personal Learning and Input History into separate pages. Display language and theme have their own **Appearance** section (**界面** in Simplified Chinese). Experimental permissions and software updates are under **System**.
 
 ## Interface language
 
-The app supports English and Simplified Chinese. Open **SI Settings → System → UI** and choose **Follow System**, **中文（简体）**, or **English** under **Display language**. **Follow System** is the default and uses the macOS preferred app language, with English as the fallback. Changes take effect immediately across Settings and its open data windows, input-menu actions, candidate descriptions and accessibility labels. The choice is saved for future launches; no restart is needed.
+The app supports English and Simplified Chinese. Open **SI Settings → Appearance** and choose **Follow System**, **中文（简体）**, or **English** under **Display language**. **Follow System** is the default and uses the macOS preferred app language, with English as the fallback. Changes take effect immediately across Settings and its open data windows, input-menu actions, candidate descriptions and accessibility labels. The choice is saved for future launches; no restart is needed.
 
 Interface language is independent of the English/Chinese input-language switches. Changing it does not change candidates, committed text, personal phrases, learning consent or saved data. The compact E/C/A punctuation badges retain their existing identifiers; their full descriptions are localized.
 
 ## Appearance
 
-Open **SI Settings → System → UI → Appearance** and choose **System**, **Dark**, or **Light** under **Color scheme**. System is the default and follows macOS, including automatic appearance changes. Dark and Light override the appearance of SI's Settings, data windows and candidate panel immediately. The choice is saved for future launches and is independent of display/input languages and learning/history consent. Returning to System removes the override. The candidate panel keeps its content, selection, page and position when appearance changes.
+Open **SI Settings → Appearance → Theme** and choose **System**, **Dark**, or **Light** under **Color scheme**. System is the default and follows macOS, including automatic appearance changes. Dark and Light override the appearance of SI's Settings, data windows and candidate panel immediately. The choice is saved for future launches and is independent of display/input languages and learning/history consent. Returning to System removes the override. The candidate panel keeps its content, selection, page and position when appearance changes.
 
 ## Vocabulary maintenance
 
@@ -339,7 +342,9 @@ Open **SI Settings → Personal Data → App Learning** and turn on **Enable App
 
 While enabled, SI checks the system HID input idle time once every 10 seconds. New mouse movement, scrolling or keyboard activity can trigger one asynchronous foreground-window AX read without an initial 30-second wait. Each eligible capture starts a global 30-second cooldown; activity during that cooldown is discarded, and a new input activity after it expires is required for another capture. Continuous activity therefore permits at most one capture per 30 seconds, and an idle computer is not sampled. The cooldown survives Retry and off/on changes, and captures never overlap. Sampling continues with Settings closed. Only aggregate idle time and transient scheduling timestamps are used; no input events, key identities or mouse positions are read or stored, and no Input Monitoring or global event tap is added. It requires a matching active InputMethodKit client, skips SI itself, secure input and application-wide direct input, and revalidates client, app, window and consent. Buttons, menus, toolbars, images, declared hidden content and secure fields are excluded. Accessible offscreen document text can still be included. For static-text nodes, SI reads `AXValue` first, then falls back to `AXTitle` and `AXDescription` when the value is missing or whitespace-only. Editable fields and other roles keep value-only extraction, so their names and placeholder labels are not used as fallback content. Unsupported, failed or truncated reads skip that sample. No screenshot, clipboard or network access is involved. **The same Enable App Learning switch also enables the current IMK client app’s saved vocabulary and word grams for conversion and statistical ranking.** Existing saved models can be used without Accessibility permission; that permission gates new sampling only.
 
-Each app gets one private directory under `~/Library/Application Support/SI/AppLearning/<SHA-256-of-bundle-ID>/`, containing one fixed `app.silex`, `app.sigram` and `meta-v1.txt` set. Metadata records format version, bundle ID, last model-update time, revision, word/gram counts and the paragraph count of the last saved snapshot. A lock file and temporary publication files protect writes; no a/b generations are retained. Existing a/b models are flattened on the next model open, preserving the active pair before removing the old directories and pointer. The base model and global Personal Learning, Personal Phrases and Input History remain separate. Derived words may themselves contain private names or addresses.
+Each app gets one private directory under `~/Library/Application Support/SI/AppLearning/<SHA-256-of-bundle-ID>/`, containing one fixed `app.silex`, `app.sigram` and `meta-v1.txt` set. Metadata records format version, bundle ID, last model-update time, revision, word/gram counts and the paragraph count of the last saved snapshot. A lock file and temporary publication files protect writes; no a/b generations are retained. Existing a/b models are flattened on the next model open, preserving the active pair before removing the old directories and pointer. The base model and global Personal Learning, Personal Phrases and Input History remain separate. Derived Chinese words may themselves contain private names.
+
+App Learning retains only Chinese vocabulary and Chinese-only word grams. English words, ASCII letter runs, email addresses and URLs are excluded and break gram adjacency: `甲乙 hello 丙丁` can count `甲 / 乙` and `丙 / 丁`, never `乙 / 丙`. Base English conversion and Sentence Learning keep their existing behavior. Opening an enabled learning session removes non-Chinese entries from an existing app pair and drops every gram referencing them, preserving surviving counts/readings/aliases and remapping word IDs in one publication. Conversion also filters legacy app pairs in memory before use, without changing files during read-only loading or data inspection.
 
 Each app keeps only its previous accepted paragraph snapshot in memory. Current paragraphs are compared by exact text and occurrence count, regardless of order; only occurrences absent from that previous snapshot are ingested. A modified paragraph is simply another new observation: edits do not retract old word and gram counts. Capacity pruning can remove older statistics. There is no edit detection, historical paragraph cache or window/document deduplication state. Switching windows uses the same app-level previous snapshot, and text that disappeared for a sample can count again when it returns. A complete empty snapshot clears the previous comparison; an incomplete read leaves it unchanged. Restarting SI or disabling/re-enabling App Learning also clears the comparison snapshot.
 
@@ -358,7 +363,7 @@ A snapshot over the configured source limit is skipped entirely, leaving the pre
 
 Conversion queries the base, global user and current-app lexicons together. Matching primary language/reading/output identities share one lexical edge with separate resource-local word IDs; each gram model uses only its paired IDs. App-only words participate in continuous/mixed decoding, completion and prefixes. Counts are not summed across models. For each unigram, the existing base/user probability receives an app boost `w * max(p_app - p_existing, 0)`, with `w = 0.3 * app_total / (app_total + 64)`. Matching app word grams use the same positive-only interpolation with weight `min(mass / (mass + 16), 0.3)`, both inside candidate paths and from available IMK preceding text. Matching app gram orders compete without stacking boosts. Older supplied statistical configuration sections inherit these four app defaults when the keys are absent. These conservative initial defaults are configurable under `[statistical_scoring]`; representative ranking quality still needs evaluation. Explicit Personal Learning correction priority is preserved.
 
-SI prepares one active-app decoder on the storage actor. The base/global-user lookup and correction indexes, base statistics, word-gram context memos and written-text tables remain resident for that global snapshot. An app switch shares those structures and builds only app entries, changed written forms and sparse replacement spelling groups, together with the shared neural model slot. Replacement groups include resident homophones and aliases so correction and abbreviation limits apply jointly; main/user entries are not rescanned or resorted on each app switch. Typing uses the existing base/user engine while preparation is pending or no saved app pair exists. A completed load is used on the next candidate generation; it does not independently reorder a displayed list. App switches, global-user snapshot changes, sampling updates, deletion, clear, disable and secure input invalidate the applicable cache/request. No file access or dictionary construction runs per key. Direct-input apps bypass conversion; secure input does not use app models. Saved app statistics remain separate from global Personal Learning and Input History.
+SI retains one base lookup/correction index, base statistics and written-text segmentation table. User updates build a sparse user overlay; the active-app decoder adds a separate app overlay on the storage actor. App switches share the current user layer, while user updates replace that layer without retaining earlier user/app versions. Each overlay builds only its entries, changed written forms and affected spelling groups; main entries are not rescanned or resorted. Replacement groups include inherited homophones and aliases so correction and abbreviation limits apply jointly. Gram caches remain local to their immutable resource version, and the selected neural model slot stays shared. Background Sentence Learning and App Learning ingestion also share the base segmentation table. Empty input sessions release their model references on focus loss and direct-input transitions. Typing uses the existing base/user engine while preparation is pending or no saved app pair exists. A completed load is used on the next candidate generation; it does not independently reorder a displayed list. App switches, global-user snapshot changes, sampling updates, deletion, clear, disable and secure input invalidate the applicable cache/request. No file access or dictionary construction runs per key. Direct-input apps bypass conversion; secure input does not use app models. Saved app statistics remain separate from global Personal Learning and Input History.
 
 The **Saved App Data** list shows each installed app’s icon and display name, with word/gram counts and per-app deletion; bundle IDs remain internal identifiers. Apps that macOS cannot resolve show a generic icon and **Unavailable Application**. **View Data…** opens a separate resizable detail window for that app, also while App Learning is disabled and without Accessibility permission. Switch between **Vocabulary (.silex)** and **Word Grams (.sigram)** to inspect exact word text, primary readings, gram token order and raw observation counts. Search matches text or primary readings, count sorting supports both directions, and pages contain at most 100 rows. Counts are learning observations, not candidate selections. Search, sorting and paging use one in-memory paired snapshot; **Refresh** opens the latest saved revision.
 
@@ -608,6 +613,25 @@ cargo run --release --locked -p si-benchmark -- gram 1000000 100000
 Build and extend local Rust resources with `si-cli` on Rust 1.89 or later.
 The main and user dictionaries each use a separate `.silex` file. The
 example uses lookup index `0` for Pinyin and index `1` for English.
+
+New snapshots use [SILEX v4](docs/SILEX_FORMAT.md), with shared component
+trie paths, primary-reading references, contiguous candidate blocks and
+lossless width-selected integer arrays. The measured local base snapshot
+shrinks from 105.01 MB to 53.53 MB with identical vocabulary and counts.
+Versions 1–3 remain readable. To re-encode an existing snapshot without
+changing IDs or requiring a gram rebuild, use `si-cli lexicon repack
+<source.silex> <output.silex>`. A distinct output must be new; passing the same
+path twice upgrades it atomically under the writer lock. This changes physical
+storage; runtime memory layout and conversion lookup remain unchanged.
+
+New gram saves use [SIGRAM v5](docs/SIGRAM_FORMAT.md): grouped histories,
+width-selected successor IDs and lossless block-packed counts on disk, with
+native successor arrays and bounded direct/hash history directories built at
+load time. Temporary construction data is released after loading. Existing
+versions 1–4 remain readable. Rebuilding the lexicon and corpus through the
+normal commands produces the new formats; source resources are not silently
+rebuilt or deleted. Fresh-history lookup and prepared-context lookup have
+different performance tradeoffs; smaller snapshots do not imply faster typing.
 
 For an existing paired base model, prepare and ingest new corpus observations,
 then run word discovery:

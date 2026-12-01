@@ -1,3 +1,5 @@
+mod compact;
+
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, BufWriter, Read, Write};
@@ -19,15 +21,14 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn open(path: &Path) -> io::Result<GramModel> {
     let (mut reader, header) = open_header(path)?;
-    let [two, three, four, five] = header.sizes;
     Ok(GramModel {
         word_order: header.word_order,
         legacy_word_order: header.legacy_word_order,
         surface_tokens: header.surface_tokens,
-        bigrams: read_table(&mut reader, two)?,
-        trigrams: read_table(&mut reader, three)?,
-        fourgrams: read_table(&mut reader, four)?,
-        fivegrams: read_table(&mut reader, five)?,
+        bigrams: read_model_table(&mut reader, &header)?,
+        trigrams: read_model_table(&mut reader, &header)?,
+        fourgrams: read_model_table(&mut reader, &header)?,
+        fivegrams: read_model_table(&mut reader, &header)?,
     })
 }
 
@@ -37,7 +38,7 @@ pub(crate) fn open_bigrams(path: &Path) -> io::Result<BigramModel> {
         word_order: header.word_order,
         legacy_word_order: header.legacy_word_order,
         surface_tokens: header.surface_tokens,
-        bigrams: read_table(&mut reader, header.sizes[0])?,
+        bigrams: read_model_table(&mut reader, &header)?,
     })
 }
 
@@ -46,6 +47,7 @@ struct Header {
     legacy_word_order: bool,
     surface_tokens: bool,
     sizes: GramSizes,
+    compact: Option<Vec<compact::Section>>,
 }
 
 fn open_header(path: &Path) -> io::Result<(BufReader<File>, Header)> {
@@ -56,6 +58,10 @@ fn open_header(path: &Path) -> io::Result<(BufReader<File>, Header)> {
         return Err(invalid("unsupported gram file header"));
     }
     let magic = read_array(&mut reader)?;
+    if &magic == compact::MAGIC {
+        let header = compact::header(&mut reader, size)?;
+        return Ok((reader, header));
+    }
     let word_order = match &magic {
         MAGIC_V3 | SURFACE_MAGIC_V3 | MAGIC_V2 | MAGIC_V4 | SURFACE_MAGIC_V4 => {
             NonZeroU64::new(u64::from_le_bytes(read_array(&mut reader)?))
@@ -97,8 +103,20 @@ fn open_header(path: &Path) -> io::Result<(BufReader<File>, Header)> {
             legacy_word_order: &magic == MAGIC_V2,
             surface_tokens: matches!(&magic, SURFACE_MAGIC_V3 | SURFACE_MAGIC_V4),
             sizes,
+            compact: None,
         },
     ))
+}
+
+fn read_model_table<const N: usize>(
+    reader: &mut impl Read,
+    header: &Header,
+) -> io::Result<Table<N>> {
+    if let Some(sections) = &header.compact {
+        compact::read_table(reader, sections.get(N - 2))
+    } else {
+        read_table(reader, header.sizes[N - 2])
+    }
 }
 
 fn read_table<const N: usize>(reader: &mut impl Read, len: usize) -> io::Result<Table<N>> {
@@ -124,7 +142,7 @@ fn read_table<const N: usize>(reader: &mut impl Read, len: usize) -> io::Result<
         }
         counts.push(count);
     }
-    Ok(Table::from_sorted(keys, counts))
+    Table::from_sorted(keys, counts).map_err(io::Error::other)
 }
 
 fn read_array<const N: usize>(reader: &mut impl Read) -> io::Result<[u8; N]> {
@@ -137,53 +155,15 @@ fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-fn highest_order(sizes: GramSizes) -> usize {
-    sizes
-        .iter()
-        .rposition(|&size| size != 0)
-        .map_or(LEGACY_MAX_ORDER, |index| (index + 2).max(LEGACY_MAX_ORDER))
-}
-
 pub(super) fn serialized_size(model: &GramModel) -> u64 {
-    let sizes = model.sizes();
-    let highest = highest_order(sizes);
-    PREFIX_BYTES
-        + if highest > LEGACY_MAX_ORDER { 4 } else { 0 }
-        + 4 * (highest - 1) as u64
-        + sizes
-            .iter()
-            .enumerate()
-            .map(|(index, &size)| (4 * (index + 2) + 8) as u64 * size as u64)
-            .sum::<u64>()
+    compact::size(model)
 }
 
 pub(crate) fn save(model: &GramModel, path: &Path) -> io::Result<()> {
     let (temporary, file) = create_temporary(path)?;
     let result = (|| {
         let mut writer = BufWriter::new(file);
-        let sizes = model.sizes();
-        let highest = highest_order(sizes);
-        let extended = highest > LEGACY_MAX_ORDER;
-        let magic = match (extended, model.surface_tokens, model.legacy_word_order) {
-            (true, true, _) => SURFACE_MAGIC_V4,
-            (true, false, _) => MAGIC_V4,
-            (false, true, _) => SURFACE_MAGIC_V3,
-            (false, false, true) => MAGIC_V2,
-            _ => MAGIC_V3,
-        };
-        writer.write_all(magic)?;
-        let word_order = model.word_order.map_or(0, NonZeroU64::get);
-        writer.write_all(&word_order.to_le_bytes())?;
-        if extended {
-            writer.write_all(&(highest as u32).to_le_bytes())?;
-        }
-        for len in sizes.into_iter().take(highest - 1) {
-            writer.write_all(&(len as u32).to_le_bytes())?;
-        }
-        write_table(&mut writer, &model.bigrams)?;
-        write_table(&mut writer, &model.trigrams)?;
-        write_table(&mut writer, &model.fourgrams)?;
-        write_table(&mut writer, &model.fivegrams)?;
+        compact::write(model, &mut writer)?;
         writer.flush()?;
         writer.get_ref().sync_all()?;
         drop(writer);
@@ -193,18 +173,6 @@ pub(crate) fn save(model: &GramModel, path: &Path) -> io::Result<()> {
         let _ = fs::remove_file(temporary);
     }
     result
-}
-
-fn write_table<const N: usize>(writer: &mut impl Write, table: &Table<N>) -> io::Result<()> {
-    for key in &table.keys {
-        for ordinal in key {
-            writer.write_all(&ordinal.to_le_bytes())?;
-        }
-    }
-    for count in &table.counts {
-        writer.write_all(&count.to_le_bytes())?;
-    }
-    Ok(())
 }
 
 fn create_temporary(path: &Path) -> io::Result<(PathBuf, File)> {

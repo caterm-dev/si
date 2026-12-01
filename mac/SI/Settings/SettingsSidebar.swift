@@ -41,12 +41,14 @@ struct SettingsSidebar: View {
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(groups, id: \.title) { group in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.text(group.title))
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .accessibilityAddTraits(.isHeader)
-                                .padding(.horizontal, 10)
-                                .padding(.bottom, 4)
+                            if group.pages.count != 1 || group.pages.first?.sidebarTitle != group.title {
+                                Text(L10n.text(group.title))
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityAddTraits(.isHeader)
+                                    .padding(.horizontal, 10)
+                                    .padding(.bottom, 4)
+                            }
                             ForEach(group.pages, id: \.self) { page in
                                 Button {
                                     focusedPage = page

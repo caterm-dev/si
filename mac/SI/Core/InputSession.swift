@@ -214,6 +214,15 @@ public struct InputSession: Sendable {
         precedingTextCache = nil
     }
 
+    /// Release a model version retained by an idle host session. The controller
+    /// configures current preferences and model evidence before input resumes.
+    public mutating func releaseInactiveResources() {
+        guard buffer.isEmpty else { return }
+        applicationMemory = .empty
+        precedingText = nil
+        precedingTextCache = nil
+    }
+
     public mutating func breakContext() {
         compositionLearning.invalidate()
         let hadContext = recentContext != nil

@@ -120,11 +120,12 @@ fn bigram_reader_skips_higher_tables_and_checks_the_saved_lexicon_prefix() -> io
     model.save(&path)?;
 
     let mut bytes = fs::read(&path)?;
-    assert_eq!(&bytes[..8], b"SIGRAM\x04\x01");
+    assert_eq!(&bytes[..8], b"SIGRAM\x05\0");
+    assert_eq!(u32::from_le_bytes(bytes[16..20].try_into().unwrap()), 1);
     let saved = GramModel::open(&path)?;
     assert_eq!(saved.context(&[a, b, a, b]).count(c), Some(2));
-    let last_count = bytes.len() - 8;
-    bytes[last_count..].fill(0);
+    let last_count = bytes.len() - 1;
+    bytes[last_count] = 0;
     fs::write(&path, &bytes)?;
     assert!(GramModel::open(&path).is_err());
 
@@ -202,17 +203,22 @@ fn snapshot_round_trip_preserves_all_orders_and_rejects_invalid_rows() -> io::Re
     );
 
     let bytes = fs::read(&path)?;
-    assert_eq!(bytes.len(), 28 + 2 * 16 + 20 + 24);
+    assert_eq!(bytes.len() as u64, model.serialized_size());
     fs::write(&path, &bytes[..bytes.len() - 1])?;
     assert!(matches!(GramModel::open(&path), Err(e) if e.kind() == io::ErrorKind::InvalidData));
 
     let mut duplicate_key = bytes.clone();
-    duplicate_key.copy_within(28..36, 36);
+    let highest = u32::from_le_bytes(bytes[20..24].try_into().unwrap()) as usize;
+    let groups = u32::from_le_bytes(bytes[36..40].try_into().unwrap()) as usize;
+    let first_table = 32 + 32 * (highest - 1);
+    let next_width = bytes[57] as usize;
+    let next_start = first_table + groups * (bytes[56] as usize + bytes[58] as usize);
+    duplicate_key.copy_within(next_start..next_start + next_width, next_start + next_width);
     fs::write(&path, duplicate_key)?;
     assert!(matches!(GramModel::open(&path), Err(e) if e.kind() == io::ErrorKind::InvalidData));
 
     let mut zero_count = bytes;
-    zero_count[44..52].fill(0);
+    *zero_count.last_mut().unwrap() = 0;
     fs::write(&path, zero_count)?;
     assert!(matches!(GramModel::open(&path), Err(e) if e.kind() == io::ErrorKind::InvalidData));
     Ok(())
@@ -240,4 +246,116 @@ impl Drop for ScratchDirectory {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn grouped_snapshots_cover_blocks_sparse_ids_high_orders_and_builder_reuse() -> io::Result<()> {
+    let scratch = ScratchDirectory::new()?;
+    let path = scratch.0.join("grouped.sigram");
+    let mut builder = GramBuilder::new();
+    let values = [
+        1,
+        255,
+        256,
+        65_535,
+        65_536,
+        u64::from(u32::MAX) + 1,
+        u64::MAX,
+    ];
+    for i in 0..800_u32 {
+        let count = values[(i as usize / 127) % values.len()];
+        builder.add(&[WordId(0), WordId(i)], count).unwrap();
+        builder.add(&[WordId(u32::MAX), WordId(i)], count).unwrap();
+        for n in 3..=5 {
+            let mut key = vec![WordId(i % 19); n];
+            key[n - 2] = WordId(i / 19);
+            key[n - 1] = WordId(i);
+            builder.add(&key, count).unwrap();
+        }
+    }
+    let model = builder.finish().unwrap();
+    model.save(&path)?;
+    let reopened = GramModel::open(&path)?;
+    assert_eq!(
+        model.bigrams().collect::<Vec<_>>(),
+        reopened.bigrams().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        model.trigrams().collect::<Vec<_>>(),
+        reopened.trigrams().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        model.fourgrams().collect::<Vec<_>>(),
+        reopened.fourgrams().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        model.fivegrams().collect::<Vec<_>>(),
+        reopened.fivegrams().collect::<Vec<_>>()
+    );
+    for history in [WordId(0), WordId(u32::MAX)] {
+        let context = reopened.context(&[history]);
+        assert_eq!(context.continuations().len(), 800);
+        for (next, count) in context.continuations() {
+            assert_eq!(reopened.count(&[history, next]), Some(count));
+        }
+    }
+    assert_eq!(reopened.max_word_ordinal(), Some(u32::MAX));
+    assert!(
+        reopened
+            .context(&[WordId(123456)])
+            .continuations()
+            .next()
+            .is_none()
+    );
+    let bytes = fs::read(&path)?;
+    reopened.save(&path)?;
+    assert_eq!(fs::read(&path)?, bytes);
+    let mut builder = reopened.into_builder();
+    builder.add(&[WordId(999), WordId(123)], 17).unwrap();
+    let next = builder.finish().unwrap();
+    assert_eq!(next.count(&[WordId(999), WordId(123)]), Some(17));
+    assert_eq!(
+        next.count(&[WordId(u32::MAX), WordId(799)]),
+        model.count(&[WordId(u32::MAX), WordId(799)])
+    );
+    assert_eq!(next.bigrams().clone().len(), next.sizes()[0]);
+    Ok(())
+}
+
+#[test]
+fn all_legacy_headers_reencode_without_changing_counts_or_pairing_semantics() -> io::Result<()> {
+    let scratch = ScratchDirectory::new()?;
+    let path = scratch.0.join("legacy.sigram");
+    for version in 1..=4 {
+        for surface in [false, true] {
+            if surface && version < 3 {
+                continue;
+            }
+            let mut bytes = b"SIGRAM\0\0".to_vec();
+            bytes[6] = version;
+            bytes[7] = u8::from(surface);
+            bytes.extend(0_u64.to_le_bytes());
+            let highest = if version == 4 { 5 } else { 4 };
+            if version == 4 {
+                bytes.extend(5_u32.to_le_bytes());
+            }
+            for order in 2..=highest {
+                bytes.extend(u32::from(order == 2).to_le_bytes());
+            }
+            for value in [u32::MAX, 0] {
+                bytes.extend(value.to_le_bytes());
+            }
+            bytes.extend(u64::MAX.to_le_bytes());
+            fs::write(&path, &bytes)?;
+            let model = GramModel::open(&path)?;
+            assert_eq!(model.count(&[WordId(u32::MAX), WordId(0)]), Some(u64::MAX));
+            assert_eq!(model.uses_surface_tokens(), surface);
+            model.save(&path)?;
+            assert_eq!(&fs::read(&path)?[..8], b"SIGRAM\x05\0");
+            let new = GramModel::open(&path)?;
+            assert_eq!(new.count(&[WordId(u32::MAX), WordId(0)]), Some(u64::MAX));
+            assert_eq!(new.uses_surface_tokens(), surface);
+        }
+    }
+    Ok(())
 }

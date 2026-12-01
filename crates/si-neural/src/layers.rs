@@ -1,8 +1,8 @@
 use crate::Result;
-use crate::tensor::{Matrix, Weights, dot};
+use crate::tensor::{Matrix, WeightMatrix, Weights, dot};
 
 struct Linear {
-    weights: Matrix,
+    weights: WeightMatrix,
     bias: Vec<f32>,
 }
 
@@ -300,12 +300,7 @@ mod tests {
     #[test]
     fn prefix_attention_matches_separate_causal_sequences() {
         let projection = || Linear {
-            weights: Matrix {
-                rows: 2,
-                cols: 2,
-                values: vec![0.75, 0.25, -0.25, 0.5],
-                half: None,
-            },
+            weights: WeightMatrix::from_float(2, 2, vec![0.75, 0.25, -0.25, 0.5]),
             bias: vec![0.2, -0.1],
         };
         let attention = Attention {
@@ -319,7 +314,6 @@ mod tests {
             rows: 5,
             cols: 2,
             values: vec![1.0, -1.0, 0.0, 1.0, 1.0, 2.0, 2.0, 1.0, -1.0, 1.0],
-            half: None,
         };
         let paths = vec![
             vec![0],

@@ -2959,21 +2959,65 @@ fn legacy_files_keep_word_ordinals_and_counts_when_updated() -> io::Result<()> {
 
     // Recreate the previous layouts using the same rows and an old dictionary number.
     let old_number = 42_u64.to_le_bytes();
-    let mut lexicon = fs::read(&lexicon_path)?;
-    assert_eq!(&lexicon[..8], b"SILEX\0\x03\0");
-    let length =
-        |offset| u32::from_le_bytes(lexicon[offset..offset + 4].try_into().unwrap()) as usize;
-    let reading_start = 32 + 16 * length(8) + length(12);
-    let reading_end = reading_start + 8 * length(8) + length(28);
-    lexicon.drain(reading_start..reading_end);
-    lexicon.drain(28..32);
-    lexicon[6] = 1;
-    lexicon.splice(8..8, old_number);
-    fs::write(&lexicon_path, lexicon)?;
-    let mut grams = fs::read(&gram_path)?;
-    assert_eq!(&grams[..8], b"SIGRAM\x03\0");
-    grams[6] = 1;
-    grams[8..16].copy_from_slice(&old_number);
+    let original = EngineResources::open(&lexicon_path, Some(&gram_path))?;
+    let lexicon = original.lexicon();
+    let mut legacy = b"SILEX\0\x01\0".to_vec();
+    legacy.extend(old_number);
+    // This fixture has two words with one exact key each and no aliases.
+    let text_size: usize = lexicon.words().map(|w| w.text.len()).sum();
+    let key_size: usize = lexicon.words().map(|w| w.reading.unwrap().key.len()).sum();
+    for value in [2_u32, text_size as u32, 2, key_size as u32, 2] {
+        legacy.extend(value.to_le_bytes());
+    }
+    let mut end = 0_u32;
+    for word in lexicon.words() {
+        end += word.text.len() as u32;
+        legacy.extend(end.to_le_bytes());
+    }
+    for word in lexicon.words() {
+        legacy.extend(word.count.to_le_bytes());
+    }
+    for id in [0_u32, 1] {
+        legacy.extend(id.to_le_bytes());
+    }
+    for word in lexicon.words() {
+        legacy.extend(word.text.as_bytes());
+    }
+    end = 0;
+    for word in lexicon.words() {
+        end += word.reading.unwrap().key.len() as u32;
+        for value in [0, end, word.id.0 + 1] {
+            legacy.extend(value.to_le_bytes());
+        }
+    }
+    for word in lexicon.words() {
+        legacy.extend(word.reading.unwrap().key);
+    }
+    for id in [0_u32, 1] {
+        legacy.extend(id.to_le_bytes());
+    }
+    fs::write(&lexicon_path, legacy)?;
+    let model = original.grams().unwrap();
+    let mut grams = b"SIGRAM\x01\0".to_vec();
+    grams.extend(old_number);
+    for rows in model.sizes().iter().take(3) {
+        grams.extend((*rows as u32).to_le_bytes());
+    }
+    macro_rules! legacy_rows {
+        ($rows:expr) => {{
+            for (ids, _) in $rows {
+                for id in ids {
+                    grams.extend(id.0.to_le_bytes());
+                }
+            }
+            for (_, count) in $rows {
+                grams.extend(count.to_le_bytes());
+            }
+        }};
+    }
+    legacy_rows!(model.bigrams());
+    legacy_rows!(model.trigrams());
+    legacy_rows!(model.fourgrams());
     fs::write(&gram_path, grams)?;
 
     let resources = EngineResources::open(&lexicon_path, Some(&gram_path))?;
@@ -2996,8 +3040,49 @@ fn legacy_files_keep_word_ordinals_and_counts_when_updated() -> io::Result<()> {
     assert_eq!(resources.lexicon().find_word("beta"), Some(b));
     assert_eq!(resources.lexicon().word(a).unwrap().count, 4);
     assert_eq!(resources.grams().unwrap().count(&[a, b]), Some(2));
-    assert_eq!(&fs::read(&lexicon_path)?[..8], b"SILEX\0\x03\0");
-    assert_eq!(&fs::read(&gram_path)?[..8], b"SIGRAM\x03\0");
+    assert_eq!(&fs::read(&lexicon_path)?[..8], b"SILEX\0\x04\0");
+    assert_eq!(&fs::read(&gram_path)?[..8], b"SIGRAM\x05\0");
+    Ok(())
+}
+
+#[test]
+fn repacking_preserves_all_words_and_grams_and_protects_existing_outputs() -> io::Result<()> {
+    let scratch = ScratchDirectory::new()?;
+    scratch.write(
+        "words.csv",
+        "text,reading,weight\n你好,ni'hao,10\n你们,ni'men,20\n",
+    )?;
+    scratch.write("words.txt", "你好 你们\n")?;
+    scratch.run(&["lexicon", "build", "main.silex", "0", "words.csv"])?;
+    scratch.run(&["corpus", "build", "main.silex", "main.sigram", "words.txt"])?;
+    let grams = fs::read(scratch.0.join("main.sigram"))?;
+    scratch.run(&["lexicon", "export", "main.silex", "before.csv"])?;
+    scratch.run(&["lexicon", "repack", "main.silex", "new.silex"])?;
+    scratch.run(&["check-resources", "new.silex", "main.sigram"])?;
+    scratch.run(&["lexicon", "export", "new.silex", "after.csv"])?;
+    assert_eq!(
+        fs::read(scratch.0.join("before.csv"))?,
+        fs::read(scratch.0.join("after.csv"))?
+    );
+    let before = fs::read(scratch.0.join("new.silex"))?;
+    assert!(
+        !scratch
+            .command(&["lexicon", "repack", "main.silex", "new.silex"])
+            .output()?
+            .status
+            .success()
+    );
+    assert_eq!(fs::read(scratch.0.join("new.silex"))?, before);
+    scratch.run(&["lexicon", "repack", "new.silex", "new.silex"])?;
+    assert_eq!(fs::read(scratch.0.join("new.silex"))?, before);
+    assert_eq!(fs::read(scratch.0.join("main.sigram"))?, grams);
+    fs::create_dir(scratch.0.join("new.silex.ingest-pending"))?;
+    let rejected = scratch
+        .command(&["lexicon", "repack", "new.silex", "new.silex"])
+        .output()?;
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("pending corpus ingest"));
+    assert_eq!(fs::read(scratch.0.join("new.silex"))?, before);
     Ok(())
 }
 

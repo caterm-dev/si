@@ -5,7 +5,7 @@ use crate::json;
 
 use crate::layers::{Block, BlockKind, KeyValue, Norm};
 use crate::{
-    BOS, BYTE_OFFSET, EOS, Manifest, Matrix, PINYIN_START, Result, Tokenizer, Weights,
+    BOS, BYTE_OFFSET, EOS, Manifest, PINYIN_START, Result, Tokenizer, WeightMatrix, Weights,
     check_architecture, embed, invalid, normalization,
 };
 
@@ -35,8 +35,8 @@ struct Beam {
 pub struct Pinyin {
     checkpoint_sha256: String,
     tokenizer: Tokenizer,
-    embedding: Matrix,
-    positions: Matrix,
+    embedding: WeightMatrix,
+    positions: WeightMatrix,
     encoder: Vec<Block>,
     decoder: Vec<Block>,
     encoder_norm: Norm,

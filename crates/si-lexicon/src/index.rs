@@ -32,7 +32,7 @@ impl KeyIndex {
         )
     }
 
-    fn words(&self, position: usize) -> &[u32] {
+    pub(crate) fn words(&self, position: usize) -> &[u32] {
         let start = position
             .checked_sub(1)
             .map_or(0, |i| self.records[i].postings_end);

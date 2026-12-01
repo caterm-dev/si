@@ -1,3 +1,5 @@
+mod compact;
+
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, BufWriter, Read, Write};
@@ -23,7 +25,11 @@ fn decode(mut input: impl Read, size: u64) -> io::Result<Lexicon> {
     if size < 28 {
         return Err(invalid("unsupported dictionary file header"));
     }
-    let (header_size, has_readings) = match &read_array(&mut input)? {
+    let magic = read_array(&mut input)?;
+    if &magic == compact::MAGIC {
+        return compact::decode(&mut input, size);
+    }
+    let (header_size, has_readings) = match &magic {
         MAGIC if size >= HEADER_SIZE => (HEADER_SIZE, true),
         MAGIC_V2 => (28, false),
         MAGIC_V1 if size >= 36 => {
@@ -134,6 +140,22 @@ fn decode(mut input: impl Read, size: u64) -> io::Result<Lexicon> {
         index,
         ..Lexicon::new()
     };
+    validate_lexicon(&lexicon, has_readings)?;
+    Ok(lexicon)
+}
+
+fn validate_lexicon(lexicon: &Lexicon, has_readings: bool) -> io::Result<()> {
+    let word_count = lexicon.len();
+    let mut previous = None;
+    for (key, ids) in lexicon.index.iter() {
+        if previous.is_some_and(|p| p >= key)
+            || ids.last().is_some_and(|&id| id as usize >= word_count)
+            || ids.windows(2).any(|pair| pair[0] >= pair[1])
+        {
+            return Err(invalid("invalid lookup key index"));
+        }
+        previous = Some(key);
+    }
     if lexicon
         .text_order
         .windows(2)
@@ -161,7 +183,7 @@ fn decode(mut input: impl Read, size: u64) -> io::Result<Lexicon> {
             return Err(invalid("word reading is missing its lookup key"));
         }
     }
-    Ok(lexicon)
+    Ok(())
 }
 
 fn legacy_readings(
@@ -283,59 +305,12 @@ fn create_temporary(path: &Path) -> io::Result<(PathBuf, File)> {
     }
 }
 
-pub(super) fn serialized_size(lexicon: &Lexicon) -> u64 {
-    HEADER_SIZE
-        + 24 * lexicon.len() as u64
-        + lexicon.text.len() as u64
-        + lexicon.reading_bytes.len() as u64
-        + 12 * lexicon.index.records.len() as u64
-        + lexicon.index.keys.len() as u64
-        + 4 * lexicon.index.postings.len() as u64
-}
-
-pub(super) fn word_size(word: crate::Word<'_>) -> u64 {
-    24 + word.text.len() as u64 + word.reading.map_or(0, |reading| reading.key.len() as u64)
-}
-
-pub(super) fn key_size(key: crate::Reading<'_>) -> u64 {
-    12 + key.key.len() as u64
+pub(super) fn serialized_size(lexicon: &Lexicon) -> Result<u64, crate::EditError> {
+    Ok(compact::Plan::new(lexicon)?.size(lexicon))
 }
 
 fn encode(lexicon: &Lexicon, mut output: impl Write) -> io::Result<()> {
-    output.write_all(MAGIC)?;
-    for length in [
-        lexicon.len(),
-        lexicon.text.len(),
-        lexicon.index.records.len(),
-        lexicon.index.keys.len(),
-        lexicon.index.postings.len(),
-        lexicon.reading_bytes.len(),
-    ] {
-        output.write_all(&(length as u32).to_le_bytes())?;
-    }
-    for end in &lexicon.ends {
-        output.write_all(&end.to_le_bytes())?;
-    }
-    for count in &lexicon.counts {
-        output.write_all(&count.to_le_bytes())?;
-    }
-    for id in &lexicon.text_order {
-        output.write_all(&id.to_le_bytes())?;
-    }
-    output.write_all(lexicon.text.as_bytes())?;
-    for reading in &lexicon.readings {
-        output.write_all(&reading.index.to_le_bytes())?;
-        output.write_all(&reading.end.to_le_bytes())?;
-    }
-    output.write_all(&lexicon.reading_bytes)?;
-    for record in &lexicon.index.records {
-        output.write_all(&record.index.0.to_le_bytes())?;
-        output.write_all(&record.key_end.to_le_bytes())?;
-        output.write_all(&record.postings_end.to_le_bytes())?;
-    }
-    output.write_all(&lexicon.index.keys)?;
-    for id in &lexicon.index.postings {
-        output.write_all(&id.to_le_bytes())?;
-    }
-    Ok(())
+    compact::Plan::new(lexicon)
+        .map_err(io::Error::other)?
+        .write(lexicon, &mut output)
 }

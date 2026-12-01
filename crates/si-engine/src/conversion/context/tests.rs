@@ -256,3 +256,31 @@ fn exhausted_search_uses_the_complete_single_best_history_and_large_keys_are_not
     let stored = cache.0.lock().unwrap();
     assert_eq!(stored.as_ref().unwrap().fragment, dense);
 }
+
+#[test]
+fn user_replacement_shares_base_segmentation_and_drops_prior_overlays() {
+    let base = Fixture::ambiguous();
+    let mut one = Lexicon::new();
+    one.add_reading(IndexId(0), b"shu", "树", 100).unwrap();
+    let mut two = Lexicon::new();
+    two.add_reading(IndexId(0), b"shu", "数", 100).unwrap();
+    let root = Context::new(
+        base.resources.lexicon(),
+        None,
+        EngineConfig::default().field_context,
+    );
+    let first = root.user_snapshot(Some(&one));
+    let app = first.app_snapshot(&two);
+    let old_user = Arc::downgrade(first.user_segmenter.as_ref().unwrap());
+    let next = app.user_snapshot(Some(&two));
+    assert!(Arc::ptr_eq(&root.base_segmenter, &first.base_segmenter));
+    assert!(Arc::ptr_eq(&root.base_segmenter, &next.base_segmenter));
+    assert!(Arc::ptr_eq(
+        first.user_segmenter.as_ref().unwrap(),
+        app.user_segmenter.as_ref().unwrap()
+    ));
+    assert!(next.app_segmenter.is_none());
+    drop(first);
+    drop(app);
+    assert!(old_user.upgrade().is_none());
+}

@@ -86,11 +86,13 @@ pub struct AppDataSnapshot {
 impl AppDataSnapshot {
     /// Transfer one locked paired snapshot into an immutable conversion resource.
     /// This never opens a learning session or changes saved counts.
-    pub fn into_resources(self) -> crate::resources::EngineResources {
-        crate::resources::EngineResources {
+    pub fn into_resources(mut self) -> io::Result<crate::resources::EngineResources> {
+        // Enabled conversion also filters legacy pairs before a sampling session opens.
+        filter::retain_chinese(&mut self.model)?;
+        Ok(crate::resources::EngineResources {
             lexicon: self.model.lexicon,
             grams: Some(self.model.grams),
-        }
+        })
     }
 
     /// Requires an existing saved profile. Reading does not open a learning session, prune the

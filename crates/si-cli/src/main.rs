@@ -26,6 +26,7 @@ Usage:
   si-cli lexicon update <lexicon.silex> <index> <reading> <text> <count>
   si-cli lexicon export [--language <zh-Hans|en>] <lexicon.silex> <output.csv>
   si-cli lexicon restore <source.csv> <output.silex>
+  si-cli lexicon repack <source.silex> <output.silex>
   si-cli lexicon learn <lexicon.silex> <grams.sigram> [<si.conf>]
   si-cli corpus build  [--han] <lexicon.silex> <output.sigram> <source.txt> [<source.txt> ...]
   si-cli corpus add    [--han] <lexicon.silex> <output.sigram> <source.txt> [<source.txt> ...]
@@ -85,6 +86,11 @@ fn run(args: &[OsString], config: &SiConfig) -> Option<io::Result<()>> {
             let sources = lexicon_sources(inputs)?;
             Some(resources::build_lexicon(Path::new(output), &sources).map(print_lexicon))
         }
+        [scope, action, source, output] if scope == "lexicon" && action == "repack" => Some(
+            resources::repack_lexicon(Path::new(source), Path::new(output)).map(|words| {
+                println!("Repacked {words} words without changing IDs, counts or lookup keys.");
+            }),
+        ),
         [scope, action, inputs @ ..] if scope == "lexicon" && action == "merge" => {
             let (overwrite_weight, inputs) = match inputs {
                 [flag, inputs @ ..] if flag == "--overwrite-weight" => (true, inputs),

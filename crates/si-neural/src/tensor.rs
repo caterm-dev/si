@@ -1,19 +1,13 @@
-//! FP32 states and model-owned optional half-precision projection weights.
+//! FP32 runtime states and independently stored immutable model weights.
 
 mod half;
-use half::HalfWeights;
-
-use std::collections::BTreeMap;
-use std::io::{self, BufReader, Read};
-use std::path::Path;
-
-use crate::{Result, invalid};
+mod weights;
+pub(crate) use weights::{WeightMatrix, Weights};
 
 pub(crate) struct Matrix {
     pub rows: usize,
     pub cols: usize,
     pub values: Vec<f32>,
-    pub(super) half: Option<HalfWeights>,
 }
 
 impl Matrix {
@@ -22,7 +16,6 @@ impl Matrix {
             rows,
             cols,
             values: vec![0.0; rows * cols],
-            half: None,
         }
     }
 
@@ -43,7 +36,6 @@ impl Matrix {
             rows: values.len() / self.cols,
             cols: self.cols,
             values,
-            half: None,
         }
     }
 
@@ -54,22 +46,9 @@ impl Matrix {
         }
     }
 
-    pub fn prepare_half(&mut self) {
-        self.half = HalfWeights::new(&self.values);
-    }
-
-    pub fn project(&self, weights: &Self) -> Self {
+    pub fn project(&self, weights: &WeightMatrix) -> Self {
         assert_eq!(self.cols, weights.cols);
-        let mut output = Self::zeros(self.rows, weights.rows);
-        if weights
-            .half
-            .as_ref()
-            .is_some_and(|half| half.multiply(self, &mut output))
-        {
-            return output;
-        }
-        multiply(self, weights, &mut output);
-        output
+        weights.project(self)
     }
 }
 
@@ -95,7 +74,7 @@ unsafe extern "C" {
 }
 
 #[cfg(all(target_os = "macos", not(feature = "portable-matmul")))]
-fn multiply(input: &Matrix, weights: &Matrix, output: &mut Matrix) {
+fn multiply(input: &Matrix, weights: &[f32], rows: usize, output: &mut Matrix, column: usize) {
     // Dimensions are validated against the bundle limits, and all three matrices
     // are contiguous, disjoint buffers with the row strides passed to BLAS.
     unsafe {
@@ -104,142 +83,34 @@ fn multiply(input: &Matrix, weights: &Matrix, output: &mut Matrix) {
             111,
             112,
             input.rows as i32,
-            weights.rows as i32,
+            rows as i32,
             input.cols as i32,
             1.0,
             input.values.as_ptr(),
             input.cols as i32,
-            weights.values.as_ptr(),
-            weights.cols as i32,
+            weights.as_ptr(),
+            input.cols as i32,
             0.0,
-            output.values.as_mut_ptr(),
+            output.values[column..].as_mut_ptr(),
             output.cols as i32,
         );
     }
 }
 
 #[cfg(any(not(target_os = "macos"), feature = "portable-matmul"))]
-fn multiply(input: &Matrix, weights: &Matrix, output: &mut Matrix) {
+fn multiply(input: &Matrix, weights: &[f32], rows: usize, output: &mut Matrix, column: usize) {
     for i in 0..input.rows {
-        for (j, result) in output.row_mut(i).iter_mut().enumerate() {
-            *result = dot(input.row(i), weights.row(j));
+        for (j, result) in output.row_mut(i)[column..column + rows]
+            .iter_mut()
+            .enumerate()
+        {
+            *result = dot(input.row(i), &weights[j * input.cols..(j + 1) * input.cols]);
         }
     }
 }
 
 pub(crate) fn dot(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-// IEEE 754 binary16 values are exactly representable in binary32.
-fn widen_half(bits: u16) -> f32 {
-    let exponent = (bits >> 10) & 31;
-    let fraction = u32::from(bits & 1023);
-    let magnitude = match exponent {
-        0 => fraction as f32 * (1.0 / 16_777_216.0),
-        31 => f32::from_bits(0x7f80_0000 | (fraction << 13)),
-        e => f32::from_bits(((u32::from(e) + 112) << 23) | (fraction << 13)),
-    };
-    if bits & 0x8000 != 0 {
-        -magnitude
-    } else {
-        magnitude
-    }
-}
-
-pub(crate) struct Weights {
-    format: crate::WeightFormat,
-    reader: BufReader<std::fs::File>,
-    entries: BTreeMap<String, (Vec<usize>, u64)>,
-}
-
-impl Weights {
-    pub fn open(
-        path: &Path,
-        shapes: BTreeMap<String, Vec<usize>>,
-        format: crate::WeightFormat,
-    ) -> Result<Self> {
-        let bytes_per_weight = match format {
-            crate::WeightFormat::F32 => 4,
-            crate::WeightFormat::F16 => 2,
-        };
-        let mut offset = 0_u64;
-        let mut entries = BTreeMap::new();
-        for (name, shape) in shapes {
-            if !matches!(shape.len(), 1 | 2) || shape.iter().any(|&n| n == 0 || n > 65_536) {
-                return Err(invalid("invalid tensor dimensions"));
-            }
-            entries.insert(name, (shape.clone(), offset));
-            offset += shape.iter().map(|&n| n as u64).product::<u64>() * bytes_per_weight;
-            if offset / bytes_per_weight > 128 * 1024 * 1024 {
-                return Err(invalid("weight bundle exceeds limit"));
-            }
-        }
-        let file = std::fs::File::open(path)?;
-        if file.metadata()?.len() != offset {
-            return Err(invalid("weight size mismatch"));
-        }
-        Ok(Self {
-            format,
-            reader: BufReader::new(file),
-            entries,
-        })
-    }
-
-    fn read(&mut self, name: &str, expected: &[usize]) -> Result<Vec<f32>> {
-        use io::{Seek, SeekFrom};
-        let (shape, offset) = self
-            .entries
-            .remove(name)
-            .ok_or_else(|| invalid(format!("missing tensor {name}")))?;
-        if shape != expected {
-            return Err(invalid(format!("unexpected shape for tensor {name}")));
-        }
-        self.reader.seek(SeekFrom::Start(offset))?;
-        let count = shape.iter().product::<usize>();
-        let values: Vec<f32> = match self.format {
-            crate::WeightFormat::F32 => {
-                let mut bytes = vec![0; count * 4];
-                self.reader.read_exact(&mut bytes)?;
-                bytes
-                    .chunks_exact(4)
-                    .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
-                    .collect()
-            }
-            crate::WeightFormat::F16 => {
-                let mut bytes = vec![0; count * 2];
-                self.reader.read_exact(&mut bytes)?;
-                bytes
-                    .chunks_exact(2)
-                    .map(|v| widen_half(u16::from_le_bytes(v.try_into().unwrap())))
-                    .collect()
-            }
-        };
-        if values.iter().any(|x| !x.is_finite()) {
-            return Err(invalid("nonfinite tensor weight"));
-        }
-        Ok(values)
-    }
-
-    pub fn matrix(&mut self, name: &str, rows: usize, cols: usize) -> Result<Matrix> {
-        Ok(Matrix {
-            rows,
-            cols,
-            values: self.read(name, &[rows, cols])?,
-            half: None,
-        })
-    }
-
-    pub fn vector(&mut self, name: &str, width: usize) -> Result<Vec<f32>> {
-        self.read(name, &[width])
-    }
-
-    pub fn finish(self) -> Result<()> {
-        if !self.entries.is_empty() {
-            return Err(invalid("unexpected tensors in weight bundle"));
-        }
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -251,16 +122,17 @@ mod tests {
             rows: 1,
             cols: 1,
             values: vec![value],
-            half: None,
         }
+    }
+
+    fn half_weight(bits: u16) -> WeightMatrix {
+        WeightMatrix::from_half(1, 1, vec![bits], true)
     }
 
     #[test]
     fn half_projection_owns_weights_across_models_and_threads() {
-        let mut first = scalar(2.0);
-        let mut second = scalar(-3.0);
-        first.prepare_half();
-        second.prepare_half();
+        let first = half_weight(0x4000);
+        let second = half_weight(0xc200);
         std::thread::scope(|scope| {
             for _ in 0..4 {
                 scope.spawn(|| {
@@ -276,19 +148,43 @@ mod tests {
 
     #[test]
     fn half_projection_falls_back_for_unrepresentable_activations() {
-        let mut weights = scalar(1.0);
-        weights.prepare_half();
+        let weights = half_weight(0x3c00);
         assert_eq!(scalar(70_000.0).project(&weights).values, vec![70_000.0]);
     }
 
     #[test]
-    fn selected_activation_rows_do_not_reuse_packed_weights() {
-        let mut weights = scalar(1.0);
-        weights.prepare_half();
-        let mut row = weights.select_rows([0]);
-        assert!(row.half.is_none());
+    fn selected_embedding_rows_become_independent_fp32_states() {
+        let weights = half_weight(0x3c00);
+        let mut row = weights.select_as_f32([0]);
         row.values[0] = 4.0;
-        assert_eq!(scalar(2.0).project(&row).values, vec![8.0]);
+        assert_eq!(scalar(2.0).project(&weights).values, vec![2.0]);
+        assert_eq!(row.values, vec![4.0]);
+    }
+
+    #[test]
+    fn tiled_half_fallback_preserves_rows_across_tile_boundaries() {
+        let weights = WeightMatrix::from_half(
+            131,
+            2,
+            (0..131)
+                .flat_map(|i| [0x3c00, if i % 2 == 0 { 0x4000 } else { 0xc000 }])
+                .collect(),
+            false,
+        );
+        let input = Matrix {
+            rows: 2,
+            cols: 2,
+            values: vec![70_000.0, 2.0, 3.0, 4.0],
+        };
+        let output = input.project(&weights);
+        for i in 0..131 {
+            let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+            assert_eq!(output.row(0)[i], 70_000.0 + sign * 4.0);
+            assert_eq!(output.row(1)[i], 3.0 + sign * 8.0);
+        }
+        let empty = Matrix::zeros(0, 2).project(&weights);
+        assert_eq!((empty.rows, empty.cols), (0, 131));
+        assert!(empty.values.is_empty());
     }
 
     #[cfg(all(
@@ -298,13 +194,11 @@ mod tests {
     ))]
     #[test]
     fn native_projection_uses_half_operands_with_float_output() {
-        let mut weights = scalar(1.0);
-        weights.prepare_half();
-        assert!(weights.half.is_some());
+        let weights = half_weight(0x3c00);
         assert_eq!(scalar(1.0003).project(&weights).values, vec![1.0]);
         assert_eq!(
             scalar(0.0001).project(&weights).values[0],
-            widen_half(0x068e)
+            half::widen(0x068e)
         );
     }
 }

@@ -126,6 +126,17 @@ pub fn build_lexicon(output: &Path, sources: &[LexiconSource]) -> io::Result<Lex
     })
 }
 
+/// Re-encode a snapshot using the current format. A distinct output must be new;
+/// passing the same path twice atomically upgrades it under the normal writer lock.
+/// No vocabulary, count, alias or word ID is changed.
+pub fn repack_lexicon(source: &Path, output: &Path) -> io::Result<usize> {
+    with_destination(output, source == output, || {
+        let mut lexicon = Lexicon::open(source)?;
+        lexicon.save(output)?;
+        Ok(lexicon.len())
+    })
+}
+
 /// Merge CSV totals into an existing dictionary without changing IDs or aliases.
 /// Existing counts are retained unless `overwrite_weight` explicitly replaces them.
 pub fn merge_lexicon(

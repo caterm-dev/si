@@ -209,7 +209,12 @@ impl<'a> CandidateEngine<'a> {
         app: Option<&'a EngineResources>,
         config: EngineConfig,
     ) -> Self {
-        let resident = Self::indexed(base, user, None, config);
+        let resident = Self::indexed(base, None, None, config);
+        let resident = if let Some(user) = user {
+            resident.user_snapshot(user)
+        } else {
+            resident
+        };
         if let Some(app) = app {
             resident.app_snapshot(app)
         } else {
@@ -247,6 +252,38 @@ impl<'a> CandidateEngine<'a> {
             scoring,
             context,
         }
+    }
+
+    /// Share the immutable base written-text index with background user/app
+    /// ingestion. It borrows the same base resources as this engine.
+    pub fn base_text_index(&self) -> Arc<crate::segmentation::Segmenter<'a>> {
+        self.context
+            .as_ref()
+            .expect("indexed field context")
+            .base_text_index()
+    }
+
+    /// Replace global-user evidence with a sparse immutable overlay over the
+    /// shared base index. The new snapshot retains no previous user/app layer.
+    /// Call off the key-event path; existing requests remain valid independently.
+    pub fn user_snapshot(&self, user: &'a EngineResources) -> Self {
+        self.prepare_pinyin_correction();
+        let (base, _) = self.scoring.lexicons();
+        let lookup =
+            Lookup::user_snapshot(Arc::clone(&self.lookup), base, user.lexicon(), self.config);
+        let context = self
+            .context
+            .as_ref()
+            .map(|context| context.user_snapshot(user.grams().map(|_| user.lexicon())));
+        let mut result = Self {
+            config: self.config,
+            pinyin_correction: None,
+            lookup: Arc::new(lookup),
+            scoring: self.scoring.user_snapshot(user),
+            context,
+        };
+        result.set_correction_sensitivity(self.pinyin_correction);
+        result
     }
 
     /// Prepare an immutable active-app view, sharing the resident base/user lookup,

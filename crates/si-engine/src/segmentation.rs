@@ -73,6 +73,10 @@ impl<'a> Segmenter<'a> {
         Self::with_overlay(lexicon, None)
     }
 
+    pub(crate) fn base_lexicon(&self) -> Option<&'a Lexicon> {
+        self.user.is_none().then_some(self.lexicon)
+    }
+
     pub(crate) fn with_user(lexicon: &'a Lexicon, user: &'a Lexicon) -> Self {
         Self::with_overlay(lexicon, Some(user))
     }
@@ -142,6 +146,7 @@ impl<'a> Segmenter<'a> {
         for entry in &mut entries {
             entry.score = (entry.score / total).ln() - SEGMENT_PENALTY;
         }
+        entries.shrink_to_fit();
         Self {
             lexicon,
             user,
@@ -231,6 +236,7 @@ impl<'a> Segmenter<'a> {
         for row in &mut overlay {
             row.score = (row.mass / total).ln() - SEGMENT_PENALTY;
         }
+        overlay.shrink_to_fit();
         Self {
             lexicon: base.lexicon,
             user: Some(user),
@@ -520,6 +526,7 @@ mod overlay_tests {
         user.add_word("<num>", 0).unwrap();
         let base_index = Segmenter::new(&base);
         let actual = Segmenter::with_shared_user(&base_index, &user);
+        assert!(Arc::ptr_eq(&actual.entries, &base_index.entries));
         let expected = Segmenter::with_user(&base, &user);
         for text in [
             "一天天外咖啡",

@@ -6,7 +6,7 @@ use crate::json;
 
 use crate::layers::{Block, BlockKind, Norm};
 use crate::{
-    BOS, Manifest, Matrix, Result, Tokenizer, Weights, check_architecture, embed, embed_at,
+    BOS, Manifest, Result, Tokenizer, WeightMatrix, Weights, check_architecture, embed, embed_at,
     invalid, normalization,
 };
 use prefixes::PrefixBatch;
@@ -42,8 +42,8 @@ pub struct SequenceScores {
 pub struct Reranker {
     checkpoint_sha256: String,
     tokenizer: Tokenizer,
-    embedding: Matrix,
-    positions: Matrix,
+    embedding: WeightMatrix,
+    positions: WeightMatrix,
     blocks: Vec<Block>,
     norm: Norm,
     context: usize,
@@ -320,20 +320,18 @@ mod tests {
         let model = Reranker {
             checkpoint_sha256: String::new(),
             tokenizer: Tokenizer::new(vec!['甲', '乙'], CHAR_OFFSET + 2).unwrap(),
-            embedding: Matrix {
-                half: None,
-                rows: CHAR_OFFSET + 2,
-                cols: 2,
-                values: (0..CHAR_OFFSET + 2)
+            embedding: WeightMatrix::from_float(
+                CHAR_OFFSET + 2,
+                2,
+                (0..CHAR_OFFSET + 2)
                     .flat_map(|i| [(i % 5) as f32 / 4.0, (i % 7) as f32 / 6.0])
                     .collect(),
-            },
-            positions: Matrix {
-                half: None,
-                rows: 4,
-                cols: 2,
-                values: vec![0.6, 0.0, 0.0, 0.6, 0.25, 0.5, 0.9, 0.0],
-            },
+            ),
+            positions: WeightMatrix::from_float(
+                4,
+                2,
+                vec![0.6, 0.0, 0.0, 0.6, 0.25, 0.5, 0.9, 0.0],
+            ),
             blocks: Vec::new(),
             norm: Norm::unit(2),
             context: 4,

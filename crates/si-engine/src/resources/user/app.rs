@@ -1,5 +1,8 @@
 //! Storage-only app learning: compare one previous snapshot and append new paragraphs.
 pub mod data;
+mod filter;
+use crate::segmentation::Segmenter;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -72,10 +75,11 @@ impl AppLearningSession {
         };
         // A lower configured limit also applies to an existing valid model. Finish any old
         // transaction first, then publish the trimmed pair as one new revision.
-        if let Some(model) = model.as_mut()
-            && file_bytes(&session.directory)? > config.max_model_bytes
-        {
-            session.publish(model, &[])?;
+        if let Some(model) = model.as_mut() {
+            let filtered = filter::retain_chinese(model)?;
+            if filtered || file_bytes(&session.directory)? > config.max_model_bytes {
+                session.publish(model, &[])?;
+            }
         }
         Ok(session)
     }
@@ -87,6 +91,28 @@ impl AppLearningSession {
     /// Compare exact paragraph occurrences with the previous snapshot, irrespective of order.
     /// Repetitions in one snapshot are preserved; returning to older unseen-in-last text counts again.
     pub fn observe(&mut self, base: &Lexicon, text: &[&str]) -> io::Result<bool> {
+        self.observe_indexed(base, None, text)
+    }
+
+    /// Reuse the resident base-only written-text index; ingestion builds only
+    /// the app's changed written forms. File publication remains unchanged.
+    pub fn observe_with_base_index(
+        &mut self,
+        base_index: &Segmenter<'_>,
+        text: &[&str],
+    ) -> io::Result<bool> {
+        let base = base_index
+            .base_lexicon()
+            .ok_or_else(|| invalid("expected a base-only text index"))?;
+        self.observe_indexed(base, Some(base_index), text)
+    }
+
+    fn observe_indexed(
+        &mut self,
+        base: &Lexicon,
+        base_index: Option<&Segmenter<'_>>,
+        text: &[&str],
+    ) -> io::Result<bool> {
         if text
             .iter()
             .try_fold(0usize, |total, p| total.checked_add(p.len()))
@@ -127,9 +153,10 @@ impl AppLearningSession {
         } else {
             read_state(&self.directory, &self.bundle)?
         };
-        ingest::observe(
+        ingest::observe_app_indexed(
             &mut model,
             base,
+            base_index,
             added.into_iter().map(Ok),
             self.config.max_order,
         )?;
@@ -454,9 +481,14 @@ mod tests {
     }
     fn base() -> Lexicon {
         let mut lexicon = Lexicon::new();
-        for word in ["alpha", "beta", "gamma", "delta", "epsilon"] {
+        for word in ["甲", "乙", "丙", "丁", "戊"] {
             lexicon
-                .add_reading(IndexId(1), word.as_bytes(), word, 100)
+                .add_reading(
+                    IndexId(0),
+                    crate::pinyin::word_reading(word).unwrap().as_bytes(),
+                    word,
+                    100,
+                )
                 .unwrap();
         }
         lexicon
@@ -471,34 +503,144 @@ mod tests {
     }
 
     #[test]
+    fn english_words_and_addresses_are_excluded_and_break_chinese_adjacency() {
+        for indexed in [false, true] {
+            let fixture = Fixture::new();
+            let mut session = fixture.session();
+            let mut base = base();
+            base.add_reading(IndexId(1), b"hello", "hello", 100)
+                .unwrap();
+            let index = Segmenter::new(&base);
+            let paragraphs = [
+                "甲乙 hello 丙丁",
+                "甲乙HELLO丙丁",
+                "甲乙 NovelZxq 丙丁",
+                "甲乙 wobuzhidao 丙丁",
+                "甲乙 https://example.test/path?q=hello 丙丁",
+                "甲乙 user+tag@example.test 丙丁",
+                "甲乙 A 丙丁",
+            ];
+            if indexed {
+                session
+                    .observe_with_base_index(&index, &paragraphs)
+                    .unwrap();
+            } else {
+                session.observe(&base, &paragraphs).unwrap();
+            }
+            let state = fixture.model();
+            assert_eq!(state.lexicon.len(), 4);
+            assert!(state.lexicon.words().all(ingest::is_chinese));
+            let ids = ["甲", "乙", "丙", "丁"].map(|s| state.lexicon.find_word(s).unwrap());
+            assert_eq!(state.grams.sizes(), [2, 0, 0, 0]);
+            assert_eq!(state.grams.count(&ids[..2]), Some(paragraphs.len() as u64));
+            assert_eq!(state.grams.count(&ids[2..]), Some(paragraphs.len() as u64));
+            assert_eq!(state.grams.count(&ids[1..3]), None);
+            for word in state.lexicon.words() {
+                assert_eq!(word.count, paragraphs.len() as u64);
+            }
+            state.grams.check_lexicon(&state.lexicon).unwrap();
+        }
+    }
+
+    #[test]
+    fn english_only_samples_leave_no_vocabulary_or_grams() {
+        let fixture = Fixture::new();
+        let mut session = fixture.session();
+        let mut base = base();
+        base.add_reading(IndexId(1), b"hello", "hello", 100)
+            .unwrap();
+        let text = ["hello WORLD NovelZxq user@example.test https://example.test/path"];
+        assert!(session.observe(&base, &text).unwrap());
+        let state = fixture.model();
+        assert!(state.lexicon.is_empty());
+        assert_eq!(state.grams.sizes(), [0; 4]);
+        assert!(!session.observe(&base, &text).unwrap());
+    }
+
+    #[test]
+    fn legacy_english_is_filtered_for_conversion_and_atomically_removed_on_session_open() {
+        let fixture = Fixture::new();
+        let mut session = fixture.session();
+        let mut state = empty_state();
+        let english = state
+            .lexicon
+            .add_reading(IndexId(1), b"hello", "hello", 9)
+            .unwrap();
+        let other = state
+            .lexicon
+            .add_reading(IndexId(1), b"world", "world", 8)
+            .unwrap();
+        let ids: Vec<_> = base()
+            .words()
+            .map(|word| {
+                let reading = word.reading.unwrap();
+                state
+                    .lexicon
+                    .add_reading(reading.index, reading.key, word.text, word.count)
+                    .unwrap()
+            })
+            .collect();
+        state.lexicon.add_key(IndexId(0), b"alias", ids[0]).unwrap();
+        let mut grams = GramBuilder::new();
+        grams.set_max_order(si_gram::GramOrder::Fivegram);
+        grams.observe(&ids).unwrap();
+        grams.add(&[english, other], 9).unwrap();
+        grams.add(&[english, ids[0]], 8).unwrap();
+        state.grams = grams.finish().unwrap();
+        state.grams.bind_lexicon(&state.lexicon).unwrap();
+        session.publish(&mut state, &[]).unwrap();
+        drop(session);
+        let before: Vec<_> = FILES
+            .iter()
+            .map(|name| fs::read(fixture.0.join(name)).unwrap())
+            .collect();
+        let resources = data::AppDataSnapshot::open(fixture.0.clone(), BUNDLE.into())
+            .unwrap()
+            .into_resources()
+            .unwrap();
+        assert_eq!(resources.lexicon().len(), 5);
+        assert_eq!(resources.grams().unwrap().sizes(), [4, 3, 2, 1]);
+        for (name, bytes) in FILES.iter().zip(before) {
+            assert_eq!(fs::read(fixture.0.join(name)).unwrap(), bytes);
+        }
+        let session = fixture.session();
+        assert_eq!(session.revision, 2);
+        let state = fixture.model();
+        assert_eq!(state.lexicon.len(), 5);
+        assert!(state.lexicon.words().all(ingest::is_chinese));
+        assert_eq!(
+            state
+                .lexicon
+                .exact(IndexId(0), b"alias")
+                .next()
+                .unwrap()
+                .text,
+            "甲"
+        );
+        assert!(state.lexicon.words().all(|word| word.count == 100));
+        assert_eq!(state.grams.sizes(), [4, 3, 2, 1]);
+        assert!(!state.grams.uses_surface_tokens());
+        assert!(state.grams.bigrams().all(|(_, count)| count == 1));
+        state.grams.check_lexicon(&state.lexicon).unwrap();
+        drop(session);
+        assert_eq!(fixture.session().revision, 2);
+    }
+
+    #[test]
     fn identical_and_reordered_snapshots_do_not_write_but_only_the_previous_is_remembered() {
         let fixture = Fixture::new();
         let mut session = fixture.session();
         let base = base();
-        session
-            .observe(&base, &["alpha beta", "gamma delta"])
-            .unwrap();
+        session.observe(&base, &["甲 乙", "丙 丁"]).unwrap();
         let before = fs::read(fixture.0.join(FILES[2])).unwrap();
-        assert!(
-            !session
-                .observe(&base, &["alpha beta", "gamma delta"])
-                .unwrap()
-        );
-        assert!(
-            !session
-                .observe(&base, &["gamma delta", "alpha beta"])
-                .unwrap()
-        );
+        assert!(!session.observe(&base, &["甲 乙", "丙 丁"]).unwrap());
+        assert!(!session.observe(&base, &["丙 丁", "甲 乙"]).unwrap());
         assert_eq!(fs::read(fixture.0.join(FILES[2])).unwrap(), before);
-        session
-            .observe(&base, &["gamma delta", "epsilon alpha"])
-            .unwrap();
-        session
-            .observe(&base, &["alpha beta", "gamma delta"])
-            .unwrap();
-        assert_eq!(count(&fixture.model(), "alpha"), 3);
-        assert_eq!(count(&fixture.model(), "gamma"), 1);
-        assert_eq!(session.previous, ["alpha beta", "gamma delta"]);
+        session.observe(&base, &["丙 丁", "戊 甲"]).unwrap();
+        session.observe(&base, &["甲 乙", "丙 丁"]).unwrap();
+        assert_eq!(count(&fixture.model(), "甲"), 3);
+        assert_eq!(count(&fixture.model(), "丙"), 1);
+        assert_eq!(session.previous, ["甲 乙", "丙 丁"]);
     }
 
     #[test]
@@ -506,22 +648,18 @@ mod tests {
         let fixture = Fixture::new();
         let mut session = fixture.session();
         let base = base();
-        session
-            .observe(&base, &["alpha", "beta gamma", "delta"])
-            .unwrap();
-        session
-            .observe(&base, &["alpha", "beta epsilon", "delta"])
-            .unwrap();
+        session.observe(&base, &["甲", "乙 丙", "丁"]).unwrap();
+        session.observe(&base, &["甲", "乙 戊", "丁"]).unwrap();
         let state = fixture.model();
-        assert_eq!(count(&state, "alpha"), 1);
-        assert_eq!(count(&state, "beta"), 2);
-        assert_eq!(count(&state, "gamma"), 1);
-        assert_eq!(count(&state, "epsilon"), 1);
-        let beta = state.lexicon.find_word("beta").unwrap();
-        let gamma = state.lexicon.find_word("gamma").unwrap();
-        let epsilon = state.lexicon.find_word("epsilon").unwrap();
-        assert_eq!(state.grams.count(&[beta, gamma]), Some(1));
-        assert_eq!(state.grams.count(&[beta, epsilon]), Some(1));
+        assert_eq!(count(&state, "甲"), 1);
+        assert_eq!(count(&state, "乙"), 2);
+        assert_eq!(count(&state, "丙"), 1);
+        assert_eq!(count(&state, "戊"), 1);
+        let 乙 = state.lexicon.find_word("乙").unwrap();
+        let 丙 = state.lexicon.find_word("丙").unwrap();
+        let 戊 = state.lexicon.find_word("戊").unwrap();
+        assert_eq!(state.grams.count(&[乙, 丙]), Some(1));
+        assert_eq!(state.grams.count(&[乙, 戊]), Some(1));
     }
 
     #[test]
@@ -529,31 +667,25 @@ mod tests {
         let fixture = Fixture::new();
         let mut session = fixture.session();
         let base = base();
+        session.observe(&base, &["甲 乙", "甲 乙"]).unwrap();
+        assert!(!session.observe(&base, &["甲 乙", "甲 乙"]).unwrap());
         session
-            .observe(&base, &["alpha beta", "alpha beta"])
+            .observe(&base, &["甲 乙", "甲 乙", "甲 乙"])
             .unwrap();
-        assert!(
-            !session
-                .observe(&base, &["alpha beta", "alpha beta"])
-                .unwrap()
-        );
-        session
-            .observe(&base, &["alpha beta", "alpha beta", "alpha beta"])
-            .unwrap();
-        assert_eq!(count(&fixture.model(), "alpha"), 3);
+        assert_eq!(count(&fixture.model(), "甲"), 3);
         assert!(!session.observe(&base, &[]).unwrap());
         assert!(session.previous.is_empty());
-        session.observe(&base, &["alpha beta"]).unwrap();
-        assert_eq!(count(&fixture.model(), "alpha"), 4);
+        session.observe(&base, &["甲 乙"]).unwrap();
+        assert_eq!(count(&fixture.model(), "甲"), 4);
     }
 
     #[test]
     fn fixed_files_are_private_and_restart_starts_with_an_empty_previous_snapshot() {
         let fixture = Fixture::new();
         let base = base();
-        fixture.session().observe(&base, &["alpha beta"]).unwrap();
-        fixture.session().observe(&base, &["alpha beta"]).unwrap();
-        assert_eq!(count(&fixture.model(), "alpha"), 2);
+        fixture.session().observe(&base, &["甲 乙"]).unwrap();
+        fixture.session().observe(&base, &["甲 乙"]).unwrap();
+        assert_eq!(count(&fixture.model(), "甲"), 2);
         assert_eq!(
             fixture.entries(),
             FILES
@@ -583,7 +715,7 @@ mod tests {
         assert!(
             !fs::read_to_string(fixture.0.join(FILES[2]))
                 .unwrap()
-                .contains("alpha beta")
+                .contains("甲 乙")
         );
     }
 
@@ -593,8 +725,8 @@ mod tests {
         let base = base();
         let mut first = fixture.session();
         let mut stale = fixture.session();
-        first.observe(&base, &["alpha beta"]).unwrap();
-        assert!(stale.observe(&base, &["gamma delta"]).is_err());
+        first.observe(&base, &["甲 乙"]).unwrap();
+        assert!(stale.observe(&base, &["丙 丁"]).is_err());
         assert!(
             !first
                 .observe(
@@ -603,9 +735,9 @@ mod tests {
                 )
                 .unwrap()
         );
-        assert!(!first.observe(&base, &["alpha beta"]).unwrap());
-        assert_eq!(count(&fixture.model(), "gamma"), 0);
-        assert_eq!(count(&fixture.model(), "alpha"), 1);
+        assert!(!first.observe(&base, &["甲 乙"]).unwrap());
+        assert_eq!(count(&fixture.model(), "丙"), 0);
+        assert_eq!(count(&fixture.model(), "甲"), 1);
     }
 
     #[test]
@@ -613,9 +745,9 @@ mod tests {
         for moved in 0..=3 {
             let fixture = Fixture::new();
             let base = base();
-            fixture.session().observe(&base, &["alpha beta"]).unwrap();
+            fixture.session().observe(&base, &["甲 乙"]).unwrap();
             let mut state = fixture.model();
-            ingest::observe(&mut state, &base, [Ok("gamma delta")], GramOrder::Fourgram).unwrap();
+            ingest::observe(&mut state, &base, [Ok("丙 丁")], GramOrder::Fourgram).unwrap();
             let staged = fixture.0.join(".pending");
             private_directory(&staged).unwrap();
             state.lexicon.save(staged.join(FILES[0])).unwrap();
@@ -638,8 +770,8 @@ mod tests {
             }
             let session = fixture.session();
             assert_eq!(session.revision, 2);
-            assert_eq!(count(&fixture.model(), "alpha"), 1);
-            assert_eq!(count(&fixture.model(), "gamma"), 1);
+            assert_eq!(count(&fixture.model(), "甲"), 1);
+            assert_eq!(count(&fixture.model(), "丙"), 1);
             assert_eq!(fixture.entries().len(), 4);
         }
     }
@@ -648,7 +780,7 @@ mod tests {
     fn legacy_slots_are_flattened_without_losing_the_active_pair() {
         let fixture = Fixture::new();
         let base = base();
-        fixture.session().observe(&base, &["alpha beta"]).unwrap();
+        fixture.session().observe(&base, &["甲 乙"]).unwrap();
         let legacy = fixture.0.join("snapshot-a");
         private_directory(&legacy).unwrap();
         private_directory(&fixture.0.join("snapshot-b")).unwrap();
@@ -661,7 +793,7 @@ mod tests {
         )
         .unwrap();
         fixture.session();
-        assert_eq!(count(&fixture.model(), "alpha"), 1);
+        assert_eq!(count(&fixture.model(), "甲"), 1);
         assert_eq!(fixture.entries().len(), 4);
     }
 
@@ -670,25 +802,17 @@ mod tests {
         let fixture = Fixture::new();
         let base = base();
         let mut session = fixture.session();
-        session.observe(&base, &["alpha beta"]).unwrap();
+        session.observe(&base, &["甲 乙"]).unwrap();
         let mut state = fixture.model();
-        ingest::observe(&mut state, &base, [Ok("gamma delta")], GramOrder::Fourgram).unwrap();
+        ingest::observe(&mut state, &base, [Ok("丙 丁")], GramOrder::Fourgram).unwrap();
         // Block the second rename after the transaction has been armed and its first file moved.
         fs::remove_file(fixture.0.join(FILES[1])).unwrap();
         private_directory(&fixture.0.join(FILES[1])).unwrap();
-        assert!(
-            session
-                .publish(&mut state, &["alpha beta", "gamma delta"])
-                .is_err()
-        );
+        assert!(session.publish(&mut state, &["甲 乙", "丙 丁"]).is_err());
         fs::remove_dir(fixture.0.join(FILES[1])).unwrap();
-        assert!(
-            !session
-                .observe(&base, &["alpha beta", "gamma delta"])
-                .unwrap()
-        );
-        assert_eq!(count(&fixture.model(), "alpha"), 1);
-        assert_eq!(count(&fixture.model(), "gamma"), 1);
+        assert!(!session.observe(&base, &["甲 乙", "丙 丁"]).unwrap());
+        assert_eq!(count(&fixture.model(), "甲"), 1);
+        assert_eq!(count(&fixture.model(), "丙"), 1);
         assert_eq!(fixture.entries().len(), 4);
     }
 
@@ -696,7 +820,7 @@ mod tests {
     fn corrupt_staged_files_are_rejected_before_replacing_valid_fixed_files() {
         let fixture = Fixture::new();
         let base = base();
-        fixture.session().observe(&base, &["alpha beta"]).unwrap();
+        fixture.session().observe(&base, &["甲 乙"]).unwrap();
         let before: Vec<_> = FILES
             .iter()
             .map(|name| fs::read(fixture.0.join(name)).unwrap())
@@ -722,22 +846,22 @@ mod tests {
         let fixture = Fixture::new();
         let mut session = fixture.session();
         let base = base();
-        let exact = " ".repeat(session.max_snapshot_bytes() - "alpha beta".len()) + "alpha beta";
+        let exact = " ".repeat(session.max_snapshot_bytes() - "甲 乙".len()) + "甲 乙";
         assert!(session.observe(&base, &[&exact]).unwrap());
         let before = fs::read(fixture.0.join(FILES[2])).unwrap();
         assert!(!session.observe(&base, &[&(exact.clone() + "é")]).unwrap());
         assert_eq!(session.previous.as_slice(), std::slice::from_ref(&exact));
         assert!(!session.observe(&base, &[&exact]).unwrap());
         assert_eq!(fs::read(fixture.0.join(FILES[2])).unwrap(), before);
-        assert_eq!(count(&fixture.model(), "alpha"), 1);
+        assert_eq!(count(&fixture.model(), "甲"), 1);
     }
 
     #[test]
     fn paragraph_count_has_no_separate_quota() {
         let fixture = Fixture::new();
         let mut session = fixture.session();
-        assert!(session.observe(&base(), &vec!["alpha beta"; 300]).unwrap());
-        assert_eq!(count(&fixture.model(), "alpha"), 300);
+        assert!(session.observe(&base(), &vec!["甲 乙"; 300]).unwrap());
+        assert_eq!(count(&fixture.model(), "甲"), 300);
     }
 
     #[test]
@@ -767,11 +891,9 @@ mod tests {
             let mut session =
                 AppLearningSession::open_with_config(fixture.0.clone(), BUNDLE.into(), config)
                     .unwrap();
-            session
-                .observe(&base(), &["alpha beta gamma delta epsilon"])
-                .unwrap();
+            session.observe(&base(), &["甲 乙 丙 丁 戊"]).unwrap();
             let state = fixture.model();
-            let ids: Vec<_> = ["alpha", "beta", "gamma", "delta", "epsilon"]
+            let ids: Vec<_> = ["甲", "乙", "丙", "丁", "戊"]
                 .map(|word| state.lexicon.find_word(word).unwrap())
                 .into();
             assert_eq!(state.grams.count(&ids[..2]), Some(1));
@@ -790,22 +912,22 @@ mod tests {
     fn configured_snapshot_limit_skips_overflow_without_changing_the_previous_snapshot() {
         let fixture = Fixture::new();
         let config = AppLearningConfig {
-            max_snapshot_bytes: 10,
+            max_snapshot_bytes: 7,
             ..AppLearningConfig::default()
         };
         let mut session =
             AppLearningSession::open_with_config(fixture.0.clone(), BUNDLE.into(), config).unwrap();
-        assert!(session.observe(&base(), &["alpha beta"]).unwrap());
-        assert!(!session.observe(&base(), &["alpha betaé"]).unwrap());
-        assert_eq!(session.previous, ["alpha beta"]);
-        assert!(!session.observe(&base(), &["alpha beta"]).unwrap());
-        assert_eq!(count(&fixture.model(), "alpha"), 1);
+        assert!(session.observe(&base(), &["甲 乙"]).unwrap());
+        assert!(!session.observe(&base(), &["甲 乙é"]).unwrap());
+        assert_eq!(session.previous, ["甲 乙"]);
+        assert!(!session.observe(&base(), &["甲 乙"]).unwrap());
+        assert_eq!(count(&fixture.model(), "甲"), 1);
     }
 
     #[test]
     fn configured_model_limit_prunes_and_publishes_without_pausing_learning() {
         let fixture = Fixture::new();
-        fixture.session().observe(&base(), &["alpha beta"]).unwrap();
+        fixture.session().observe(&base(), &["甲 乙"]).unwrap();
         let before: Vec<_> = FILES
             .iter()
             .map(|name| fs::read(fixture.0.join(name)).unwrap())
@@ -816,14 +938,14 @@ mod tests {
         };
         let mut session =
             AppLearningSession::open_with_config(fixture.0.clone(), BUNDLE.into(), config).unwrap();
-        assert!(session.observe(&base(), &["gamma delta epsilon"]).unwrap());
-        assert_eq!(session.previous, ["gamma delta epsilon"]);
+        assert!(session.observe(&base(), &["丙 丁 戊"]).unwrap());
+        assert_eq!(session.previous, ["丙 丁 戊"]);
         assert_eq!(session.revision, 2);
         assert!(file_bytes(&fixture.0).unwrap() <= config.max_model_bytes);
         let state = fixture.model();
         state.grams.check_lexicon(&state.lexicon).unwrap();
         assert!(state.lexicon.len() < 5);
-        assert!(!session.observe(&base(), &["gamma delta epsilon"]).unwrap());
+        assert!(!session.observe(&base(), &["丙 丁 戊"]).unwrap());
         assert!(!fixture.0.join(".pending").exists());
         assert!(!fixture.0.join(".publishing").exists());
     }
@@ -832,22 +954,28 @@ mod tests {
     fn lowering_capacity_prunes_existing_models_and_preserves_frequent_words_on_open() {
         let fixture = Fixture::new();
         let mut session = fixture.session();
-        session
-            .observe(&base(), &["alpha beta gamma delta epsilon"])
-            .unwrap();
-        session.observe(&base(), &["alpha"; 10]).unwrap();
+        session.observe(&base(), &["甲 乙 丙 丁 戊"]).unwrap();
+        session.observe(&base(), &["甲"; 10]).unwrap();
         drop(session);
+        // Choose a capacity that can retain the frequent word plus current-format
+        // headers and metadata, independently of the snapshot encoding version.
+        let mut frequent = fixture.model();
+        frequent.lexicon.retain(|word| word.text == "甲").unwrap();
+        let budget = frequent.lexicon.serialized_size().unwrap()
+            + empty_state().grams.serialized_size()
+            + fs::metadata(fixture.0.join(FILES[2])).unwrap().len()
+            + 8;
         let config = AppLearningConfig {
-            max_model_bytes: 200,
+            max_model_bytes: budget,
             ..AppLearningConfig::default()
         };
         let session =
             AppLearningSession::open_with_config(fixture.0.clone(), BUNDLE.into(), config).unwrap();
         assert_eq!(session.revision, 3);
         assert!(session.previous.is_empty());
-        assert!(file_bytes(&fixture.0).unwrap() <= 200);
+        assert!(file_bytes(&fixture.0).unwrap() <= budget);
         let state = fixture.model();
-        assert_eq!(count(&state, "alpha"), 11);
+        assert_eq!(count(&state, "甲"), 11);
         assert!(state.lexicon.len() < 5);
         assert_eq!(state.grams.sizes(), [0; 4]);
         state.grams.check_lexicon(&state.lexicon).unwrap();
@@ -864,14 +992,14 @@ mod tests {
     fn impossible_capacity_preserves_fixed_files_and_unaccepted_snapshot() {
         let fixture = Fixture::new();
         let mut session = fixture.session();
-        session.observe(&base(), &["alpha beta"]).unwrap();
+        session.observe(&base(), &["甲 乙"]).unwrap();
         let before: Vec<_> = FILES
             .iter()
             .map(|name| fs::read(fixture.0.join(name)).unwrap())
             .collect();
         session.config.max_model_bytes = 1;
-        assert!(session.observe(&base(), &["gamma delta"]).is_err());
-        assert_eq!(session.previous, ["alpha beta"]);
+        assert!(session.observe(&base(), &["丙 丁"]).is_err());
+        assert_eq!(session.previous, ["甲 乙"]);
         assert_eq!(session.revision, 1);
         assert!(
             AppLearningSession::open_with_config(fixture.0.clone(), BUNDLE.into(), session.config)
@@ -887,25 +1015,15 @@ mod tests {
     fn interrupted_pruned_publication_recovers_without_counting_the_snapshot_again() {
         let fixture = Fixture::new();
         let mut session = fixture.session();
-        session.observe(&base(), &["alpha beta"]).unwrap();
+        session.observe(&base(), &["甲 乙"]).unwrap();
         session.config.max_model_bytes = file_bytes(&fixture.0).unwrap();
         let mut state = fixture.model();
-        ingest::observe(
-            &mut state,
-            &base(),
-            [Ok("gamma delta epsilon")],
-            GramOrder::Fourgram,
-        )
-        .unwrap();
+        ingest::observe(&mut state, &base(), [Ok("丙 丁 戊")], GramOrder::Fourgram).unwrap();
         fs::remove_file(fixture.0.join(FILES[2])).unwrap();
         private_directory(&fixture.0.join(FILES[2])).unwrap();
-        assert!(
-            session
-                .publish(&mut state, &["gamma delta epsilon"])
-                .is_err()
-        );
+        assert!(session.publish(&mut state, &["丙 丁 戊"]).is_err());
         fs::remove_dir(fixture.0.join(FILES[2])).unwrap();
-        assert!(!session.observe(&base(), &["gamma delta epsilon"]).unwrap());
+        assert!(!session.observe(&base(), &["丙 丁 戊"]).unwrap());
         assert_eq!(session.revision, 2);
         assert!(file_bytes(&fixture.0).unwrap() <= session.config.max_model_bytes);
         let saved = fixture.model();

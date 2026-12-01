@@ -1,22 +1,31 @@
-use std::collections::HashMap;
-use std::ops::Range;
+pub(crate) mod counts;
+mod directory;
 
-use crate::BuildError;
+use crate::{BuildError, Context};
+use counts::{Counts, View};
+use directory::Directory;
+use std::collections::HashMap;
 
 pub(crate) struct Table<const N: usize> {
-    pub(crate) keys: Vec<[u32; N]>,
-    pub(crate) counts: Vec<u64>,
-    shift: u32,
-    bucket_ends: Vec<u32>,
+    directory: Directory,
+    pub(crate) next: Vec<u32>,
+    pub(crate) counts: Counts,
+    pub(crate) groups: usize,
+    pub(crate) history_max: u32,
+    pub(crate) next_max: u32,
 }
 
 impl<const N: usize> Table<N> {
+    pub(crate) fn len(&self) -> usize {
+        self.next.len()
+    }
+
     pub(crate) fn max_word_ordinal(&self) -> Option<u32> {
-        self.keys.iter().flatten().copied().max()
+        (!self.next.is_empty()).then_some(self.history_max.max(self.next_max))
     }
 
     pub(crate) fn into_counts(self) -> HashMap<[u32; N], u64> {
-        std::iter::zip(self.keys, self.counts).collect()
+        self.entries().collect()
     }
 
     pub(crate) fn from_counts(counts: HashMap<[u32; N], u64>) -> Result<Self, BuildError> {
@@ -24,79 +33,128 @@ impl<const N: usize> Table<N> {
         let mut rows: Vec<_> = counts.into_iter().collect();
         rows.sort_unstable_by_key(|&(key, _)| key);
         let (keys, counts) = rows.into_iter().unzip();
-        Ok(Self::from_sorted(keys, counts))
+        Self::from_sorted(keys, counts)
     }
 
-    pub(crate) fn from_sorted(keys: Vec<[u32; N]>, counts: Vec<u64>) -> Self {
-        // A small directory narrows each binary search to one range of first word IDs.
-        // Derive it at load time, so it adds no bytes to the file.
-        let mut shift = 0;
-        let mut bucket_ends = Vec::new();
-        if let Some(last) = keys.last() {
-            let bits = u32::BITS - last[0].leading_zeros();
-            let buckets = (keys.len() / 32).clamp(1, 4096);
-            shift = bits.saturating_sub(buckets.ilog2()).min(u32::BITS - 1);
-            bucket_ends = (0..=(last[0] >> shift))
-                .map(|bucket| keys.partition_point(|key| key[0] >> shift <= bucket) as u32)
-                .collect();
-        }
-        Self {
-            keys,
-            counts,
-            shift,
-            bucket_ends,
-        }
-    }
-
-    pub(crate) fn prune(&mut self, min_count: u64) -> usize {
-        let Some(mut retained) = self.counts.iter().position(|&count| count < min_count) else {
-            return 0;
-        };
-        let len = self.counts.len();
-        for index in retained + 1..len {
-            let count = self.counts[index];
-            if count >= min_count {
-                self.keys[retained] = self.keys[index];
-                self.counts[retained] = count;
-                retained += 1;
+    pub(crate) fn from_sorted(keys: Vec<[u32; N]>, counts: Vec<u64>) -> Result<Self, BuildError> {
+        let mut histories = Vec::new();
+        let mut ends = Vec::new();
+        let mut next = Vec::with_capacity(keys.len());
+        let mut previous = None;
+        for key in keys {
+            if previous.is_none_or(|p: [u32; N]| p[..N - 1] != key[..N - 1]) {
+                if previous.is_some() {
+                    ends.push(next.len() as u32);
+                }
+                histories.extend_from_slice(&key[..N - 1]);
             }
+            next.push(key[N - 1]);
+            previous = Some(key);
         }
-        self.keys.truncate(retained);
-        self.counts.truncate(retained);
-        *self = Self::from_sorted(
-            std::mem::take(&mut self.keys),
-            std::mem::take(&mut self.counts),
-        );
-        len - retained
+        if previous.is_some() {
+            ends.push(next.len() as u32);
+        }
+        Self::from_grouped(histories, ends, next, Counts::from_values(&counts))
+    }
+
+    pub(crate) fn from_grouped(
+        histories: Vec<u32>,
+        ends: Vec<u32>,
+        next: Vec<u32>,
+        counts: Counts,
+    ) -> Result<Self, BuildError> {
+        let groups = ends.len();
+        let history_max = histories.iter().copied().max().unwrap_or(0);
+        let next_max = next.iter().copied().max().unwrap_or(0);
+        let directory = Directory::build(&histories, N - 1, ends)?;
+        Ok(Self {
+            directory,
+            next,
+            counts,
+            groups,
+            history_max,
+            next_max,
+        })
+    }
+
+    pub(crate) fn prune(&mut self, min_count: u64) -> Result<usize, BuildError> {
+        let len = self.len();
+        if !self.entries().any(|(_, count)| count < min_count) {
+            return Ok(0);
+        }
+        let next = Self::from_counts(
+            self.entries()
+                .filter(|&(_, count)| count >= min_count)
+                .collect(),
+        )?;
+        let removed = len - next.len();
+        *self = next;
+        Ok(removed)
     }
 
     pub(crate) fn count(&self, key: [u32; N]) -> Option<u64> {
-        let range = self.bucket(key[0]);
-        let offset = self.keys[range.clone()].binary_search(&key).ok()?;
-        Some(self.counts[range.start + offset])
+        self.context(&key[..N - 1]).count(crate::WordId(key[N - 1]))
     }
 
-    pub(crate) fn prefix<const H: usize>(&self, history: [u32; H]) -> (&[[u32; N]], &[u64]) {
-        let range = self.bucket(history[0]);
-        let keys = &self.keys[range.clone()];
-        let start = keys.partition_point(|key| key[..H] < history[..]);
-        let end = start + keys[start..].partition_point(|key| key[..H] == history);
-        (
-            &keys[start..end],
-            &self.counts[range.start + start..range.start + end],
-        )
+    pub(crate) fn context(&self, history: &[u32]) -> Context<'_> {
+        let range = self.directory.range(history);
+        Context {
+            next: &self.next[range.clone()],
+            counts: View {
+                counts: &self.counts,
+                start: range.start,
+            },
+        }
     }
 
-    fn bucket(&self, first: u32) -> Range<usize> {
-        let bucket = (first >> self.shift) as usize;
-        let Some(&end) = self.bucket_ends.get(bucket) else {
-            return 0..0;
-        };
-        let start = if bucket == 0 {
-            0
-        } else {
-            self.bucket_ends[bucket - 1]
-        };
-        start as usize..end as usize
+    pub(crate) fn groups(&self) -> impl Iterator<Item = ([u32; 4], std::ops::Range<usize>)> + '_ {
+        let mut cursor = 0;
+        std::iter::from_fn(move || self.directory.next_group(&mut cursor))
+    }
+
+    pub(crate) fn entries(&self) -> Entries<'_, N> {
+        Entries {
+            table: self,
+            cursor: 0,
+            position: 0,
+            end: 0,
+            history: [0; 4],
+            remaining: self.len(),
+        }
     }
 }
+
+#[derive(Clone)]
+pub(crate) struct Entries<'a, const N: usize> {
+    table: &'a Table<N>,
+    cursor: usize,
+    position: usize,
+    end: usize,
+    history: [u32; 4],
+    remaining: usize,
+}
+impl<const N: usize> Iterator for Entries<'_, N> {
+    type Item = ([u32; N], u64);
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.remaining == 0 {
+            return None;
+        }
+        if self.position == self.end {
+            let (history, range) = self.table.directory.next_group(&mut self.cursor)?;
+            self.history = history;
+            self.position = range.start;
+            self.end = range.end;
+        }
+        let mut key = [0; N];
+        key[..N - 1].copy_from_slice(&self.history[..N - 1]);
+        key[N - 1] = self.table.next[self.position];
+        let count = self.table.counts.get(self.position);
+        self.position += 1;
+        self.remaining -= 1;
+        Some((key, count))
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.remaining, Some(self.remaining))
+    }
+}
+impl<const N: usize> ExactSizeIterator for Entries<'_, N> {}

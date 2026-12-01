@@ -75,53 +75,58 @@ mod native {
     }
 }
 
-pub(crate) struct HalfWeights {
+pub(super) fn pack(values: &[f32]) -> Option<Vec<u16>> {
     #[cfg(all(
         target_os = "macos",
         target_arch = "aarch64",
         not(feature = "portable-matmul")
     ))]
-    values: Vec<u16>,
+    {
+        native::pack(values)
+    }
+    #[cfg(not(all(
+        target_os = "macos",
+        target_arch = "aarch64",
+        not(feature = "portable-matmul")
+    )))]
+    {
+        let _ = values;
+        None
+    }
 }
 
-impl HalfWeights {
-    pub(super) fn new(values: &[f32]) -> Option<Self> {
-        #[cfg(all(
-            target_os = "macos",
-            target_arch = "aarch64",
-            not(feature = "portable-matmul")
-        ))]
-        {
-            native::pack(values).map(|values| Self { values })
-        }
-        #[cfg(not(all(
-            target_os = "macos",
-            target_arch = "aarch64",
-            not(feature = "portable-matmul")
-        )))]
-        {
-            let _ = values;
-            None
-        }
+pub(super) fn multiply(weights: &[u16], input: &super::Matrix, output: &mut super::Matrix) -> bool {
+    #[cfg(all(
+        target_os = "macos",
+        target_arch = "aarch64",
+        not(feature = "portable-matmul")
+    ))]
+    {
+        native::multiply(weights, input, output)
     }
+    #[cfg(not(all(
+        target_os = "macos",
+        target_arch = "aarch64",
+        not(feature = "portable-matmul")
+    )))]
+    {
+        let _ = (weights, input, output);
+        false
+    }
+}
 
-    pub(super) fn multiply(&self, input: &super::Matrix, output: &mut super::Matrix) -> bool {
-        #[cfg(all(
-            target_os = "macos",
-            target_arch = "aarch64",
-            not(feature = "portable-matmul")
-        ))]
-        {
-            native::multiply(&self.values, input, output)
-        }
-        #[cfg(not(all(
-            target_os = "macos",
-            target_arch = "aarch64",
-            not(feature = "portable-matmul")
-        )))]
-        {
-            let _ = (input, output);
-            false
-        }
+// Every finite binary16 value is exactly representable in binary32.
+pub(super) fn widen(bits: u16) -> f32 {
+    let exponent = (bits >> 10) & 31;
+    let fraction = u32::from(bits & 1023);
+    let magnitude = match exponent {
+        0 => fraction as f32 * (1.0 / 16_777_216.0),
+        31 => f32::from_bits(0x7f80_0000 | (fraction << 13)),
+        e => f32::from_bits(((u32::from(e) + 112) << 23) | (fraction << 13)),
+    };
+    if bits & 0x8000 != 0 {
+        -magnitude
+    } else {
+        magnitude
     }
 }

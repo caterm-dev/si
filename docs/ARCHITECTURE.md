@@ -26,15 +26,43 @@ the pair before packaging. Candidate source spans are relative to the current co
 
 ## Rust conversion
 
-`CandidateEngine` borrows a loaded base resource pair and an optional
-loaded user pair. It indexes both lexicons once and searches them on every
-request for the enabled languages. Lookup index 0 is full Pinyin and
-index 1 is English. Base and user entries share statistical evidence only
-when exact output bytes, primary reading and lookup index agree. Every
-gram lookup uses the IDs of its own lexicon. A newly loaded user snapshot
-can be used by constructing a new engine.
+`CandidateEngine` borrows a base resource pair and optional independent user/app
+pairs. The macOS bridge retains one base engine, including its lookup/correction
+index, incoming gram counts, word totals and written-text segmentation table.
+`user_snapshot` builds a sparse user overlay over that base; `app_snapshot` adds
+an independent app overlay over the current base/user view. Updating user evidence
+replaces the user layer and removes any previous app attachment. Replacing an app
+keeps the current user layer and replaces only the app layer. Neither operation
+retains earlier versions of its replaced layer or rescans/rebuilds the base index.
+The bridge retains the exact immutable resource allocations borrowed by every
+shared table, so derived handles remain valid after source handles close.
+`base_text_index` also shares that base-only segmentation table with background
+Sentence Learning and App Learning ingestion. Those workers prepare only the
+current user/app written-form overlay. Existing offline lexicon-only ingestion
+APIs remain available; they construct their own temporary index. App learning
+handles retain both the shared index and its backing base resource owner.
+Lookup index 0 is full Pinyin and index 1 is English. Primary lookup index,
+reading and exact output bytes pair identities across resources; every gram
+lookup uses IDs from its own lexicon. Independent library calls to `new` still
+construct independent base engines; callers reuse `user_snapshot`/`app_snapshot`
+when replacing evidence over an existing base.
 
-Each immutable engine owns bounded, in-memory lookup and gram-context caches.
+Each lookup overlay contains its own entries plus complete inherited homophone
+and alias groups for affected spellings. Three sorted ranges are merged during
+lookup; the highest overlay replaces an affected group as a whole. Correction,
+completion and abbreviation limits therefore apply jointly in the same order as
+the eager combined index. Global-user and app written-text overlays share one
+base segmentation table, with separate changed forms, totals and normalization.
+Long-lived lookup/segmentation vectors are trimmed after construction.
+
+An `InputSession` retains its model snapshot while composing. After focus loss
+or a direct-input transition, the controller releases an empty session's model
+and preceding-text cache through `releaseInactiveResources`. Active compositions
+are guarded against release. Ordinary `reset` keeps its existing reusable-session
+semantics; the controller supplies the current model before resumed input. This
+also releases old app snapshots' indirect references to prior user layers.
+
+Each immutable resource layer owns bounded, in-memory lookup and gram-context caches.
 Exact lookup, suffix reachability and correction traversal share dictionary
 transition ranges keyed by the parent row range, depth and next byte. Tiny
 ranges are searched directly; larger ranges use up to 8,192 direct-mapped
@@ -49,9 +77,10 @@ The keys are lexicon word IDs; the cached values refer only to the immutable
 gram snapshot. Numeric identity hashing avoids repeated general-purpose
 hashing in the scoring loop; every map hit still checks the complete ID key.
 Candidate/output equality and ordering are unchanged. Concurrent conversions use local computation if a cache is
-busy and never wait for another conversion. A new base/user engine starts
-with empty caches, so resource reloads and deletion cannot reuse old user
-evidence. Preferences, preceding-text adjustments and candidate selection
+busy and never wait for another conversion. Base caches are shared across user
+versions, and an app view shares its current user caches. A replacement user/app
+layer starts with empty caches for that corpus, so resource reloads and deletion
+cannot reuse old user/app evidence. Preferences, preceding-text adjustments and candidate selection
 are evaluated for the current request. Nothing is persisted or logged.
 The lattice and its search paths are still rebuilt per request; incremental
 beam-prefix decoding is not implemented.
@@ -266,19 +295,26 @@ generation can use the ready model. The per-request selection (off, small or lar
 uses the session configuration captured for that candidate request. Switching
 models invalidates outstanding results. Explicit library fixtures can still load
 scorers synchronously before publishing their engine.
-Large stores little-endian binary16
-weights and declares `compute_precision: "fp16"` in its model manifest. On
-Apple Silicon, immutable model-owned packed half weights drive Accelerate BNNS
-matrix multiplication with FP16 operands and FP32 outputs. Layer normalization,
-attention reductions and nonlinearities remain FP32; candidate log
-probabilities accumulate in FP64.
-FP32 source weights remain available for embedding lookup and fallback; this
-is a speed optimization, without a claim of halved resident memory. Packing
-happens during model loading. Each thread owns reusable input/workspace scratch
-released at thread exit, with no address-keyed global weight cache. Failed or
-unrepresentable half operations fall back to FP32. Other platforms and
-`portable-matmul` builds use FP32. Missing manifest precision defaults to FP32,
-so existing bundles retain their compute policy. Each scorer owns its BOS cache.
+Both packaged scorers store little-endian binary16 weights and declare
+`compute_precision: "fp16"`. Immutable `WeightMatrix` storage is separate from
+FP32 activation `Matrix` storage. FP16 file loading keeps matrix weights as
+`u16` bits, including Q/K/V splits and the tied embedding/output projection.
+Each matrix owns either FP16 or FP32 values, never both. Embedding lookup widens
+only the requested rows; positional additions widen individual stored values.
+Small bias and normalization vectors remain FP32. On Apple Silicon, the same
+FP16 weight buffer drives Accelerate BNNS multiplication with FP16 operands
+and FP32 outputs. Layer normalization, attention reductions and nonlinearities
+remain FP32; candidate log probabilities accumulate in FP64.
+Each thread owns reusable input/workspace scratch released at thread exit.
+Failed or unrepresentable half operations, other platforms and `portable-matmul`
+builds use FP32 multiplication after widening at most 64 weight rows per tile.
+This fallback does not retain a second full model. Legacy FP32 files and missing
+manifest precision remain supported; explicit legacy half preparation replaces
+representable FP32 matrices instead of retaining a duplicate. Small's FP16
+resource is a deterministic rounded derivation of the same selected FP32 export,
+with source checksums, attribution and historical FP32 validation retained.
+Precision comparison results are separate from the source model's old reports.
+Each scorer owns its BOS cache.
 The bridge uses the selected scorer and returns the signed adjustment separately from lexical and
 contextual scores. Secure input disables inference, and the engine falls back
 to statistical ordering if the model cannot score the pool. The tracked app
@@ -776,14 +812,22 @@ Text-only lookup resolves a single entry and can enumerate all entries when
 the text has multiple readings. IDs survive compaction and snapshot reload.
 Edit an existing snapshot to preserve its IDs across versions.
 
-Packed snapshots store UTF-8 text, primary readings, and key bytes in
-contiguous buffers.
-Offsets and postings are 32-bit integers. Exact lookup binary searches sorted
-keys and reads their contiguous postings. Prefix lookup starts at the same
-lower bound and streams matching postings in key order. Edits are searchable
-immediately. Compaction folds them into the packed index. File loading
-validates section lengths, UTF-8 boundaries and index order, then keeps the
-packed arrays in memory for queries.
+New snapshots use [SILEX v4](SILEX_FORMAT.md): each lookup index stores a
+shared component trie, a terminal bitmap and continuous candidate-ID blocks.
+Opaque keys are split losslessly on apostrophe bytes, so Pinyin keys share
+syllable paths while other spellings remain exact byte components. Each word's
+primary reading references an existing terminal; there is no second reading
+string. Integer arrays select their widths by actual ranges, including 1/2/4/8
+bytes for counts without reducing the public u64 range. Text, IDs, all readings,
+aliases and raw counts survive re-encoding. Versions 1–3 remain readable.
+
+Opening validates section lengths, UTF-8 boundaries, component and child order,
+trie reachability, terminal references and candidate blocks. It reconstructs the
+existing editable arrays and pending-edit maps. In-memory exact lookup still
+binary searches sorted complete keys; prefix lookup streams from its lower
+bound in byte order. The conversion engine's separate runtime indexes and
+ranking are unchanged. Direct mapped-file queries and application-memory
+savings are future work, not consequences of this physical storage change.
 
 Saving writes one versioned snapshot at a caller-selected path. It replaces
 the previous file after writing and syncing a sibling temporary file, with
@@ -805,24 +849,27 @@ overlapping window in a pre-tokenized sequence. Call the builder separately
 for each sentence or other boundary. Importers supply tokenization and
 `WordId` values from one lexicon file per model.
 
-The model keeps a sorted key table and a count array for each order.
-A small in-memory directory uses the first word ordinal to narrow each exact
-lookup. For repeated candidate queries, a prepared context borrows the
-contiguous rows for one history and looks up each next word within those
-rows. Both lookup paths allocate no heap memory.
+The model keeps grouped native successor IDs, lossless block-packed counts
+and a rebuilt history directory for each order. Dense bigram histories use a
+bounded direct offset table; sparse bigrams and higher orders use deterministic
+hash directories with complete-key collision checks. Prepared contexts borrow
+only their successor slice and count view. Exact and prepared lookup allocate
+no memory and perform no I/O. Ordered iteration reconstructs full tuples from
+the directory without retaining a duplicate full-key table.
 
-A `.sigram` snapshot uses four bytes per word ID and eight bytes per count.
-Version 4 stores the highest serialized order and the row count at each
-order in its header. Snapshots with five-grams use version 4, and snapshots
-through order four retain the earlier layout. CLI-generated gram files
-record a checksum of exact text, primary reading, and lookup index in
-ordinal order through the largest referenced ordinal. The engine uses it
-to detect a mismatch even when two entries share the same text. Appending
-words, changing counts, and adding aliases preserve the pairing.
-Opening the file validates its length, key order, and counts, loads the
-arrays, and rebuilds the lookup directory. The Rust
-benchmark measures snapshot size, warm open, exact hits and misses, and
-queries with prepared histories on synthetic data.
+New saves use [SIGRAM v5](SIGRAM_FORMAT.md). The file stores each history once,
+continuous successor IDs, group ends and fixed blocks of 256 width-selected
+counts. ID/offset arrays choose widths by their actual ranges; every count
+retains the full u64 range. Dense and hash query directories are created at
+load time and are not serialized. Temporary construction history arrays are
+released before the model is exposed. Versions 1–4 remain readable, including
+surface-token and legacy pairing semantics.
+
+CLI-generated gram files retain a checksum of exact text, primary reading and
+lookup index in ordinal order through the largest referenced ordinal. Physical
+re-encoding does not change that identity check. Appending words, changing
+counts and adding aliases preserve the pairing; rebuilding IDs requires new
+matching grams. This storage change does not alter statistical scoring.
 
 Offline pruning filters rows below a caller-supplied count in one order.
 It validates the paired lexicon before filtering, rebuilds the affected
@@ -839,13 +886,13 @@ with `corpus build --han` before adding more character observations.
 
 ## Interface localization
 
-`mac/SI/Localization/Resources/{en,zh-Hans}.lproj/Localizable.strings` provides the same English source keys and Simplified Chinese translations to SwiftUI and AppKit. **System → UI → Display language** offers Follow System (default), Simplified Chinese and English. `InterfaceLanguageSettings` persists the independent `ui.displayLanguage` preference in standard app defaults; it does not modify macOS `AppleLanguages` or conversion/consent preferences. `InterfaceLanguageSettings` lives in `SILocalization` as a main-actor observable model. Changing its language immediately updates the cached interface bundle and SwiftUI locale together. Main-actor `L10n` helpers read that observable bundle, so dynamic labels and search results update alongside SwiftUI literal labels without rebuilding view identity or discarding sheet/editing state. Follow System uses native macOS app-language negotiation with `en` as the development language; invalid saved values also follow the system. SwiftUI roots pass this locale to their sheets and controls; `L10n` resolves dynamic labels, errors and format arguments. The package builds the same helper/resources as `SILocalization`, using `Bundle.module` for tests. A main-actor change notification refreshes AppKit window titles and the client-local candidate presentation without regenerating candidates, reading host text or changing selection. Candidate row caches include the localization bundle, preventing unchanged candidates from retaining stale descriptions. Saved status/error messages retain source keys or typed arguments and translate when displayed, so existing messages also follow language changes. The selected language is persisted immediately and needs no restart. No input mode or keystroke shortcut is introduced.
+`mac/SI/Localization/Resources/{en,zh-Hans}.lproj/Localizable.strings` provides the same English source keys and Simplified Chinese translations to SwiftUI and AppKit. **Appearance → Display language** offers Follow System (default), Simplified Chinese and English. `InterfaceLanguageSettings` persists the independent `ui.displayLanguage` preference in standard app defaults; it does not modify macOS `AppleLanguages` or conversion/consent preferences. `InterfaceLanguageSettings` lives in `SILocalization` as a main-actor observable model. Changing its language immediately updates the cached interface bundle and SwiftUI locale together. Main-actor `L10n` helpers read that observable bundle, so dynamic labels and search results update alongside SwiftUI literal labels without rebuilding view identity or discarding sheet/editing state. Follow System uses native macOS app-language negotiation with `en` as the development language; invalid saved values also follow the system. SwiftUI roots pass this locale to their sheets and controls; `L10n` resolves dynamic labels, errors and format arguments. The package builds the same helper/resources as `SILocalization`, using `Bundle.module` for tests. A main-actor change notification refreshes AppKit window titles and the client-local candidate presentation without regenerating candidates, reading host text or changing selection. Candidate row caches include the localization bundle, preventing unchanged candidates from retaining stale descriptions. Saved status/error messages retain source keys or typed arguments and translate when displayed, so existing messages also follow language changes. The selected language is persisted immediately and needs no restart. No input mode or keystroke shortcut is introduced.
 
 Localization stays outside `SICore`. Stable language identifiers, core display-name/label metadata, candidate identity, ordering and exact commit bytes are unchanged. Settings localizes the core language/punctuation descriptions at presentation; `CandidateDescription` derives localized candidate labels from structured metadata. User text, phrase codes, application names/identifiers and archive contents are never treated as translation keys. E/C/A punctuation badges keep their existing identifiers while tooltips and accessibility descriptions are translated. No input or personal data is added to localization resources.
 
 ## Interface appearance
 
-`mac/SI/Appearance` supplies the shared main-actor `AppearanceSettings` model and typed System/Dark/Light preference. The Swift package builds it as `SIAppearance`, independently of conversion, storage and localization. **System → UI → Appearance → Color scheme** persists `ui.appearance` in standard app defaults; missing or invalid values follow the system. Startup applies the saved preference, and changes immediately set `NSApplication.appearance` to nil, Dark Aqua or Aqua. A nil override lets AppKit continue tracking system changes, including automatic mode. SwiftUI hosting windows, sheets and native controls inherit the application's effective appearance.
+`mac/SI/Appearance` supplies the shared main-actor `AppearanceSettings` model and typed System/Dark/Light preference. The Swift package builds it as `SIAppearance`, independently of conversion, storage and localization. **Appearance → Theme → Color scheme** persists `ui.appearance` in standard app defaults; missing or invalid values follow the system. Startup applies the saved preference, and changes immediately set `NSApplication.appearance` to nil, Dark Aqua or Aqua. A nil override lets AppKit continue tracking system changes, including automatic mode. SwiftUI hosting windows, sheets and native controls inherit the application's effective appearance.
 
 Each nonactivating `CandidatePanel` also applies the preference explicitly and listens for appearance changes. Its existing dynamic AppKit colors and effective-appearance redraws update backgrounds, text, selection, badges, outlines and the AI row without rebuilding rows, regenerating candidates, changing selection/page/anchor or reading host text. System removes the panel's explicit override. Appearance preferences do not alter languages, personal data, consent or the host application's appearance.
 
@@ -977,9 +1024,9 @@ Return consumed during SI composition submits exact remaining spelling to the fi
 
 `si_engine_load_app` reads through `AppDataSnapshot` under the existing publication/recovery lock, then attaches the valid pair to `SIEngine::app_snapshot`. `CandidateEngine::app_snapshot` shares the resident base/user lookup, correction index, incoming gram counts, corpus totals and written-text tables through `Arc`. Base/user gram-context memos are shared separately from each app’s memo, preventing numeric app-ID collisions. The selected neural-model slot and immutable resources are shared too; an app decoder stays valid after the source handle closes. `CandidateEngine::with_app`/`with_app_config` build a resident pair and use the same attachment path for library callers. App counts are not copied into either global resource. Lookup pairs exact primary index/reading/output identities across all three resources, retaining distinct IDs and unique lookup aliases. App-only edges enter the bounded lattice, and base/personalized beams remain separate. Scoring keeps independent app histories, continuation caches, completion bounds and preceding-field segmentation. App word IDs are never interpreted by another gram file.
 
-App attachment visits only the app lexicon and related resident spelling groups. `lookup::Rows` streams two sorted prefix ranges without materializing a combined dictionary or the request’s full match list. Sparse replacement groups include all resident homophones for affected spellings and lookup aliases, then use the same correction selection limits and traversal budgets as an eager combined index. Abbreviation limits merge resident/app evidence using the original lexical counts before truncation. Parent lookup and correction caches remain immutable apart from thread-safe dictionary-only memoization and `OnceLock` initialization; the native bridge prepares corrections before publishing its resident engine.
+App attachment visits only the app lexicon and related resident spelling groups. `lookup::Rows` streams three sorted prefix ranges without materializing a combined dictionary or the request’s full match list. Sparse replacement groups include all resident homophones for affected spellings and lookup aliases, then use the same correction selection limits and traversal budgets as an eager combined index. Abbreviation limits merge resident/app evidence using the original lexical counts before truncation. Parent lookup and correction caches remain immutable apart from thread-safe dictionary-only memoization and `OnceLock` initialization; the native bridge prepares corrections before publishing its resident engine.
 
-The app’s written-text segmenter shares the resident base table and indexes only new/changed forms. Its smoothing denominator includes the same bounded app pseudo-counts as eager segmentation. Inherited matching forms use the original division/log operation with the app denominator, avoiding rounding changes from a log-offset shortcut that can reorder tied histories. No base/user table is rescanned or resorted during attachment. Global-user snapshot changes create a new resident pair; per-client composition and preceding-text cache ownership remain independent, and each app context has a fresh cache identity.
+The app’s written-text segmenter shares the resident base table and indexes only new/changed forms. Its smoothing denominator includes the same bounded app pseudo-counts as eager segmentation. Inherited matching forms use the original division/log operation with the app denominator, avoiding rounding changes from a log-offset shortcut that can reorder tied histories. No base/user table is rescanned or resorted during attachment. Global-user snapshot changes replace only the user overlay over the shared base; per-client composition and preceding-text cache ownership remain independent, and each app context has a fresh cache identity.
 
 App unigram probabilities interpolate upward from the existing base/user unigram with `w = app_unigram_boost_weight_limit * app_total / (app_total + app_unigram_prior_count)`. App grams boost the existing transition probability with `w = min(mass / (mass + app_word_gram_prior_count), app_word_gram_weight_limit)`. Both apply `p + w * max(p_app - p, 0)`. Matching app gram orders compete against the same existing prior and use the largest result, without stacking their boosts. Build-time defaults are respectively `0.3`, `64`, `16`, `0.3` under `[statistical_scoring]`; they are initial conservative settings, not validated quality targets. Raw counts, language identities and exact output bytes remain independent. Explicit Personal Learning correction priority, prefix consumed-span scoring, original literals, language enablement and neural reranking contracts are preserved.
 
@@ -996,6 +1043,8 @@ Entry deletion verifies the saved revision and selected exact identity under tha
 `AppLearningContext` contains only the weak active IMK client, its bundle identity and an invalidation generation. It is updated through existing main-thread controller callbacks without sharing composition or candidate state. A sampling request must match the foreground process, launch identity and Window Server window, and it excludes SI, secure input and the actual IMK client's direct-input rule. Client/settings/language generations, AX trust and window identity are checked during capture and before storage. Focused secure fields abort; other secure/hidden elements and all button/menu/toolbar subtrees, including inline buttons, are excluded. Reads use exposed AX values, paragraph/style/list structure and normal child order; they do not invoke actions, parameterized attributes, OCR or screenshots. `AppLearningTextContent` preserves nonblank `AXValue` bytes and, only for `AXStaticText`, falls back to the first nonblank `AXTitle` or `AXDescription` in that order. This accommodates native providers that expose static body text through an accessible name. It never concatenates value/title/description or uses `AXHelp`/role descriptions. Editable fields and other roles retain value-only reads, and excluded/hidden/secure nodes are rejected before this helper is called. Unsupported/no-value attributes remain absent; genuine AX errors still reject the complete capture rather than silently producing a partial snapshot. `SIAppLearning` compiles this same capture/helper implementation for Swift package regression tests, without the app lifecycle or IMK server. AX failures and limits reject the complete sample. Generic/custom host AX coverage remains unproven. AX traversal uses an explicit work stack and pages children without imposing node, depth, child or paragraph-count quotas; cancellation, state validation, cycle detection and per-call messaging timeouts still apply. The `[app]` section of `config/si.conf` supplies `max_order = 4`, `max_snapshot_bytes = 524288` and `max_model_bytes = 67108864`. `SiConfig.app` exposes validated immutable `AppLearningConfig`; a missing whole section inherits embedded defaults, while a supplied section requires all three keys. Sessions capture the configuration on open; new observations count orders two through the configured maximum, preserving existing counts at other orders. The app uses build-time embedded defaults, requiring rebuild/reinstall after edits. The configured snapshot byte limit is exposed through the C ABI and shared by Swift capture/storage. Separate app-count, word-count and gram-count caps are absent; the three fixed model files share the configured model-byte limit. Oversized updates automatically prune to the configured limit before publication; lowering the limit also prunes an existing valid model on its next enabled open.
 
 Rust `resources::user::app::AppLearningSession` retains one previous paragraph snapshot per app. An exact-text multiset subtracts occurrence counts present in the preceding snapshot, and the shared user-ingestion pipeline appends only the remaining paragraphs to the existing app-local model. Reordering alone adds nothing; changed paragraphs append new observations without retracting previous contributions. Capacity pruning can evict statistics. A complete empty snapshot clears the comparison. There is no LCS, edit replacement, per-paragraph contribution history, window/document key or source-history cache. An occurrence absent from the immediately preceding snapshot can count again when it reappears. The one previous snapshot is bounded only by the configured UTF-8 source-byte limit (512 KiB by default); oversized snapshots are skipped without replacing it, and restart/off resets it. Neither base files nor the global user model is changed; immutable app snapshots join conversion through the read-only attachment path above.
+
+App ingestion uses a Chinese-only policy over the shared segmentation path; global user/Sentence Learning ingestion remains unchanged. Only all-Han vocabulary with a primary Pinyin index is retained. Known English, unknown ASCII words, isolated letters, email and web addresses break gram runs rather than joining Chinese words across omitted spans. App models therefore contain neither English vocabulary nor English/mixed gram rows. On enabled session open, valid legacy pairs are filtered and published through the same transaction with an incremented revision and zero source paragraphs; surviving counts/readings/aliases remain exact, word IDs are remapped, and any row referencing a removed word is discarded intact. `AppDataSnapshot::into_resources` applies the same filtering in memory for conversion before a sampling session opens; ordinary inspection and conversion loading do not rewrite saved files.
 
 `Lexicon::retain` and `prune_to_bytes` rebuild surviving primary identities and aliases, preserving exact bytes/counts and returning an old-to-new word-ID map. IDs remain stable across ordinary additions/compaction; pruning can change them. Serialized-size helpers in `si-lexicon` and `si-gram` use the current file layout without file I/O. The reusable `resources::prune_model_to_bytes` validates the pair, removes lowest-count gram rows (ties: higher order, then row order), then prunes lowest-count words if the dictionary alone still exceeds the budget (ties: lower old ID). Word pruning occurs only after all gram rows are exhausted, so there are no surviving references to remap. Surviving gram counts and surface-token mode are preserved, and the result is rebound to the paired lexicon. Shared lookup-key bytes are charged only when their final posting disappears. App publication reserves metadata bytes, prunes before writing, regenerates metadata counts, and checks the actual combined file length before arming publication. Opening an oversized valid model publishes a trimmed revision with zero source paragraphs; any already-armed transaction is completed/validated first even if configuration limits have since decreased. Corrupt models are not silently pruned or rebuilt.
 

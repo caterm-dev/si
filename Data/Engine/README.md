@@ -46,3 +46,17 @@ its word grams, then replace and validate the pair together. Incremental imports
 preserve existing word IDs. Generated exports, review CSVs and lock files remain ignored.
 Local user dictionaries and profiles belong in ignored paths such as
 `.build/si-data/`.
+
+New dictionary saves use [SILEX v4](../../docs/SILEX_FORMAT.md). To re-encode
+an existing base without changing its word IDs, vocabulary, counts or paired
+grams, use `si-cli lexicon repack main.silex main-v4.silex` with a new output,
+then validate the pair. Passing the same source and output path upgrades it
+atomically under the normal writer lock. Reading an older snapshot alone does
+not rewrite it. Older SI executables cannot open a v4 file.
+
+New gram writes use [SIGRAM v5](../../docs/SIGRAM_FORMAT.md). A fresh corpus
+build/ingest writes grouped compact data and the engine constructs its query
+directory when opening it. Runtime hash slots are not stored in the file.
+Versions 1–4 remain readable, but older executables cannot open v5. Rebuild the
+gram resource together with a freshly rebuilt lexicon when word IDs change;
+this code change does not automatically replace the current base resources.

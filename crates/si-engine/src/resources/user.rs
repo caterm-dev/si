@@ -13,6 +13,7 @@ use si_lexicon::{IndexId, Lexicon};
 
 use super::{EngineResources, GramOrder, GramSizes, SiConfig, learn};
 use crate::pinyin::word_reading;
+use crate::segmentation::Segmenter;
 
 pub use super::learning_config::UserLearningConfig;
 
@@ -91,6 +92,40 @@ impl UserModelStore {
         sentences: impl IntoIterator<Item = io::Result<S>>,
         max_order: GramOrder,
     ) -> io::Result<UserImport> {
+        self.ingest_indexed(base, None, batch_id, sentences, max_order)
+    }
+
+    /// Reuse the conversion engine's base-only written-text index on a storage
+    /// worker. Only the current user's changed forms are prepared for ingestion.
+    pub fn ingest_with_base_index<S: AsRef<str>>(
+        &self,
+        base_index: &Segmenter<'_>,
+        batch_id: &str,
+        sentences: impl IntoIterator<Item = io::Result<S>>,
+    ) -> io::Result<UserImport> {
+        let base = base_index.base_lexicon().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a base-only text index",
+            )
+        })?;
+        self.ingest_indexed(
+            base,
+            Some(base_index),
+            batch_id,
+            sentences,
+            SiConfig::default().user_max_order,
+        )
+    }
+
+    fn ingest_indexed<S: AsRef<str>>(
+        &self,
+        base: &Lexicon,
+        base_index: Option<&Segmenter<'_>>,
+        batch_id: &str,
+        sentences: impl IntoIterator<Item = io::Result<S>>,
+        max_order: GramOrder,
+    ) -> io::Result<UserImport> {
         if !snapshot::valid_batch_id(batch_id) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -109,7 +144,11 @@ impl UserModelStore {
                 ..UserImport::default()
             });
         }
-        let report = ingest::observe(&mut state, base, sentences, max_order)?;
+        let report = if let Some(index) = base_index {
+            ingest::observe_indexed(&mut state, base, Some(index), sentences, max_order)?
+        } else {
+            ingest::observe(&mut state, base, sentences, max_order)?
+        };
         if report.sentences != 0 {
             state.batches.insert(batch_id.to_owned());
             profile.publish(active, &mut state)?;

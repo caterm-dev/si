@@ -15,6 +15,16 @@ For Rust changes, run the [Cargo checks](README.md#rust-engine-workspace).
 Use `si-cli` in the same guide for local Rust lexicon and corpus imports.
 Use synthetic data for the performance benchmark.
 
+New gram saves use [SIGRAM v5](docs/SIGRAM_FORMAT.md), with grouped disk storage
+and runtime direct/hash directories. Preserve exact u64 counts, word-ID pairing,
+ordered iteration, old-profile reads and capacity checks when changing this
+format. Compressed row sizes are not a fixed per-order constant.
+
+New dictionary saves use [SILEX v4](docs/SILEX_FORMAT.md). Legacy snapshots
+remain readable and can be re-encoded with `si-cli lexicon repack <source>
+<output>`. Preserve complete snapshot exports when validating format changes;
+matching file sizes or word counts alone does not prove data equivalence.
+
 For dictionary changes, edit `Data/Chinese/*.csv` and `Data/English/*.csv`.
 Keep the `text,reading,weight` header and explicit nonnegative integer counts;
 repeated exact identities sum across all files in the import. Use
@@ -49,9 +59,11 @@ Validate the pair with `si-cli check-resources` after updates.
 Review snapshot changes together with their
 vocabulary or corpus changes and existing source notices.
 
-The selected small character scorer's FP32 inference bundle is tracked in
+The selected small character scorer's FP16 inference bundle is tracked in
 `Data/RerankerSmall/` with its checkpoint identity and selected-source notices.
 Keep its weights, tokenizer metadata and provenance together when updating it.
+Use `scripts/convert-reranker-fp16.py` on a verified FP32 resource bundle to
+reproduce the FP16 derivation; preserve source checksums and report ranking changes.
 
 Keep maintained [Pinyin training CSVs](llm/pinyin_to_text/data/README.md) and their provenance declarations in Git.
 

@@ -631,15 +631,17 @@ not establish live ChatGPT, browser or other host compatibility.
 ## Settings navigation
 
 1. Open **SI Settings…** from the input menu. Confirm **Typing** opens first and shows the language switches and composition controls.
-2. Use the sidebar with the mouse and keyboard. Confirm selection and the page heading agree, the detail pane scrolls independently, and switching pages starts at the heading. Search for “punctuation”, “export”, “screen recording” and “标点” in the corresponding interface languages. Check a search with no matches, clear it with Escape or the clear button, and verify the full sidebar returns.
+2. Use the sidebar with the mouse and keyboard. Confirm selection and the page heading agree, the detail pane scrolls independently, and switching pages starts at the heading. **Appearance** (**界面** in Simplified Chinese) has its own section outside **System**, with display language and theme controls. Its standalone sidebar entry must not repeat the same section heading above itself. Search for “punctuation”, “export”, “screen recording” and “标点” in the corresponding interface languages. Check a search with no matches, clear it with Escape or the clear button, and verify the full sidebar returns.
 3. Visit Personal Phrases, Personal Learning and Input History. Confirm each management sheet opens and closes, each consent switch is independent, and canceling clear confirmations and export panels leaves stored data intact. Use synthetic data. Check the two experimental permission statuses and the update availability in **About SI**.
 4. Repeat in English and Simplified Chinese at the minimum window size, in light and dark appearances and with Increase Contrast. With VoiceOver, confirm the sidebar selection, page and group headings, control labels and switch values are announced. Check keyboard focus on returning from management sheets.
 
 ### Display language
 
+On November 30, 2026, the standalone Appearance/界面 sidebar revision passed the unsigned Debug build and all four localization tests. The full Swift run still reported 46 existing issues (including eight known issues). Isolated 760×520 English dark and Simplified Chinese light snapshots were visually inspected for the independent entry, matching page heading and Language/Theme groups. No installation, native keyboard or VoiceOver check was performed.
+
 Run `./scripts/test.sh --filter 'InterfaceLanguageSettingsTests|LocalizationTests|CandidateDescriptionTests'` for live observable bundle/locale changes, language persistence, invalid-value fallback, matching translations/format arguments, candidate cache relocalization, unchanged input-language/consent settings and exact user-text preservation.
 
-Open **System → UI** and find **Display language** with **Follow System**, **中文（简体）** and **English**. Select each option using the keyboard and mouse. The default is Follow System; every choice is saved and applied immediately, with no restart reminder. Keep Settings open while switching repeatedly, then close/reopen it and confirm the last choice remains selected. Check the sidebar, search, dynamic labels, existing error/status messages, window title, open management sheets and Saved App Data windows. Follow System must immediately restore macOS app-language negotiation (including English fallback for unsupported preferences). Reopen the input menu and verify its labels. During a synthetic composition, verify candidate tooltips/accessibility text relocalize even when candidate identity and content are unchanged; spelling, exact output bytes, selection, page and AI request state must remain intact. Display changes must leave input languages, direct-input rules, learning/history consent and saved personal data unchanged. Repeat at minimum window size in light/dark appearance, with keyboard navigation and VoiceOver. Native installed input-menu/host and VoiceOver checks remain manual.
+Open **Appearance** and find **Display language** with **Follow System**, **中文（简体）** and **English**. Select each option using the keyboard and mouse. The default is Follow System; every choice is saved and applied immediately, with no restart reminder. Keep Settings open while switching repeatedly, then close/reopen it and confirm the last choice remains selected. Check the sidebar, search, dynamic labels, existing error/status messages, window title, open management sheets and Saved App Data windows. Follow System must immediately restore macOS app-language negotiation (including English fallback for unsupported preferences). Reopen the input menu and verify its labels. During a synthetic composition, verify candidate tooltips/accessibility text relocalize even when candidate identity and content are unchanged; spelling, exact output bytes, selection, page and AI request state must remain intact. Display changes must leave input languages, direct-input rules, learning/history consent and saved personal data unchanged. Repeat at minimum window size in light/dark appearance, with keyboard navigation and VoiceOver. Native installed input-menu/host and VoiceOver checks remain manual.
 
 On November 30, 2026, the live display-language follow-up passed the unsigned Debug app build, localization plist validation and all ten related settings/localization/candidate-description tests. The full Swift run reported the same 46 issues (including eight known issues) in Input History restore, candidate presentation and vocabulary/ranking; it did not pass. An isolated renderer kept one hosting view and window alive while switching English → Simplified Chinese → Follow System. Its 760×520 light/dark snapshots were visually inspected; dynamic labels, native SwiftUI strings, the picker and the AppKit window title changed immediately, including returning to English and Chinese system preferences. It did not start an IMK server, read host text or change SI preferences. No installation, native input-menu/host interaction, keyboard or VoiceOver verification was performed.
 
@@ -647,7 +649,7 @@ On November 30, 2026, the live display-language follow-up passed the unsigned De
 
 Run `./scripts/test.sh --filter 'AppearanceSettingsTests|CandidateAppearanceTests|LocalizationTests'`. Synthetic fixtures cover default/invalid System fallback, saved overrides at startup, immediate application and clearing of overrides, unchanged language/consent preferences, and one retained candidate panel switching Light → Dark → System in compact/expanded layouts. They compare actual rendered background brightness and verify candidate rows, exact text, selected item, numbering, expansion, frame and nonactivating behavior. Set `SI_APPEARANCE_SNAPSHOT_DIRECTORY="$PWD/.build/appearance-snapshots"` on that command to retain candidate PNGs.
 
-Open **System → UI → Appearance** and use the keyboard and mouse to choose System, Dark and Light. Settings, open management sheets/data windows and the candidate panel must change immediately and retain the saved choice after reopening/relaunch. In System mode, change macOS appearance and check that both Settings and a candidate panel follow without reselecting the setting. Repeat with automatic system appearance, light/dark host apps, Chinese/English UI, Increase Contrast and VoiceOver. Check selected/unselected text, punctuation E/C/A badges, source indicators, expansion controls and the AI row in compact and expanded candidate layouts. Appearance changes must preserve composition/caret, candidate/page selection, anchor, current AI request and exact commit bytes, and must not activate the candidate panel or change the host's theme. Native automatic system switching, host typing, keyboard and VoiceOver checks remain manual.
+Open **Appearance → Theme** and use the keyboard and mouse to choose System, Dark and Light. Settings, open management sheets/data windows and the candidate panel must change immediately and retain the saved choice after reopening/relaunch. In System mode, change macOS appearance and check that both Settings and a candidate panel follow without reselecting the setting. Repeat with automatic system appearance, light/dark host apps, Chinese/English UI, Increase Contrast and VoiceOver. Check selected/unselected text, punctuation E/C/A badges, source indicators, expansion controls and the AI row in compact and expanded candidate layouts. Appearance changes must preserve composition/caret, candidate/page selection, anchor, current AI request and exact commit bytes, and must not activate the candidate panel or change the host's theme. Native automatic system switching, host typing, keyboard and VoiceOver checks remain manual.
 
 On November 30, 2026, the appearance revision passed the unsigned Debug build, localization plist validation and all seven focused appearance/localization tests (including both compact/expanded panel cases). The full Swift run completed with the existing 46 issues (including eight known issues) in Input History restore, presentation ordering and vocabulary/ranking; it did not pass. Visually inspected synthetic candidate PNGs cover selected/unselected text, mixed/literal content, punctuation badges and the AI row in both layouts and appearances. An isolated production-UI renderer switched one retained Settings window through Light/Dark/System in English and Simplified Chinese at 760×520, using actual AppKit appearance inheritance. No installation, IMK server, real host text, automatic system scheduling, native keyboard or VoiceOver verification was performed.
 
@@ -721,7 +723,75 @@ System permission dialogs, revocation, Settings keyboard/VoiceOver and live appe
 
 After removing the temporary inspection tools, the Debug app build and localization/App Learning settings/storage suites passed. The full Swift run still reported ranking/vocabulary expectations and the Input History restore-tool failure. No installation or native input-menu verification was performed.
 
+## Shared base and incremental user/app indexes
+
+Run `cargo test --locked --workspace`, `cargo fmt --all -- --check`,
+`cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`./scripts/test.sh` and `./scripts/build.sh`. The focused Swift check is
+`./scripts/test.sh --filter 'RustConversionIntegrationTests|RankingModelLoadingTests|AppLearningSettingsTests|SentenceLearningSettingsTests|InputSessionTests|DeferredCandidateTests'`.
+
+Rust regressions compare sparse user/app versions with the eager combined index
+for dense homophones and corrections, aliases, whole/prefix/mixed candidates,
+preview/full search, all enabled-language combinations, exact source boundaries,
+preceding-text scoring and a cache shared across replacements. Additional checks
+verify one shared base table, sparse storage, concurrent old/new conversions,
+replacement/clear dropping earlier layers, and C ABI handle ownership after the
+source and previous user handles close. Shared-index ingestion is compared with
+the original ingestion path across repeated user/app updates, including exact
+saved word identities/counts and byte-identical gram files; app learning handles
+share the base text index and remain usable after source-handle release. Swift
+checks verify that an active
+composition keeps its model and candidates, while an idle session releases its
+model and can resume with current configuration.
+
+A temporary Release-mode counting-allocator harness compared the pre-change and
+shared-index implementations with the same public base resources: a
+105,007,315-byte lexicon (1,336,508 entries) and 67,010,360-byte gram file.
+All user/app data was synthetic. Each 1,000-word overlay contained 500 paired
+base entries, 500 synthetic ASCII entries and generated word grams. No private
+profile or live host text was loaded. Values below are live requested Rust heap
+bytes in MiB, not Activity Monitor footprint, RSS, latency or whole-app memory;
+frameworks, allocator rounding/retention and neural weights are excluded.
+
+| Retained state | Previous | Shared base |
+| --- | ---: | ---: |
+| Base resources and engine, correction index prepared | 536.09 | 402.63 |
+| Base plus one-word user snapshot | 1,020.11 | 402.63 |
+| Base plus 1,000-word user and 1,000-word app | 1,020.58 | 403.23 |
+| Same state after synthetic conversion requests | 1,022.47 | 406.00 |
+
+Retaining five additional user versions over the shared base added 0.89 MiB in
+this fixture; releasing them restored the previous allocation level. Ingesting
+one synthetic sentence into an empty user profile added a temporary peak of
+183.38 MiB with eager segmentation and 0.02 MiB with the shared base text index.
+After ingestion and release of all engines/resources, about 0.01 MiB remained
+in process-global language helpers. These numbers do not establish memory use for arbitrary large or homophone-dense
+private models, or the memory of an installed app.
+
+On December 1, 2026, the Rust workspace tests, Cargo formatting, strict
+workspace/all-target Clippy and unsigned Debug app build passed. The focused
+Swift run passed 51 tests. The full Swift run reported 46 issues (including eight
+known issues) in the previously documented Input History restore, presentation
+ordering and vocabulary/ranking cases; it did not pass. No installation,
+input-method restart or live host/VoiceOver verification was performed.
+
+On an intentionally installed build, use synthetic text in TextEdit and a second
+host. Alternate apps and fields, update/delete/clear user and app entries, and
+exercise aliases, prefixes, correction, Space/number/mouse, Return, Escape and
+shortcuts. Verify current candidates after each update, no stale selection or
+restored cancelled composition, and exact marked-text/caret behavior. Observe
+memory through repeated learning updates and focus changes: old idle sessions
+must not retain previous models or multiply the base indexes. Do not infer
+runtime compatibility or an installed-memory improvement from the harness alone.
+
+
 ## App Learning
+
+The December 1, 2026 Chinese-only App Learning change passed `cargo test --workspace --locked`, `cargo fmt --all -- --check` and strict workspace/all-target Clippy. No Swift source changed for this task; no app build, installation or native host/AX verification was performed.
+
+Run `cargo test --locked -p si-engine resources::user::app` for Chinese-only app ingestion and legacy-pair cleanup. Fixtures cover known/cased English, unknown English/Pinyin runs, isolated letters, email and URLs as gram boundaries, pure-English samples producing no words/grams, shared/eager segmentation parity, surviving Chinese counts/aliases and remapped gram orders two through five. Legacy conversion filtering leaves saved bytes unchanged; enabled session open publishes cleanup once. Global user/Sentence Learning English ingestion remains covered by its existing tests.
+
+After a requested rebuild/install, capture synthetic `甲乙 hello 丙丁` and pure-English text through App Learning. Inspect the pair: only Chinese vocabulary/grams should remain, with no `乙 / 丙` adjacency across English. Check a legacy pair before and after an enabled sampling-session open, including stale detail-window deletion refresh. Native AX capture, host conversion and Settings accessibility still require manual verification.
 
 The November 30, 2026 shared-index follow-up passed the Rust workspace tests, Cargo formatting, strict workspace/all-target Clippy, 33 focused Swift App Learning/Sentence Learning/localization tests and the unsigned Debug app build. Four Rust engine regressions compare the sparse and eager paths across corrections with over 128 homophones, aliases, abbreviation limits, mixed/whole/prefix requests, disabled languages, context, exact source spans, written-text segmentation and tied history scores. They also alternate app snapshots with conflicting grams and equal numeric IDs, share a preceding-text cache, query concurrently and release the resident engine. A bridge regression closes the source handle before converting through the derived app handle. The full Swift run still reported the previously recorded 46 issues (including eight known issues) in history restore, presentation ordering and vocabulary/ranking; it did not pass. Installed host typing, keyboard/VoiceOver and native appearance were not verified, and SI was not installed or restarted.
 
@@ -895,17 +965,82 @@ For the independent static landing page, use the build, browser, localization, a
 
 ## Offline corpus and ranking checks
 
-The bundled Large model selects mixed-precision projections through
-`compute_precision: "fp16"`. Run `cargo test --locked -p si-neural --lib`
-for model/thread ownership, native half operands, FP32 outputs, activation-row
-copies and FP32 fallback for out-of-range half activations. Also run
-`cargo test --locked -p si-neural --lib --features portable-matmul` to check the
-portable fallback. Small and manifests without an explicit precision retain
-FP32 computation. For a Large update, compare the same synthetic regression
-queries and model bytes against a temporary manifest with
-`compute_precision: "fp32"`, checking per-query reference rank and first choice,
-Top-1/3/5 and MRR. Measure warmed resident scoring and full native conversion
-separately. Host UI and live model switching still require the checks above.
+Both bundled models now use FP16 matrix storage and select mixed-precision
+projections through `compute_precision: "fp16"`. Run
+`cargo test --locked -p si-neural --lib` for single-representation loading,
+model/thread ownership, Q/K/V splits, signed zero/subnormal decoding, nonfinite
+rejection, native half operands, FP32 outputs and embedding-row independence.
+The tiled fallback regression crosses two 64-row tile boundaries and checks
+multiple activation rows, including values outside the FP16 range. Also run
+`cargo test --locked -p si-neural --lib --features portable-matmul` for the
+portable fallback. Legacy manifests without an explicit precision still select
+FP32 computation. Bias/normalization vectors and runtime states remain FP32;
+FP16 matrices never retain a complete widened FP32 copy.
+
+`scripts/convert-reranker-fp16.py` derives a new bundle from a verified FP32
+resource bundle without changing model architecture, checkpoint or source
+attribution. Its tests reject invalid hashes/nonfinite/overflowing values,
+preserve the source and existing destinations, validate signed zero and rounding,
+and distinguish original FP32 validation from new FP16 validation. Run
+`python3 -m unittest discover -s Tests/ScriptTests -p 'test_convert_reranker_fp16.py' -v`
+and `python3 -m unittest discover -s Tests/RankingEvalTests -v`.
+Resource checks require `weights.f16` for both packaged scorers and reject stale
+`weights.f32`; incremental preparation removes old weight files before copying.
+The original standalone FP32 exporter remains available for comparison and
+Pinyin experiments. Follow [Small regeneration](../Data/RerankerSmall/README.md#validation-and-regeneration)
+to recover the verified source at its pinned Git revision and reproduce conversion.
+
+On December 1, 2026, a saved pre-change Release binary and complete FP32 Small
+bundle were compared with the new runtime and FP16 derivation on the unchanged
+current evaluation files. The 543 context-free and 442 contextual fixed pools,
+plus 442 context-ablated controls, had zero first-choice or complete-order changes.
+Maximum absolute returned-score deltas were 0.008741, 0.005375 and 0.003642,
+respectively; context-free Top-1 stayed 384/543, contextual Top-1 306/442, and
+paired contextual Top-1 87/221. These are authored fixed-pool measurements,
+not representative input-method accuracy or model improvement.
+
+The production CLI was also compared using both languages, the same paired
+public main resources, correction enabled and no user profile. Across 1,002
+full conversions (the 985 ranking queries plus 17 native window regressions),
+all first choices and candidate sets matched. Six lower-order swaps occurred:
+
+| Query | Full-list positions swapped |
+| --- | --- |
+| `free-114` | 13 / 14 |
+| `free-424` | 11 / 12 |
+| `free-472` | 8 / 9 |
+| `ctx-011-b` | 10 / 11 |
+| `ctx-053-b` | 19 / 20 |
+| `ctx-198-b` | 12 / 13 |
+
+All 1,002 window lists were compared separately. Only `ctx-011-b` changed:
+positions 9/10 swapped `隸` and `逮`; `带` remained first. The supplied-pool
+native App adjustments changed by at most 0.009543 bits. Large's adjustment
+values were byte-identical across all 985 supplied pools; its 17 full/native
+window regression lists were unchanged. No weights, tokenizer, search/ranking
+parameters, reference labels or query pools were tuned in response to results.
+Small's FP32-to-FP16 rounding is the explicitly requested artifact change;
+Large's existing FP16 model bytes are unchanged. Local detailed reports are under
+`.build/model-fp16-reports/`, including source/binary/resource identities and
+per-case changes.
+
+An isolated arm64 Release counting allocator measured model-only live heap
+allocations before and after loading/inference. Native Accelerate allocations,
+engine/UI memory and installed-process footprint are excluded:
+
+| Model | Requested MiB before → after | Malloc MiB before → after |
+| --- | ---: | ---: |
+| Small | 28.63 → 14.51 | 28.65 → 14.52 |
+| Large | 93.35 → 32.08 | 99.55 → 34.10 |
+
+The Rust workspace tests, strict workspace/all-target Clippy, native and portable
+neural tests, conversion-script tests and resource/packaging script checks pass.
+This revision changes Rust, resources, scripts and documentation; no Swift/app
+build or installation was required. No installed-host verification was performed.
+After an intentionally requested install, check Small/Large/off switching during
+synthetic composition, stale-result rejection, exact prefix/literal commits,
+context changes and normal fallback. Native host behavior and portable/Intel
+throughput remain unverified; these memory and precision checks make no latency claim.
 
 The [15.6M student workspace](../llm/reranker_large/README.md) has explicit
 `./llm/reranker_large/scripts/size.sh`, `check.sh` and `smoke.sh` commands.
@@ -1034,3 +1169,74 @@ Run `python3 scripts/generate_ranking_eval.py --check` and
 `python3 -m unittest discover -s Tests/RankingEvalTests` for the authored
 historical 220-query suite. Follow the [compact suite protocol](../eval/README.md#validate-and-evaluate) to generate
 blind requests and score the first 32 eligible complete candidates.
+
+## SILEX v4 physical storage verification
+
+New lexicon writes use the [v4 component-trie format](SILEX_FORMAT.md).
+Run the Rust workspace tests and strict Clippy checks for codec changes; app
+builds are not required for changes confined to Rust, scripts and resources.
+The focused lexicon suite covers exact word/readings/count/alias roundtrips,
+binary keys, empty components, Unicode identity, width transitions, deep paths,
+corruption and truncation, legacy reads, deterministic saves and byte-capacity
+pruning. CLI tests cover repacking to a new file, existing-output protection,
+in-place writer locking/pending-publication rejection and unchanged gram pairs.
+
+For a real-data conversion, repack to a new path, export complete snapshots
+from both versions, compare the CSV bytes, and validate the new lexicon against
+its grams. A word count alone cannot establish a lossless conversion. Keep
+original snapshots and generated reports outside Git. Do not install or restart
+the user's input method for this offline check.
+
+On 2026-12-01, the 1,336,508-word local base changed from 105,007,315 to
+53,533,211 bytes. Full snapshot exports were byte-identical, and the original
+gram file validated unchanged. With the same current Release CLI and model
+resources, 1,002 Small queries produced byte-identical full and window candidate
+exports for v3 versus v4, including exported scores and consumed source lengths.
+The 17 window-regression queries also matched for Large in both list modes.
+These are storage-parity checks, not new claims about ranking quality or host
+compatibility.
+
+The complete Rust workspace passed 288 tests including doctests; formatting,
+strict all-target Clippy, 27 release-script tests and nine local-install-script
+tests passed. Native arm64 bridge/resource preparation and the staged-resource
+verifier passed with the v4 base. No Swift/app build, installation, process
+restart or manual host check was performed for this storage task. Editable
+in-memory reconstruction remains in use; this verification does not establish
+reduced application memory or faster keystroke queries.
+
+## SIGRAM v5 grouped storage and runtime directories
+
+See [the format and runtime layout](SIGRAM_FORMAT.md). Run the Rust workspace
+suite, strict Clippy, resource script tests and native resource preparation for
+changes to this codec. Source base resources need not be rebuilt automatically;
+new normal writes select v5 and existing snapshots remain readable.
+
+The 2026-12-01 production validation used the current 3,993,482-row snapshot.
+A v5 validation copy was 24,242,185 bytes versus 67,010,360 bytes originally.
+Reconstructed raw key/count columns matched the original file payload byte for
+byte; every exact row query was also checked. Requested live allocations after
+v5 loading were 44,244,840 bytes, with a 47,758,240-byte loading peak. Dropping
+the model released all retained model allocations. These values exclude
+allocator rounding, RSS, other engine data, model weights and the app UI.
+
+The codec suite covers old word/surface headers, legacy pairing flags, all
+orders, sparse/high IDs, wide u64 counts, count-block boundaries, deterministic
+iteration/save, prepared contexts and builder reuse. Mutation/truncation tests
+require errors or fully re-encodable valid models rather than panics. Capacity
+checks use exact compact sizes and include a block-shift regression. One tiny
+app-capacity fixture now derives its budget from current headers/metadata so it
+continues to test retaining its frequent word across format revisions.
+
+The Rust workspace, the additional focused legacy-pairing regression, formatting,
+strict all-target Clippy, 27 release-script tests and nine local-install-script
+tests passed. Native arm64 bridge/resource preparation passed; the staged
+resource pair and resource verifier also passed with the v5 validation copy.
+
+Compared with the preserved pre-change Release CLI, the new CLI and v5 data
+produced byte-identical full/window exports for 1,002 Small queries and 17 Large
+window-regression queries, including exported scores, language, consumed source
+length and kind. This establishes resource/ranking parity for these fixtures,
+not faster candidate generation. Prepared-hit regressions from the earlier
+packed-count microbenchmarks remain an explicit tradeoff. No Swift/app build,
+installation, restart or manual host check was performed in this Rust task.
+The maintained base files were left for the user's planned fresh generation.

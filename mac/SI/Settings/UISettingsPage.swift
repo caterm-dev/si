@@ -18,7 +18,7 @@ struct UISettingsPage: View {
                 .labelsHidden()
             }
         }
-        SettingsGroup("Appearance") {
+        SettingsGroup("Theme") {
             SettingsRow(
                 title: Text("Color scheme"),
                 detail: Text("Choose the appearance used by Settings and the candidate window. Changes take effect immediately.")

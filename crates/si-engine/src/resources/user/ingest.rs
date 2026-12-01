@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::io;
 
 use si_gram::{GramBuilder, GramOrder};
-use si_lexicon::{Lexicon, Reading, WordId};
+use si_lexicon::{Lexicon, Reading, Word, WordId};
 
 use super::snapshot::State;
 use super::{ENGLISH_INDEX, PINYIN_INDEX, UserImport};
@@ -11,16 +11,56 @@ use crate::han;
 use crate::pinyin::{is_full_spelling, word_reading};
 use crate::segmentation::{SegmentKind, Segmenter};
 
+pub(super) fn is_chinese(word: Word<'_>) -> bool {
+    word.reading.is_some_and(|r| r.index == PINYIN_INDEX) && word.text.chars().all(han::is_han)
+}
+
 pub(super) fn observe<S: AsRef<str>>(
     state: &mut State,
     base: &Lexicon,
     sentences: impl IntoIterator<Item = io::Result<S>>,
     max_order: GramOrder,
 ) -> io::Result<UserImport> {
+    observe_indexed(state, base, None, sentences, max_order)
+}
+
+pub(super) fn observe_indexed<S: AsRef<str>>(
+    state: &mut State,
+    base: &Lexicon,
+    base_index: Option<&Segmenter<'_>>,
+    sentences: impl IntoIterator<Item = io::Result<S>>,
+    max_order: GramOrder,
+) -> io::Result<UserImport> {
+    observe_filtered(state, base, base_index, sentences, max_order, false)
+}
+
+/// App-local models retain only Chinese vocabulary; excluded words break adjacency.
+pub(super) fn observe_app_indexed<S: AsRef<str>>(
+    state: &mut State,
+    base: &Lexicon,
+    base_index: Option<&Segmenter<'_>>,
+    sentences: impl IntoIterator<Item = io::Result<S>>,
+    max_order: GramOrder,
+) -> io::Result<UserImport> {
+    observe_filtered(state, base, base_index, sentences, max_order, true)
+}
+
+fn observe_filtered<S: AsRef<str>>(
+    state: &mut State,
+    base: &Lexicon,
+    base_index: Option<&Segmenter<'_>>,
+    sentences: impl IntoIterator<Item = io::Result<S>>,
+    max_order: GramOrder,
+    chinese_only: bool,
+) -> io::Result<UserImport> {
     let mut words = state.take_grams();
     words.set_max_order(max_order);
     let mut report = UserImport::default();
-    let segmenter = Segmenter::with_user(base, &state.lexicon);
+    let segmenter = if let Some(index) = base_index {
+        Segmenter::with_shared_user(index, &state.lexicon)
+    } else {
+        Segmenter::with_user(base, &state.lexicon)
+    };
     let mut changes = WordChanges::default();
     let mut run = Vec::new();
     for (line, sentence) in sentences.into_iter().enumerate() {
@@ -37,9 +77,18 @@ pub(super) fn observe<S: AsRef<str>>(
         report.sentences += 1;
         for segment in segmenter.segment_user_ingest(text) {
             let surface = &text[segment.range];
+            let excluded = chinese_only
+                && match segment.kind {
+                    SegmentKind::Word(id) => base.word(id).is_none_or(|word| !is_chinese(word)),
+                    SegmentKind::UserWord(id) => {
+                        state.lexicon.word(id).is_none_or(|word| !is_chinese(word))
+                    }
+                    SegmentKind::NewEnglishWord | SegmentKind::WebAddress { .. } => true,
+                    _ => false,
+                };
             // Exclude isolated ASCII letters even when an existing lexicon knows them.
             // They break adjacency rather than creating grams across the skipped text.
-            if surface.len() == 1 && surface.as_bytes()[0].is_ascii_alphabetic() {
+            if excluded || (surface.len() == 1 && surface.as_bytes()[0].is_ascii_alphabetic()) {
                 report.skipped_spans += 1;
                 finish_run(&mut run, &mut words)?;
                 continue;

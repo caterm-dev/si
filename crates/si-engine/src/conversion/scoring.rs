@@ -70,7 +70,8 @@ pub(super) struct Scoring<'a> {
     start_token: Option<WordId>,
     user: Option<Corpus<'a>>,
     app: Option<Corpus<'a>>,
-    contexts: Arc<Mutex<Option<ResidentContexts<'a>>>>,
+    base_contexts: Arc<Mutex<Option<ContextCache<'a>>>>,
+    user_contexts: Arc<Mutex<Option<ContextCache<'a>>>>,
     app_contexts: Mutex<Option<ContextCache<'a>>>,
 }
 
@@ -120,13 +121,28 @@ impl<'a> Scoring<'a> {
             start_token: start_token.filter(|_| has_starts),
             user,
             app,
-            contexts: Arc::new(Mutex::new(Some(ResidentContexts::default()))),
+            base_contexts: Arc::new(Mutex::new(Some(ContextCache::default()))),
+            user_contexts: Arc::new(Mutex::new(Some(ContextCache::default()))),
             app_contexts: Mutex::new(Some(ContextCache::default())),
         }
     }
 
     pub(super) fn lexicons(&self) -> (&'a Lexicon, Option<&'a Lexicon>) {
         (self.base.lexicon, self.user.map(|user| user.lexicon))
+    }
+
+    pub(super) fn user_snapshot(&self, user: &'a EngineResources) -> Self {
+        Self {
+            config: self.config,
+            base: self.base,
+            base_incoming: Arc::clone(&self.base_incoming),
+            start_token: self.start_token,
+            user: Some(Corpus::new(user)).filter(|corpus| !corpus.lexicon.is_empty()),
+            app: None,
+            base_contexts: Arc::clone(&self.base_contexts),
+            user_contexts: Arc::new(Mutex::new(Some(ContextCache::default()))),
+            app_contexts: Mutex::new(Some(ContextCache::default())),
+        }
     }
 
     pub(super) fn app_snapshot(&self, app: &'a EngineResources) -> Self {
@@ -137,7 +153,8 @@ impl<'a> Scoring<'a> {
             app: Some(Corpus::new(app)).filter(|corpus| !corpus.lexicon.is_empty()),
             base_incoming: Arc::clone(&self.base_incoming),
             start_token: self.start_token,
-            contexts: Arc::clone(&self.contexts),
+            base_contexts: Arc::clone(&self.base_contexts),
+            user_contexts: Arc::clone(&self.user_contexts),
             app_contexts: Mutex::new(Some(ContextCache::default())),
         }
     }
@@ -256,32 +273,23 @@ impl<'a> Scoring<'a> {
     }
 
     pub(super) fn session(&self, field: Arc<FieldContext>) -> ScoreSession<'_, 'a> {
-        // Lease the shared base/user memo without waiting. App IDs and gram rows
-        // have a separate lease, so equal numeric IDs in another app cannot collide.
-        let resident = self
-            .contexts
-            .try_lock()
-            .ok()
-            .and_then(|mut cached| cached.take())
-            .unwrap_or_default();
-        let app = if self.app.is_some() {
-            self.app_contexts
+        // Each immutable corpus leases its own memo without waiting. Equal
+        // numeric IDs in a replaced user/app snapshot cannot reuse old gram rows.
+        let lease = |cache: &Mutex<Option<ContextCache<'a>>>| {
+            cache
                 .try_lock()
                 .ok()
                 .and_then(|mut cached| cached.take())
                 .unwrap_or_default()
-        } else {
-            ContextCache::default()
         };
+        let base = lease(&self.base_contexts);
+        let user = lease(&self.user_contexts);
+        let app = lease(&self.app_contexts);
         ScoreSession {
             model: self,
             field,
             start_maxima: HashMap::new(),
-            contexts: ContextCaches {
-                base: resident.base,
-                user: resident.user,
-                app,
-            },
+            contexts: ContextCaches { base, user, app },
         }
     }
 }
@@ -468,12 +476,6 @@ struct BaseGram {
 // Keys contain only bounded dictionary IDs. Full equality still guards every
 // hit; no output text or canonical candidate identity uses this fast hash.
 type ContextCache<'a> = HashMap<ContextKey, Prepared<'a>, BuildHasherDefault<IdHasher>>;
-
-#[derive(Default)]
-struct ResidentContexts<'a> {
-    base: ContextCache<'a>,
-    user: ContextCache<'a>,
-}
 
 #[derive(Default)]
 struct ContextCaches<'a> {
@@ -839,16 +841,16 @@ impl ScoreSession<'_, '_> {
 impl Drop for ScoreSession<'_, '_> {
     fn drop(&mut self) {
         let ContextCaches { base, user, app } = std::mem::take(&mut self.contexts);
-        if let Ok(mut cached) = self.model.contexts.try_lock()
-            && cached.is_none()
-        {
-            *cached = Some(ResidentContexts { base, user });
-        }
-        if self.model.app.is_some()
-            && let Ok(mut cached) = self.model.app_contexts.try_lock()
-            && cached.is_none()
-        {
-            *cached = Some(app);
+        for (cache, rows) in [
+            (&*self.model.base_contexts, base),
+            (&*self.model.user_contexts, user),
+            (&self.model.app_contexts, app),
+        ] {
+            if let Ok(mut cached) = cache.try_lock()
+                && cached.is_none()
+            {
+                *cached = Some(rows);
+            }
         }
     }
 }

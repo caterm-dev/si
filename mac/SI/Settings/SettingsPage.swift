@@ -16,7 +16,8 @@ enum SettingsPage: Hashable {
     static let groups: [(title: String, pages: [Self])] = [
         ("Input", [.typing, .aiCompletion, .directInput]),
         ("Personal Data", [.phrases, .learning, .appLearning, .inputHistory]),
-        ("System", [.interface, .permissions, .about])
+        ("Appearance", [.interface]),
+        ("System", [.permissions, .about])
     ]
 
     var title: String {
@@ -28,7 +29,7 @@ enum SettingsPage: Hashable {
         case .learning: "Personal Learning"
         case .appLearning: "App Learning"
         case .inputHistory: "Input History"
-        case .interface: "UI"
+        case .interface: "Appearance"
         case .permissions: "Experimental Permissions"
         case .about: "About SI"
         }

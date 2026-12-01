@@ -1,86 +1,83 @@
-//! A sorted view over a resident index and sparse app replacement spelling groups.
-//! Replacement groups contain all resident homophones, so limits apply jointly.
+//! Sorted base, user and app views. Each overlay replaces whole spelling groups,
+//! including inherited homophones, so search limits apply jointly.
 use super::{Entry, prefix::Prefixes};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct Rows<'rows, 'data> {
-    pub(super) base: &'rows [Entry<'data>],
-    pub(super) app: &'rows [Entry<'data>],
+    pub(super) layers: [&'rows [Entry<'data>]; 3],
 }
 
 impl<'rows, 'data> Rows<'rows, 'data> {
-    pub(super) fn is_empty(self) -> bool {
-        self.base.is_empty() && self.app.is_empty()
+    pub(super) fn single(rows: &'rows [Entry<'data>]) -> Self {
+        Self {
+            layers: [rows, &[], &[]],
+        }
     }
 
-    pub(super) fn terminals(self, depth: usize) -> (&'rows [Entry<'data>], bool) {
-        let app = self.app.partition_point(|row| row.spelling.len() == depth);
-        if app != 0 {
-            (&self.app[..app], true)
-        } else {
-            let base = self.base.partition_point(|row| row.spelling.len() == depth);
-            (&self.base[..base], false)
+    pub(super) fn is_empty(self) -> bool {
+        self.layers.iter().all(|rows| rows.is_empty())
+    }
+
+    pub(super) fn terminals(self, depth: usize) -> (&'rows [Entry<'data>], usize) {
+        for (layer, rows) in self.layers.iter().enumerate().rev() {
+            let end = rows.partition_point(|row| row.spelling.len() == depth);
+            if end != 0 {
+                return (&rows[..end], layer);
+            }
         }
+        (&[], 0)
     }
 
     pub(super) fn remaining(self, depth: usize) -> Self {
         Self {
-            base: &self.base[self.base.partition_point(|row| row.spelling.len() == depth)..],
-            app: &self.app[self.app.partition_point(|row| row.spelling.len() == depth)..],
+            layers: self
+                .layers
+                .map(|rows| &rows[rows.partition_point(|row| row.spelling.len() == depth)..]),
         }
     }
 
     pub(super) fn first(self) -> Option<&'rows Entry<'data>> {
-        match (self.base.first(), self.app.first()) {
-            (Some(base), Some(app)) => Some(if base.spelling < app.spelling {
-                base
-            } else {
-                app
-            }),
-            (base, app) => base.or(app),
-        }
+        self.layers
+            .iter()
+            .filter_map(|rows| rows.first())
+            .min_by(|a, b| a.spelling.cmp(&b.spelling))
+    }
+
+    pub(super) fn split_letter(self, depth: usize, letter: u8) -> (Self, Self) {
+        let ends = self
+            .layers
+            .map(|rows| rows.partition_point(|row| row.spelling[depth] == letter));
+        (
+            Self {
+                layers: std::array::from_fn(|i| &self.layers[i][..ends[i]]),
+            },
+            Self {
+                layers: std::array::from_fn(|i| &self.layers[i][ends[i]..]),
+            },
+        )
     }
 
     pub(super) fn visit(mut self, mut emit: impl FnMut(&'rows Entry<'data>)) {
         while let Some(first) = self.first() {
-            if self.app.is_empty() {
-                for row in self.base {
-                    emit(row);
-                }
-                return;
-            }
-            if self.base.is_empty() {
-                for row in self.app {
-                    emit(row);
-                }
-                return;
-            }
-            let base = self
-                .base
+            let ends = self
+                .layers
+                .map(|rows| rows.partition_point(|row| row.spelling == first.spelling));
+            let layer = ends
                 .iter()
-                .take_while(|row| row.spelling == first.spelling)
-                .count();
-            let app = self
-                .app
-                .iter()
-                .take_while(|row| row.spelling == first.spelling)
-                .count();
-            for row in if app != 0 {
-                &self.app[..app]
-            } else {
-                &self.base[..base]
-            } {
+                .rposition(|&end| end != 0)
+                .expect("nonempty group");
+            for row in &self.layers[layer][..ends[layer]] {
                 emit(row);
             }
-            self.base = &self.base[base..];
-            self.app = &self.app[app..];
+            for (rows, end) in self.layers.iter_mut().zip(ends) {
+                *rows = &rows[end..];
+            }
         }
     }
 }
 
 pub(super) struct Query<'cache, 'rows, 'data> {
-    pub(super) base: Prefixes<'cache, 'rows, 'data>,
-    pub(super) app: Prefixes<'cache, 'rows, 'data>,
+    pub(super) layers: [Prefixes<'cache, 'rows, 'data>; 3],
 }
 
 impl<'rows, 'data> Query<'_, 'rows, 'data> {
@@ -91,8 +88,7 @@ impl<'rows, 'data> Query<'_, 'rows, 'data> {
         byte: u8,
     ) -> Rows<'rows, 'data> {
         Rows {
-            base: self.base.matching(rows.base, depth, byte),
-            app: self.app.matching(rows.app, depth, byte),
+            layers: std::array::from_fn(|i| self.layers[i].matching(rows.layers[i], depth, byte)),
         }
     }
 }

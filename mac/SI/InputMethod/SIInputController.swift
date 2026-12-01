@@ -395,6 +395,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         invalidateAICompletion()
         let spelling = session.buffer
         session.reset()
+        session.releaseInactiveResources()
         candidateClient = nil
         selection.update([])
         explicitlyNavigated = false
@@ -574,6 +575,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             presentationRevision &+= 1
             invalidateAICompletion()
             session.breakContext()
+            session.releaseInactiveResources()
             candidateClient = nil
             markedTextState.reset()
             candidatePanel.releasePresentation()

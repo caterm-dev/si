@@ -258,10 +258,10 @@ impl GramModel {
     /// Number of distinct grams at each supported order, starting with bigrams.
     pub fn sizes(&self) -> GramSizes {
         [
-            self.bigrams.keys.len(),
-            self.trigrams.keys.len(),
-            self.fourgrams.keys.len(),
-            self.fivegrams.keys.len(),
+            self.bigrams.len(),
+            self.trigrams.len(),
+            self.fourgrams.len(),
+            self.fivegrams.len(),
         ]
     }
 
@@ -279,7 +279,8 @@ impl GramModel {
             GramOrder::Trigram => self.trigrams.prune(min_count),
             GramOrder::Fourgram => self.fourgrams.prune(min_count),
             GramOrder::Fivegram => self.fivegrams.prune(min_count),
-        };
+        }
+        .map_err(io::Error::other)?;
         if removed > 0 {
             // Removing the highest ordinal can shorten the checksummed prefix.
             let words = self.required_words()?;
@@ -388,26 +389,19 @@ impl GramModel {
     /// Prepare the observed continuations of a one- to four-word history.
     /// A prepared context can score several candidates with the same history.
     pub fn context(&self, history: &[WordId]) -> Context<'_> {
-        let (keys, counts) = match history {
-            [a] => {
-                let (keys, counts) = self.bigrams.prefix(ordinals([a]));
-                (ContextKeys::Bigram(keys), counts)
-            }
-            [a, b] => {
-                let (keys, counts) = self.trigrams.prefix(ordinals([a, b]));
-                (ContextKeys::Trigram(keys), counts)
-            }
-            [a, b, c] => {
-                let (keys, counts) = self.fourgrams.prefix(ordinals([a, b, c]));
-                (ContextKeys::Fourgram(keys), counts)
-            }
-            [a, b, c, d] => {
-                let (keys, counts) = self.fivegrams.prefix(ordinals([a, b, c, d]));
-                (ContextKeys::Fivegram(keys), counts)
-            }
-            _ => (ContextKeys::Bigram(&[]), &[][..]),
-        };
-        Context { keys, counts }
+        match history {
+            [a] => self.bigrams.context(&[a.0]),
+            [a, b] => self.trigrams.context(&[a.0, b.0]),
+            [a, b, c] => self.fourgrams.context(&[a.0, b.0, c.0]),
+            [a, b, c, d] => self.fivegrams.context(&[a.0, b.0, c.0, d.0]),
+            _ => Context {
+                next: &[],
+                counts: table::counts::View {
+                    counts: &self.bigrams.counts,
+                    start: 0,
+                },
+            },
+        }
     }
 
     /// Open and validate a saved model.
@@ -491,47 +485,28 @@ fn hash_bytes(mut hash: u64, bytes: &[u8]) -> u64 {
 fn entries<const N: usize>(
     table: &Table<N>,
 ) -> impl ExactSizeIterator<Item = ([WordId; N], u64)> + Clone + '_ {
-    table
-        .keys
-        .iter()
-        .zip(&table.counts)
-        .map(|(&key, &count)| (key.map(WordId), count))
+    table.entries().map(|(key, count)| (key.map(WordId), count))
 }
 
-enum ContextKeys<'a> {
-    Bigram(&'a [[u32; 2]]),
-    Trigram(&'a [[u32; 3]]),
-    Fourgram(&'a [[u32; 4]]),
-    Fivegram(&'a [[u32; 5]]),
-}
-
-/// A borrowed range of observed continuations for one history.
+/// A prepared history range borrowing the runtime successor IDs and packed counts.
+#[derive(Clone, Copy)]
 pub struct Context<'a> {
-    keys: ContextKeys<'a>,
-    counts: &'a [u64],
+    next: &'a [u32],
+    counts: table::counts::View<'a>,
 }
-
 impl Context<'_> {
     pub fn count(&self, next: WordId) -> Option<u64> {
-        let index = match self.keys {
-            ContextKeys::Bigram(keys) => keys.binary_search_by_key(&next.0, |key| key[1]),
-            ContextKeys::Trigram(keys) => keys.binary_search_by_key(&next.0, |key| key[2]),
-            ContextKeys::Fourgram(keys) => keys.binary_search_by_key(&next.0, |key| key[3]),
-            ContextKeys::Fivegram(keys) => keys.binary_search_by_key(&next.0, |key| key[4]),
-        };
-        index.ok().map(|index| self.counts[index])
+        self.next
+            .binary_search(&next.0)
+            .ok()
+            .map(|index| self.counts.get(index))
     }
 
-    /// Visit the observed next words in ascending ordinal order.
+    /// Visit observed next words in ascending ordinal order.
     pub fn continuations(&self) -> impl ExactSizeIterator<Item = (WordId, u64)> + '_ {
-        self.counts.iter().enumerate().map(|(index, &count)| {
-            let ordinal = match self.keys {
-                ContextKeys::Bigram(keys) => keys[index][1],
-                ContextKeys::Trigram(keys) => keys[index][2],
-                ContextKeys::Fourgram(keys) => keys[index][3],
-                ContextKeys::Fivegram(keys) => keys[index][4],
-            };
-            (WordId(ordinal), count)
-        })
+        self.next
+            .iter()
+            .enumerate()
+            .map(|(index, &word)| (WordId(word), self.counts.get(index)))
     }
 }
