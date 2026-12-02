@@ -105,5 +105,5 @@ else
 fi
 printf 'Installed: %s\n' "$destination"
 xcrun swift "$repo_root/scripts/register-input-source.swift" --register "$destination"
-printf 'Add SI in System Settings > Keyboard > Text Input > Edit > + > English.\n'
+printf 'Add SI in System Settings > Keyboard > Text Input > Edit > + > Chinese, Simplified.\n'
 printf 'If SI is not listed, reopen System Settings; log out and back in only if it is still missing.\n'

@@ -4,6 +4,8 @@ mod app_data;
 mod app_learning;
 mod models;
 mod presentation;
+#[cfg(test)]
+mod work_tests;
 
 use models::Models;
 use std::ffi::{CStr, c_char};
@@ -14,9 +16,10 @@ use std::sync::Arc;
 use si_engine::resources::user::{UserLearningConfig, UserModelStore};
 use si_engine::resources::{EngineConfig, EngineResources};
 use si_engine::{
-    Candidate, CandidateEngine, CandidateLanguage, ConversionBoundary, ConversionOptions,
-    ConversionPreferences, CorrectionKind, CorrectionSensitivity, EnabledLanguages, PathPreference,
-    PersonalPhrase, PrecedingTextCache, TokenPreference,
+    Candidate, CandidateEngine, CandidateLanguage, ConversionBoundary, ConversionCache,
+    ConversionOptions, ConversionPreferences, ConversionWork, CorrectionKind,
+    CorrectionSensitivity, EnabledLanguages, PathPreference, PersonalPhrase, PrecedingTextCache,
+    TokenPreference,
 };
 
 struct ResourceSet {
@@ -26,6 +29,58 @@ struct ResourceSet {
 }
 
 struct OwnedResources(NonNull<ResourceSet>);
+
+pub struct SIConversionCache(Arc<ConversionCache>);
+pub struct SIConversionWork(ConversionWork);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn si_conversion_cache_new() -> *mut SIConversionCache {
+    Box::into_raw(Box::new(SIConversionCache(Arc::default())))
+}
+
+/// # Safety
+/// The cache must be null or uniquely owned. Work handles retain their own Arc.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_conversion_cache_free(cache: *mut SIConversionCache) {
+    if !cache.is_null() {
+        unsafe { drop(Box::from_raw(cache)) };
+    }
+}
+
+/// # Safety
+/// The optional cache must be live through this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_conversion_work_new(
+    cache: *const SIConversionCache,
+) -> *mut SIConversionWork {
+    let cache = unsafe { cache.as_ref() }.map_or_else(Arc::default, |cache| Arc::clone(&cache.0));
+    Box::into_raw(Box::new(SIConversionWork(ConversionWork::new(cache))))
+}
+
+/// # Safety
+/// The handle must be live; cancellation may run concurrently with conversion.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_conversion_work_cancel(work: *const SIConversionWork) {
+    if let Some(work) = unsafe { work.as_ref() } {
+        work.0.cancel();
+    }
+}
+
+/// # Safety
+/// The handle must be live through this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_conversion_work_is_cancelled(work: *const SIConversionWork) -> bool {
+    unsafe { work.as_ref() }.is_some_and(|work| work.0.is_cancelled())
+}
+
+/// # Safety
+/// The handle must be null or uniquely owned, with no calls still using it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_conversion_work_free(work: *mut SIConversionWork) {
+    if !work.is_null() {
+        unsafe { drop(Box::from_raw(work)) };
+    }
+}
 
 impl Drop for OwnedResources {
     fn drop(&mut self) {
@@ -631,6 +686,53 @@ pub unsafe extern "C" fn si_engine_candidates_with_context_cache(
     model: u8,
     cache: *const PrecedingTextCache,
 ) -> *mut SICandidates {
+    // SAFETY: all borrowed handles/buffers are forwarded unchanged.
+    unsafe {
+        si_engine_candidates_with_work(
+            engine,
+            text,
+            len,
+            preceding_text,
+            preceding_len,
+            languages,
+            preview,
+            phrases,
+            phrase_count,
+            tokens,
+            token_count,
+            paths,
+            path_count,
+            mode,
+            model,
+            cache,
+            ptr::null(),
+        )
+    }
+}
+
+/// # Safety
+/// All handles and buffers must stay live through the query. A work handle can
+/// be cancelled concurrently and retains its client cache independently.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_engine_candidates_with_work(
+    engine: *const SIEngine,
+    text: *const u8,
+    len: usize,
+    preceding_text: *const u8,
+    preceding_len: usize,
+    languages: u8,
+    preview: bool,
+    phrases: *const SIUserPhrase,
+    phrase_count: usize,
+    tokens: *const SILearnedToken,
+    token_count: usize,
+    paths: *const SILearnedPath,
+    path_count: usize,
+    mode: u8,
+    model: u8,
+    cache: *const PrecedingTextCache,
+    work: *const SIConversionWork,
+) -> *mut SICandidates {
     let Some(engine) = (unsafe { engine.as_ref() }) else {
         return ptr::null_mut();
     };
@@ -777,7 +879,7 @@ pub unsafe extern "C" fn si_engine_candidates_with_context_cache(
         paths: &paths,
     };
     let reranker = engine.rerankers.snapshot(model);
-    let rows = engine.decoder.convert_with_cached_context(
+    let rows = engine.decoder.convert_with_work(
         text,
         languages,
         preview,
@@ -789,6 +891,7 @@ pub unsafe extern "C" fn si_engine_candidates_with_context_cache(
             reranker: reranker.as_deref(),
         },
         unsafe { cache.as_ref() },
+        unsafe { work.as_ref() }.map(|work| &work.0),
     );
     Box::into_raw(Box::new(SICandidates(rows)))
 }

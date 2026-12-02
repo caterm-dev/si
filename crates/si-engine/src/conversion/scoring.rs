@@ -492,8 +492,8 @@ pub(super) struct CompletionBounds {
 
 pub(super) struct ScoreSession<'model, 'data> {
     model: &'model Scoring<'data>,
-    field: Arc<FieldContext>,
-    start_maxima: HashMap<StartSpan, u64>,
+    pub(super) field: Arc<FieldContext>,
+    pub(super) start_maxima: HashMap<StartSpan, u64>,
     contexts: ContextCaches<'data>,
 }
 
@@ -1256,3 +1256,6 @@ mod tests {
         assert_eq!(start_reward(101, 100, 2.0), 2.0);
     }
 }
+
+#[cfg(test)]
+mod bounds_tests;

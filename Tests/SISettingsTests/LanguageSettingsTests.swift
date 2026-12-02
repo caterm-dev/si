@@ -22,7 +22,6 @@ struct LanguageSettingsTests {
         settings.useLargeModel = false
         settings.useLargeModel = false
         settings.pinyinCorrectionEnabled = false
-        settings.englishEnabled = false
         #expect(requests == ["off", "large", "small"])
         settings.localModelRankingEnabled = false
         #expect(requests.last == "off")
@@ -76,24 +75,24 @@ struct LanguageSettingsTests {
         #expect(LanguageSettings(defaults: defaults).pinyinCorrectionEnabled == (value == 1 || value == 2))
     }
 
-    @Test func languageSwitchesPersistIndependentlyWithoutChangingDirectInputOrConsent() throws {
-        let name = "SI.LanguageSwitchTests.\(UUID().uuidString)"
+    @Test(arguments: [false, true], [false, true])
+    func bothLanguagesRemainEnabledRegardlessOfLegacyPreferences(english: Bool, chinese: Bool) throws {
+        let name = "SI.FixedLanguageTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
-        let settings = LanguageSettings(defaults: defaults)
-        settings.setPassthrough(true, for: "com.example.Terminal")
-        for (english, chinese) in [(false, true), (false, false), (true, false), (true, true)] {
-            let generation = settings.configurationGeneration
-            settings.englishEnabled = english
-            settings.chineseEnabled = chinese
-            #expect(settings.configurationGeneration == generation + 1)
-            let restored = LanguageSettings(defaults: defaults)
-            #expect(restored.englishEnabled == english && restored.chineseEnabled == chinese)
-            #expect(restored.enabledLanguages.contains(.english) == english)
-            #expect(restored.enabledLanguages.contains(.simplifiedChinese) == chinese)
-            #expect(restored.usesPassthrough(in: "com.example.Terminal"))
-            #expect(!defaults.bool(forKey: "applicationMemory.vocabularyEnabled"))
-            #expect(!defaults.bool(forKey: "inputHistory.enabled"))
+        defaults.set(english, forKey: "languages.english")
+        defaults.set(chinese, forKey: "languages.simplifiedChinese")
+        defaults.set(["com.example.Terminal"], forKey: LanguageSettings.passthroughApplicationsKey)
+        for consent in [false, true] {
+            defaults.set(consent, forKey: "applicationMemory.vocabularyEnabled")
+            defaults.set(consent, forKey: "inputHistory.enabled")
+            for _ in 0..<2 {
+                let settings = LanguageSettings(defaults: defaults)
+                #expect(settings.enabledLanguages == [.english, .simplifiedChinese])
+                #expect(settings.usesPassthrough(in: "com.example.Terminal"))
+                #expect(defaults.bool(forKey: "applicationMemory.vocabularyEnabled") == consent)
+                #expect(defaults.bool(forKey: "inputHistory.enabled") == consent)
+            }
         }
     }
 
@@ -105,8 +104,8 @@ struct LanguageSettingsTests {
             defaults.set(enabled, forKey: "typing.aiComparison")
             defaults.set(enabled, forKey: "typing.aiContext")
             defaults.set(0.4, forKey: "typing.aiWeight")
-            defaults.set(false, forKey: LanguageSettings.englishKey)
-            defaults.set(true, forKey: LanguageSettings.chineseKey)
+            defaults.set(false, forKey: "languages.english")
+            defaults.set(true, forKey: "languages.simplifiedChinese")
             defaults.set(["com.example.Terminal"], forKey: LanguageSettings.passthroughApplicationsKey)
             defaults.set(enabled, forKey: "applicationMemory.vocabularyEnabled")
             defaults.set(enabled, forKey: "inputHistory.enabled")
@@ -116,7 +115,7 @@ struct LanguageSettingsTests {
                 for key in ["typing.aiComparison", "typing.aiContext", "typing.aiWeight"] {
                     #expect(defaults.object(forKey: key) == nil)
                 }
-                #expect(settings.enabledLanguages == [.simplifiedChinese])
+                #expect(settings.enabledLanguages == [.english, .simplifiedChinese])
                 #expect(settings.usesPassthrough(in: "com.example.Terminal"))
                 #expect(defaults.bool(forKey: "applicationMemory.vocabularyEnabled") == enabled)
                 #expect(defaults.bool(forKey: "inputHistory.enabled") == enabled)
@@ -137,7 +136,7 @@ struct LanguageSettingsTests {
         settings.setPassthrough(true, for: terminal)
         #expect(settings.usesPassthrough(in: terminal))
         #expect(!settings.usesPassthrough(in: browser))
-        #expect(settings.englishEnabled && settings.chineseEnabled)
+        #expect(settings.enabledLanguages == [.english, .simplifiedChinese])
         let restarted = LanguageSettings(defaults: defaults)
         #expect(restarted.usesPassthrough(in: terminal))
         #expect(!restarted.usesPassthrough(in: browser))
@@ -147,12 +146,11 @@ struct LanguageSettingsTests {
         #expect(!appMemory.vocabularyEnabled)
     }
 
-    @Test func directInputChangesInvalidateConfigurationWithoutChangingLanguagePreferences() throws {
+    @Test func directInputChangesInvalidateConfigurationWhileKeepingBothLanguages() throws {
         let name = "SI.DirectInputGenerationTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = LanguageSettings(defaults: defaults)
-        settings.chineseEnabled = false
         let generation = settings.configurationGeneration
         settings.setPassthrough(true, for: "com.example.Terminal")
         settings.setPassthrough(true, for: "com.example.Terminal")
@@ -160,7 +158,7 @@ struct LanguageSettingsTests {
         #expect(settings.configurationGeneration == generation + 1)
         settings.setPassthrough(false, for: "com.example.Terminal")
         #expect(settings.configurationGeneration == generation + 2)
-        #expect(settings.englishEnabled && !settings.chineseEnabled)
+        #expect(settings.enabledLanguages == [.english, .simplifiedChinese])
         #expect(settings.passthroughApplications.isEmpty)
     }
 
@@ -171,13 +169,12 @@ struct LanguageSettingsTests {
         let settings = LanguageSettings(defaults: defaults)
         #expect(!settings.punctuationCandidatesEnabled)
         settings.punctuationBehavior = .smart
-        settings.englishEnabled = false
         #expect(!settings.punctuationCandidatesEnabled)
         settings.punctuationCandidatesEnabled = true
         let generation = settings.configurationGeneration
         let restarted = LanguageSettings(defaults: defaults)
         #expect(restarted.punctuationCandidatesEnabled)
-        #expect(restarted.punctuationBehavior == .smart && !restarted.englishEnabled)
+        #expect(restarted.punctuationBehavior == .smart && restarted.enabledLanguages == [.english, .simplifiedChinese])
         settings.punctuationCandidatesEnabled = false
         settings.punctuationCandidatesEnabled = true
         #expect(settings.configurationGeneration == generation + 2)
@@ -192,26 +189,25 @@ struct LanguageSettingsTests {
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(true, forKey: "typing.automaticConfirmation")
-        defaults.set(false, forKey: LanguageSettings.chineseKey)
-        defaults.set(true, forKey: LanguageSettings.englishKey)
+        defaults.set(false, forKey: "languages.simplifiedChinese")
+        defaults.set(true, forKey: "languages.english")
         let settings = LanguageSettings(defaults: defaults)
         #expect(defaults.object(forKey: "typing.automaticConfirmation") == nil)
-        #expect(settings.enabledLanguages == [.english])
+        #expect(settings.enabledLanguages == [.english, .simplifiedChinese])
         let appMemory = ApplicationMemorySettings(defaults: defaults, isPreview: true)
         #expect(!appMemory.vocabularyEnabled)
     }
 
-    @Test func punctuationChoicePersistsIndependentlyOfEnabledLanguages() throws {
+    @Test func punctuationChoicePersistsWithBothLanguagesEnabled() throws {
         let name = "SI.LanguageTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = LanguageSettings(defaults: defaults)
         #expect(settings.punctuationBehavior == .asTyped)
-        settings.chineseEnabled = false
         settings.punctuationBehavior = .smart
         let restarted = LanguageSettings(defaults: defaults)
         #expect(restarted.punctuationBehavior == .smart)
-        #expect(!restarted.chineseEnabled && restarted.englishEnabled)
+        #expect(restarted.enabledLanguages == [.english, .simplifiedChinese])
         defaults.set("unknown-future-value", forKey: LanguageSettings.punctuationKey)
         #expect(LanguageSettings(defaults: defaults).punctuationBehavior == .asTyped)
     }

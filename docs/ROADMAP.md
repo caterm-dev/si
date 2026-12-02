@@ -17,7 +17,7 @@ and [bridge checks](TESTING.md#automated-checks).
 ## Foundation — included
 
 - [x] One InputMethodKit input source without internal language modes.
-- [x] Persistent English and Simplified Chinese language preferences.
+- [x] English and Simplified Chinese always enabled together, without language switches; one input source classified under Chinese, Simplified.
 - [x] Unified candidate engine with ambiguity preservation and literal fallback.
 - [x] Platform-independent Rust final ordering and shortlist policy shared by the macOS adapter and CLI.
 - [x] Length-based constructed-result window budget: 6 output characters allow 3 choices, 7–8 allow 2, and 9 or more allow 1, shared by sentences, prefixes and completions; no statistical-leader reservations.
@@ -73,12 +73,17 @@ and [bridge checks](TESTING.md#automated-checks).
 - [x] Add manually requested AI completion with bounded IMK field text, a current-window screenshot, a separate candidate row and a second Tab for acceptance.
 - [ ] Verify AI completion with the three live backends, native hosts, and VoiceOver.
 - [ ] Native experimental permission dialogs/revocation and Settings keyboard/VoiceOver verification.
-- [ ] Unified input-control recognition and automatic field-based behavior.
+- [x] Default-off AX input-area Direct Input memory using composite control identities, with existing app-wide overrides and explicit clear.
+- [ ] Native AX identity coverage, first-key routing, input-area persistence and Settings accessibility verification.
 - [ ] Native direct-input switching, pending-composition, shortcut and app-memory verification.
 - [x] Preserve exact literal text with a clear, discoverable selection path.
 
 ## Reliability and distribution
 
+- [x] Bounded per-client ordinary-frontier reuse across edits, request-local matching/correction-probe reuse, cooperative cancellation, and one-active/one-pending native candidate scheduling.
+- [ ] Native rapid-confirmation, cancellation, focus-switch and host-responsiveness verification for background candidate delivery.
+
+- [ ] Read-only mapped base resources with hot-page placement and bounded background prewarming; see the [memory optimization plan](MEMORY_OPTIMIZATION_PLAN.md). Preserve cold candidate availability and measure memory-pressure latency before adoption.
 - [ ] Host-app compatibility matrix, including browsers, editors, Terminal, and office apps.
 - [ ] Tests for focus changes, secure fields, marked-text ranges, candidate paging, and multiple displays.
 - [ ] Keyboard-only and VoiceOver verification, dark mode, and high-contrast checks.
@@ -92,7 +97,7 @@ and [bridge checks](TESTING.md#automated-checks).
 
 ## Additional languages
 
-- [ ] Generalize language preference storage and provider registration as languages are added.
+- [ ] Revisit the fixed app language set and provider registration if additional languages are added.
 - [ ] Add providers based on demonstrated user needs and compatible licensed data.
 - [x] User phrase dictionary with explicit editing, import/export, and retention controls.
 - [x] Personal phrase nodes inside longer compositions with fanout/output bounds and learning exclusion.

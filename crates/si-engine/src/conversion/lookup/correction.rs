@@ -60,6 +60,18 @@ pub(in crate::conversion) struct CorrectionBudget {
     terminals: usize,
 }
 
+#[derive(Default)]
+pub(in crate::conversion) struct CorrectionCache<'a> {
+    rows: HashMap<(usize, usize, usize, usize), CachedProbe<'a>>,
+    stored: usize,
+}
+
+struct CachedProbe<'a> {
+    matches: Vec<Match<'a>>,
+    probes: usize,
+    terminals: usize,
+}
+
 impl Default for CorrectionBudget {
     fn default() -> Self {
         Self {
@@ -73,13 +85,19 @@ impl<'a> Lookup<'a> {
     pub(in crate::conversion) fn prepare_corrections(&self, unigram: impl Fn(Lexeme<'a>) -> f64) {
         self.correction_order.get_or_init(|| {
             let mut correction_order = HashMap::new();
-            for rows in self.entries[Language::Chinese as usize]
-                .chunk_by(|left, right| left.spelling == right.spelling)
-                .filter(|rows| {
-                    rows.len() > MAX_ROWS_PER_SPELLING
-                        && rows[0].spelling.len() <= MAX_WORD_UNITS + 1
-                })
-            {
+            let dictionary = self.entries[Language::Chinese as usize].slice();
+            let mut start = 0;
+            while start < dictionary.len() {
+                let spelling = dictionary.spelling(start);
+                let end = start
+                    + dictionary
+                        .sub(start..dictionary.len())
+                        .partition(|key| key == spelling);
+                let rows = dictionary.sub(start..end);
+                start = end;
+                if rows.len() <= MAX_ROWS_PER_SPELLING || spelling.len() > MAX_WORD_UNITS + 1 {
+                    continue;
+                }
                 let mut priorities: Vec<_> = rows
                     .iter()
                     .enumerate()
@@ -110,7 +128,7 @@ impl<'a> Lookup<'a> {
                 other_readings.sort_unstable_by(compare);
                 other_readings.truncate(MAX_READING_FALLBACKS);
                 correction_order.insert(
-                    rows[0].spelling.to_vec(),
+                    rows.spelling(0).to_vec(),
                     CorrectionRows {
                         preferred: priorities.into_iter().map(|(index, _, _)| index).collect(),
                         other_readings: other_readings
@@ -124,13 +142,20 @@ impl<'a> Lookup<'a> {
         });
     }
 
-    pub(in crate::conversion) fn correction_suffixes(&self, input: &Input<'_>) -> Vec<bool> {
+    pub(in crate::conversion) fn correction_suffixes(
+        &self,
+        input: &Input<'_>,
+        work: Option<&crate::conversion::ConversionWork>,
+    ) -> Vec<bool> {
         let limit = input.len();
         let spelling = input.spelling(Language::Chinese);
         let (dictionary, mut prefixes) = self.query(Language::Chinese);
         let mut reachable = vec![false; limit + 1];
         reachable[limit] = true;
         for start in (0..limit).rev() {
+            if work.is_some_and(crate::conversion::ConversionWork::is_cancelled) {
+                return reachable;
+            }
             let mut rows = dictionary;
             for (depth, &byte) in spelling[start..].iter().enumerate() {
                 rows = prefixes.matching(rows, depth, byte);
@@ -165,6 +190,7 @@ impl<'a> Lookup<'a> {
         reachable
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::conversion) fn visit_corrections<'lookup>(
         &'lookup self,
         input: &Input<'_>,
@@ -172,6 +198,7 @@ impl<'a> Lookup<'a> {
         limit: usize,
         budget: &mut CorrectionBudget,
         correction_suffixes: &[bool],
+        cache: &mut CorrectionCache<'a>,
         mut emit: impl FnMut(Match<'a>),
     ) {
         let window_end = limit.min(start + MAX_WORD_UNITS);
@@ -192,6 +219,15 @@ impl<'a> Lookup<'a> {
         let terminal_limit =
             MAX_TERMINALS.min(budget.terminals.saturating_sub(later_positions * 64));
         if probe_limit == 0 || terminal_limit == 0 {
+            return;
+        }
+        // Each traversal keeps its own work budget. Only replay probes with
+        // identical effective limits, and charge exactly the original work.
+        let cache_key = (start, limit, probe_limit, terminal_limit);
+        if let Some(cached) = cache.rows.get(&cache_key) {
+            budget.probes -= cached.probes;
+            budget.terminals -= cached.terminals;
+            cached.matches.iter().copied().for_each(emit);
             return;
         }
         let spelling = &input.spelling(Language::Chinese)[start..window_end];
@@ -234,7 +270,7 @@ impl<'a> Lookup<'a> {
                             index
                                 .correction_order
                                 .get()
-                                .and_then(|order| order.get(terminal_rows[0].spelling.as_ref()))
+                                .and_then(|order| order.get(terminal_rows.spelling(0)))
                         } else {
                             None
                         };
@@ -254,7 +290,7 @@ impl<'a> Lookup<'a> {
                                 break;
                             }
                             terminals -= 1;
-                            let row = &terminal_rows[offset];
+                            let row = terminal_rows.get(offset);
                             if row.word.text.len() <= MAX_OUTPUT_BYTES
                                 && aligned(row.reading, separators.clone(), position, edit)
                             {
@@ -262,8 +298,7 @@ impl<'a> Lookup<'a> {
                                 let end = start + consumed;
                                 let cost = edit.cost(self.correction_config);
                                 let index = matches.len();
-                                let existing =
-                                    *seen.entry((end, std::ptr::from_ref(row))).or_insert(index);
+                                let existing = *seen.entry((end, row.identity)).or_insert(index);
                                 if existing < index {
                                     if cost < matches[existing].correction_cost {
                                         matches[existing].correction_cost = cost;
@@ -271,6 +306,7 @@ impl<'a> Lookup<'a> {
                                     }
                                 } else {
                                     matches.push(Match {
+                                        row: Some(row.identity),
                                         end,
                                         word: self.word(row.word),
                                         missing: 0,
@@ -301,8 +337,8 @@ impl<'a> Lookup<'a> {
 
             let mut remaining = rows.remaining(position);
             let mut exact_branch = Rows::default();
-            while let Some(first) = remaining.first() {
-                let letter = first.spelling[position];
+            while let Some(first) = remaining.first_spelling() {
+                let letter = first[position];
                 let (branch, tail) = remaining.split_letter(position, letter);
                 if typed == letter {
                     exact_branch = branch;
@@ -317,6 +353,17 @@ impl<'a> Lookup<'a> {
         }
         budget.probes -= probe_limit - probes;
         budget.terminals -= terminal_limit - terminals;
+        if cache.stored + matches.len() <= 32_768 {
+            cache.stored += matches.len();
+            cache.rows.insert(
+                cache_key,
+                CachedProbe {
+                    matches: matches.clone(),
+                    probes: probe_limit - probes,
+                    terminals: terminal_limit - terminals,
+                },
+            );
+        }
         for edge in matches {
             emit(edge);
         }
@@ -399,7 +446,71 @@ fn neighboring(left: u8, right: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::syllable_ends;
+    use super::*;
+
+    #[test]
+    fn shared_probes_preserve_results_and_charge_independent_budgets() {
+        let mut lexicon = si_lexicon::Lexicon::new();
+        lexicon
+            .add_reading(si_lexicon::IndexId(0), b"ni'hao", "你好", 100)
+            .unwrap();
+        lexicon
+            .add_reading(si_lexicon::IndexId(0), b"hao", "好", 100)
+            .unwrap();
+        let lookup = Lookup::new(
+            &lexicon,
+            None,
+            None,
+            crate::resources::EngineConfig::default(),
+        );
+        let input = Input::new("nihoa");
+        let suffixes = lookup.correction_suffixes(&input, None);
+        let mut shared = CorrectionCache::default();
+        for (probes, terminals) in [
+            (8192, 32768),
+            (8192, 32768),
+            (64, 128),
+            (64, 128),
+            (1, 1),
+            (1, 1),
+        ] {
+            let mut expected_budget = CorrectionBudget { probes, terminals };
+            let mut actual_budget = CorrectionBudget { probes, terminals };
+            let mut expected = Vec::new();
+            let mut actual = Vec::new();
+            let identity = |edge: Match<'_>| {
+                (
+                    edge.end,
+                    edge.word.text.to_owned(),
+                    edge.correction_kind,
+                    edge.correction_cost.to_bits(),
+                )
+            };
+            lookup.visit_corrections(
+                &input,
+                0,
+                input.len(),
+                &mut expected_budget,
+                &suffixes,
+                &mut CorrectionCache::default(),
+                |edge| expected.push(identity(edge)),
+            );
+            lookup.visit_corrections(
+                &input,
+                0,
+                input.len(),
+                &mut actual_budget,
+                &suffixes,
+                &mut shared,
+                |edge| actual.push(identity(edge)),
+            );
+            assert_eq!(actual, expected);
+            assert_eq!(
+                (actual_budget.probes, actual_budget.terminals),
+                (expected_budget.probes, expected_budget.terminals)
+            );
+        }
+    }
 
     #[test]
     fn normalized_aliases_share_one_boundary_pattern() {

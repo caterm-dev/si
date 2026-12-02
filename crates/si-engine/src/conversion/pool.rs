@@ -301,7 +301,7 @@ impl<'engine, 'data> CandidatePoolInspector<'engine, 'data> {
             &input,
             length,
             languages,
-            &self.engine.lookup,
+            &mut super::query::RequestLookup::new(&self.engine.lookup),
             &personal,
             &mut scoring,
             correction.is_some()

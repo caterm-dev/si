@@ -5,7 +5,7 @@ import Testing
 
 @MainActor
 struct CandidatePanelOwnershipTests {
-    @Test func changingRowsAndExpansionKeepThePanelAtTheCapturedStart() throws {
+    @Test func changingRowsAndExpansionKeepThePanelBelowTheSampledStart() throws {
         _ = NSApplication.shared
         let panel = CandidatePanel()
         defer { panel.releasePresentation(); panel.close() }
@@ -26,7 +26,7 @@ struct CandidatePanelOwnershipTests {
         selection.setExpanded(true)
         panel.render(selection: selection)
         panel.show(at: anchor, clientLevel: 0)
-        #expect(panel.frame.minX == 100 && panel.frame.maxY == 400)
+        #expect(panel.frame.minX == 100 && panel.frame.maxY == 395)
         #expect(panel.frame.width > compactSize.width && panel.frame.height > compactSize.height)
     }
 
@@ -37,7 +37,7 @@ struct CandidatePanelOwnershipTests {
         panel.claimPresentation()
         let screen = CandidatePlacement.Screen(frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
                                                visibleFrame: CGRect(x: 0, y: 40, width: 1440, height: 835))
-        let anchor = try #require(CandidateAnchor(CGRect(x: 100, y: 80, width: 1, height: 20), screens: [screen]))
+        let anchor = try #require(CandidateAnchor(CGRect(x: 100, y: 85, width: 1, height: 20), screens: [screen]))
         var selection = CandidateSelection()
         selection.update((0..<18).map {
             InputCandidate(text: "Choice \($0)", language: .english, score: 100 - $0, lexicalTokenCount: 1)
@@ -48,13 +48,13 @@ struct CandidatePanelOwnershipTests {
         panel.fit(selection: &selection, at: anchor)
         panel.show(at: anchor, clientLevel: 0)
         let compact = panel.frame
-        #expect(compact.maxY == anchor.rect.minY)
+        #expect(compact.maxY == anchor.rect.minY - 5)
 
         for _ in 0..<2 {
             selection.setExpanded(true)
             // A visible panel must flip during fit, before deferred host positioning.
             panel.fit(selection: &selection, at: anchor)
-            #expect(panel.frame.minY == anchor.rect.maxY && panel.frame.height > compact.height)
+            #expect(panel.frame.minY == anchor.rect.maxY + 5 && panel.frame.height > compact.height)
             #expect(panel.frame.height == panel.list.preferredSize(constrainedTo: panel.frame.width).height)
             #expect(screen.visibleFrame.contains(panel.frame))
             for row in panel.list.rows { #expect(panel.list.bounds.contains(row.frame)) }
@@ -67,6 +67,30 @@ struct CandidatePanelOwnershipTests {
             selection.setExpanded(false)
             panel.fit(selection: &selection, at: anchor)
             #expect(panel.frame == compact && selection.selected == selected)
+        }
+    }
+
+    @Test func aFreshStartMovesTheVisiblePanelWithoutChangingSelection() throws {
+        _ = NSApplication.shared
+        let panel = CandidatePanel()
+        defer { panel.releasePresentation(); panel.close() }
+        panel.claimPresentation()
+        let screen = CandidatePlacement.Screen(frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+                                               visibleFrame: CGRect(x: 0, y: 40, width: 1440, height: 835))
+        var selection = CandidateSelection()
+        selection.update((0..<6).map {
+            InputCandidate(text: "Choice \($0)", language: .english, score: 100 - $0, lexicalTokenCount: 1)
+        })
+        selection.move(by: 2)
+        let selected = try #require(selection.selected)
+        for rect in [CGRect(x: 420, y: 767, width: 1, height: 30),
+                     CGRect(x: 420, y: 737, width: 1, height: 30)] {
+            let anchor = try #require(CandidateAnchor(rect, screens: [screen]))
+            panel.fit(selection: &selection, at: anchor)
+            panel.show(at: anchor, clientLevel: 0)
+            #expect(panel.isVisible && !panel.canBecomeKey)
+            #expect(panel.frame.maxY == rect.minY - 5 && !panel.frame.intersects(rect))
+            #expect(selection.selected == selected)
         }
     }
 

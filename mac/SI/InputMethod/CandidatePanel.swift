@@ -66,6 +66,11 @@ final class CandidatePanel: NSPanel {
         list.render(selection, prediction: prediction, predictionStatus: predictionStatus)
     }
 
+    func holdForCandidateUpdate() {
+        guard ownsPresentation else { return }
+        list.holdForCandidateUpdate()
+    }
+
     func fit(selection: inout CandidateSelection, at anchor: CandidateAnchor,
              prediction: String? = nil, predictionStatus: String? = nil) {
         guard ownsPresentation else { return }
@@ -73,12 +78,12 @@ final class CandidatePanel: NSPanel {
         selection.setPageSize(count)
         render(selection: selection, prediction: prediction, predictionStatus: predictionStatus)
         // A visible panel can repaint before deferred host geometry arrives. Fit
-        // its new text at the retained anchor instead of using the old width.
+        // its new text at the latest anchor instead of using the old width.
         if isVisible { _ = updateLayout(at: anchor) }
     }
 
     func show(at anchor: CandidateAnchor, clientLevel: Int) {
-        guard ownsPresentation, !list.rows.isEmpty else { return }
+        guard ownsPresentation, !list.isUpdatingCandidates, !list.rows.isEmpty else { return }
         level = NSWindow.Level(rawValue: max(NSWindow.Level.popUpMenu.rawValue, clientLevel))
         guard updateLayout(at: anchor) else { return }
         if !isVisible { orderFrontRegardless() }

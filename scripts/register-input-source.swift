@@ -22,7 +22,7 @@ let allowedLocations = [
 guard allowedLocations.contains(where: { $0.standardizedFileURL.path == location.path }),
       let bundle = Bundle(url: location), bundle.bundleIdentifier == expectedIdentifier,
       bundle.object(forInfoDictionaryKey: "TISInputSourceID") as? String == expectedIdentifier,
-      bundle.object(forInfoDictionaryKey: "TISIntendedLanguage") as? String == "en",
+      bundle.object(forInfoDictionaryKey: "TISIntendedLanguage") as? String == "zh-Hans",
       bundle.object(forInfoDictionaryKey: "LSBackgroundOnly") as? Bool == true else {
     fail("SI's installed input-method metadata is missing or outdated. Run ./scripts/install.sh to install the corrected bundle.")
 }
@@ -48,11 +48,11 @@ let selectable = sources.filter { source in
     return Unmanaged<CFString>.fromOpaque(identifier).takeUnretainedValue() as String == expectedIdentifier
         && Unmanaged<CFString>.fromOpaque(type).takeUnretainedValue() == kTISTypeKeyboardInputMethodWithoutModes
         && CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(capability).takeUnretainedValue())
-        && languageList.firstObject as? String == "en"
+        && languageList.firstObject as? String == "zh-Hans"
 }
 guard selectable.count == 1 else {
     fail("SI is installed, but macOS reports \(selectable.count) selectable SI keyboard input sources. Registration is not verified; do not treat copying the app as success.")
 }
 print("Verified: one selectable SI keyboard input source (\(expectedIdentifier)).")
-print("Primary discovery language: en (English).")
+print("Primary discovery language: zh-Hans (Chinese, Simplified).")
 print("SI has not been enabled or selected by this command.")

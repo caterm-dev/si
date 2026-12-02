@@ -91,6 +91,9 @@ pub struct Lexicon {
     text: String,
     ends: Vec<u32>,
     counts: Vec<u64>,
+    // Loaded words reference the packed lookup key. Newly appended words retain
+    // independent primary bytes until saved, without duplicating the loaded prefix.
+    shared_readings: Vec<u32>,
     readings: Vec<ReadingRecord>,
     reading_bytes: Vec<u8>,
     text_order: Vec<u32>,
@@ -267,6 +270,11 @@ impl Lexicon {
         ((id.0 as usize) < self.len()).then(|| self.entry(id.0))
     }
 
+    /// Borrow the exact output text without decoding a primary reading or count.
+    pub fn text(&self, id: WordId) -> Option<&str> {
+        ((id.0 as usize) < self.len()).then(|| self.word_text(id.0))
+    }
+
     /// Add observations to an existing entry without changing its identity or keys.
     pub fn add_count(&mut self, id: WordId, count: u64) -> Result<(), EditError> {
         let current = self
@@ -289,6 +297,29 @@ impl Lexicon {
     /// Visit words in ascending ID order, including words without lookup keys.
     pub fn words(&self) -> impl ExactSizeIterator<Item = Word<'_>> {
         (0..self.len()).map(|ordinal| self.entry(ordinal as u32))
+    }
+
+    /// Visit words in exact text/primary-identity order, merging only pending IDs.
+    /// The immutable packed text-order index is borrowed rather than duplicated.
+    pub fn words_by_text(&self) -> impl Iterator<Item = Word<'_>> {
+        let mut pending: Vec<_> = self
+            .pending_words
+            .values()
+            .copied()
+            .chain(self.pending_variants.values().flatten().copied())
+            .collect();
+        pending.sort_unstable_by(|&a, &b| self.identity(a).cmp(&self.identity(b)));
+        let mut packed = self.text_order.iter().copied().peekable();
+        let mut pending = pending.into_iter().peekable();
+        std::iter::from_fn(move || {
+            let id = match (packed.peek(), pending.peek()) {
+                (Some(&a), Some(&b)) if self.identity(a) <= self.identity(b) => packed.next(),
+                (Some(_), None) => packed.next(),
+                (_, Some(_)) => pending.next(),
+                (None, None) => None,
+            }?;
+            Some(self.entry(id))
+        })
     }
 
     /// Visit all lookup associations in index, key and word-ID order.
@@ -401,8 +432,21 @@ impl Lexicon {
     pub fn compact(&mut self) -> Result<(), EditError> {
         if !self.pending_keys.is_empty() {
             let mut packed = KeyIndex::default();
-            for (key, words) in merge_keys(self.index.iter(), self.pending_keys.iter()) {
+            let mut remap = vec![0; self.index.records.len()];
+            let mut previous = 0;
+            for (position, (key, words)) in
+                merge_keys(self.index.iter(), self.pending_keys.iter()).enumerate()
+            {
+                if previous < self.index.records.len() && self.index.key(previous) == key {
+                    remap[previous] = position as u32;
+                    previous += 1;
+                }
                 packed.push(key, words)?;
+            }
+            for reference in &mut self.shared_readings {
+                if *reference != 0 {
+                    *reference = remap[*reference as usize - 1] + 1;
+                }
             }
             self.index = packed;
             self.pending_keys = PendingIndex::default();
@@ -437,6 +481,13 @@ impl Lexicon {
 
     fn reading(&self, ordinal: u32) -> Option<Reading<'_>> {
         let position = ordinal as usize;
+        if let Some(&reference) = self.shared_readings.get(position) {
+            return (reference != 0).then(|| {
+                let (index, key) = self.index.key(reference as usize - 1);
+                Reading { index, key }
+            });
+        }
+        let position = position - self.shared_readings.len();
         let row = self.readings[position];
         let start = position.checked_sub(1).map_or(0, |i| self.readings[i].end);
         (start != row.end).then(|| Reading {

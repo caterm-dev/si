@@ -8,10 +8,9 @@ struct MarkedTextState {
     var caretUTF16Offset: Int? { selection?.location }
     private(set) var candidateStart: CandidateAnchor?
 
-    /// Capture only after marked-text layout. A composition and its prefix
-    /// remainders keep this screen position until a full reset.
-    mutating func captureCandidateStart(_ rect: CGRect, screens: [CandidatePlacement.Screen]) {
-        guard candidateStart == nil else { return }
+    /// Keep the latest post-layout sample of inline offset zero. Each panel update
+    /// resamples it; unavailable geometry must not leave an obsolete position visible.
+    mutating func updateCandidateStart(_ rect: CGRect, screens: [CandidatePlacement.Screen]) {
         candidateStart = CandidateAnchor(rect, screens: screens)
     }
 

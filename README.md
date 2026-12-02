@@ -2,7 +2,7 @@
 
 **One input. Every language.**
 
-SI is an open-source macOS input method built around one idea: choose the languages you use in Settings or SI's input menu, then type without switching between language modes. Candidates from enabled languages appear together, including ambiguous matches. The original text always remains available.
+SI is an open-source macOS input method with Chinese and English always enabled together. Type through one input source without language switches. Chinese, English and mixed candidates appear together, including ambiguous matches. The original text always remains available.
 
 > **Status: development preview.** macOS conversion uses the Rust SI engine through a native bridge. Live host compatibility and ranking quality still need verification.
 
@@ -10,7 +10,7 @@ The English dictionary includes the article `a` for exact lookup and continuous 
 
 ## How it works
 
-Enable **English** and **Chinese (Simplified)** once. SI queries both providers for each composition:
+SI always searches **English** and **Chinese (Simplified)** for each composition:
 
 | Input | Example candidates |
 | --- | --- |
@@ -61,7 +61,24 @@ Contextual statistical scoring runs in both correction modes. With correction
 enabled, a suggestion must clear the engine's conservative confidence margin
 after its spelling-edit cost. Whole spelling suggestions, completions and
 ordinary whole candidates then compete by score. Resource-local caches reuse
-dictionary transitions and prepared word-gram contexts across edits.
+dictionary transitions and prepared word-gram contexts across edits. Corrected
+extensions use conservative lexical/gram upper bounds for their eligible source
+histories; corrected completions also use the current correction-beam and
+confidence floors. Probe budgets, edit costs, confidence rules and actual scoring
+remain unchanged.
+
+Native typing uses one cancellable background conversion worker per client, with
+only the latest pending spelling retained. A bounded transient cache reuses valid
+ordinary search frontiers across edits; current correction paths and thresholds
+are revalidated. Marked text updates while conversion is pending, and the last
+published candidate card stays visible with its old buttons disabled until the
+current results replace it in place. Fast explicit
+candidate confirmation can still wait for the current result. No composition
+cache is persisted. The 4 MiB client budget covers stable lexical facts and
+completed sentence-opening columns as well as ordinary frontiers. Completion
+expansion shares equal-history scoring and prunes provably ineligible ordinary
+paths independently of corrected lanes; search widths and ranking remain the
+same. See [performance work](docs/PERFORMANCE_OPTIMIZATION.md).
 
 A correction in an earlier completed word can continue into a bounded final-word
 completion. For example, `wobuzhdaonishibushiyige` can suggest
@@ -221,23 +238,23 @@ The word-gram snapshot is tracked with Git LFS. Install Git LFS, run
 [engine resources](Data/Engine/README.md) for validation, source notices and
 maintenance.
 
-Candidate positioning resolves the exact composition start after marked-text layout. SI prefers validated document-relative geometry and falls back to inline offset zero when the document response is unsupported or invalid. Rectangles must be on-screen and have at least one point of line height. If the start is unavailable, the panel stays hidden and subsequent refreshes retry that position. Once captured, the screen anchor stays fixed throughout typing, deletion, displayed segmentation changes, caret movement, visual wrapping and prefix confirmations; SI makes no further character-geometry queries for ordinary placement. Moving or scrolling the host during a composition also leaves the anchor fixed. Full commit, cancellation and client/focus changes reset it, so the next composition resolves a fresh start. This policy deliberately does not follow new visual lines. A later caret or mouse position never substitutes for the start. The panel has a hard 480-point minimum width. It measures space to the display’s visible right edge and shifts the window left when necessary to retain that minimum, while keeping the captured composition anchor unchanged. On a display narrower than 480 points, the window keeps its width at the visible left edge and can extend beyond the right edge. It reduces the number of choices per row from six down to one until the row fits, retaining other candidates on later pages. A single oversized candidate is truncated visually, with full text kept in its tooltip and accessibility label. Candidates containing unconverted text have no ellipsis source icon. Visible candidate text and panel size update together at the retained composition anchor, before deferred placement. The panel appears below the line when it fits; otherwise it moves above the line, including when expansion needs more height. Vertical placement stays within the display’s visible area. See the [native positioning checks](docs/TESTING.md#candidate-positioning) for host verification.
+Candidate positioning follows Squirrel's inline geometry path: after marked-text layout, every candidate-panel refresh samples `attributes(forCharacterIndex: 0, lineHeightRectangle:)` at the current composition start. SI does not use document `firstRect` geometry for candidate placement. Rectangles must be on-screen and have at least one point of line height. Unavailable geometry clears the old anchor and hides the panel until a later refresh succeeds. The latest sample replaces the previous screen position, including after host layout changes and prefix confirmations; caret movement still queries the composition start, not the caret. Moving or scrolling the host is reflected on the next candidate-panel refresh, without polling. Full commit, cancellation and client/focus changes reset the sample. The panel has a hard 480-point minimum width. It measures space to the display's visible right edge and shifts left when necessary, without changing the sampled anchor. On a display narrower than 480 points, the window keeps its width at the visible left edge and can extend beyond the right edge. Rows fit from six choices down to one before truncating a single oversized label; complete text remains in tooltips, accessibility and commits. Candidates containing unconverted text have no ellipsis source icon. Visible text and panel size update together using the latest sample before deferred placement resamples it. The panel leaves a five-point gap below the line, flips above it when needed, and stays within the display's visible vertical bounds. See the [reference implementation](https://github.com/rime/squirrel/blob/1.1.2/sources/SquirrelInputController.swift#L580-L589) and [native positioning checks](docs/TESTING.md#candidate-positioning); live search-field compatibility still requires verification.
 
 Inline spelling uses InputMethodKit's thin, unselected underline style, with display-only spaces between decoded syllables or words. The spelling remains a composition until confirmation, so candidates, caret editing and cancellation remain available. Hosts control the final appearance and any suggestions or autocomplete during composition; live behavior in ChatGPT and browser address bars requires verification. See [inline composition checks](docs/TESTING.md#inline-composition-presentation).
 
 ## Input languages
 
-The macOS input-source menu for SI includes independent **English** and **Chinese (Simplified)** checkmarks. Click either to enable or disable that input language without opening Settings. These global preferences stay synchronized with Settings and allow both languages together or neither (exact original input remains available). Changing a checkmark refreshes the active composition without committing its spelling or moving its caret. No keyboard shortcut is assigned. Per-application direct input still takes precedence; to convert Chinese in an app such as Terminal, first turn off its direct-input rule in Settings.
+Chinese (Simplified) and English are always enabled together, including mixed conversion. Settings and the input menu have no input-language switches. Previous language-enable preferences are ignored. Per-application direct input still takes precedence; to convert in an app such as Terminal, first turn off its direct-input rule in Settings. Interface display language remains a separate preference.
 
 ## SI Settings
 
-Open **SI Settings…** from the input menu. **Typing** opens first, with language and composition controls. **AI Completion** is a separate page under **Input**. Use the sidebar or search for a setting such as “punctuation”, “export” or “screen recording”. **Personal Data** groups Personal Phrases, Personal Learning and Input History into separate pages. Display language and theme have their own **Appearance** section (**界面** in Simplified Chinese). Experimental permissions and software updates are under **System**.
+Open **SI Settings…** from the input menu. **Typing** opens first, with composition controls. **AI Completion** is a separate page under **Input**. Use the sidebar or search for a setting such as “punctuation”, “export” or “screen recording”. **Personal Data** groups Personal Phrases, Personal Learning and Input History into separate pages. Display language and theme have their own **Appearance** section (**界面** in Simplified Chinese). Experimental permissions and software updates are under **System**.
 
 ## Interface language
 
 The app supports English and Simplified Chinese. Open **SI Settings → Appearance** and choose **Follow System**, **中文（简体）**, or **English** under **Display language**. **Follow System** is the default and uses the macOS preferred app language, with English as the fallback. Changes take effect immediately across Settings and its open data windows, input-menu actions, candidate descriptions and accessibility labels. The choice is saved for future launches; no restart is needed.
 
-Interface language is independent of the English/Chinese input-language switches. Changing it does not change candidates, committed text, personal phrases, learning consent or saved data. The compact E/C/A punctuation badges retain their existing identifiers; their full descriptions are localized.
+Interface language is independent of the fixed Chinese/English conversion configuration. Changing it does not change candidates, committed text, personal phrases, learning consent or saved data. The compact E/C/A punctuation badges retain their existing identifiers; their full descriptions are localized.
 
 ## Appearance
 
@@ -314,11 +331,17 @@ preference is discarded without changing language or learning consent.
 
 Open **SI Settings → Direct Input → Manage Direct Input…** and turn on direct input for apps such as Terminal. Every app uses normal SI conversion by default. The searchable list discovers apps in the standard system, local and user Applications folders, plus running apps, and displays each app's system icon beside its name. **Add Application…** lets you select an `.app` stored elsewhere; **Refresh** rescans the list. Rules are saved locally by bundle identifier, and enabled rules remain listed with a generic application icon when an app is no longer installed.
 
-While SI is selected, press **Control + Shift + I** to toggle Direct Input for the current IMK client application, including turning conversion back on. The same app rule is saved and synchronized with Settings. Change the shortcut with **Direct Input → Record Shortcut…**, or restore the default with **Reset Shortcut**. Shortcuts use a physical key and exact Control/Option/Shift/Command modifiers; Caps Lock does not affect matching. Hold-to-repeat toggles only once. No global keyboard monitor or additional permission is used; system or host-reserved shortcuts may take precedence.
+With input-area memory off, press **Control + Shift + I** while SI is selected to toggle Direct Input for the current IMK client application, including turning conversion back on. The same app rule is saved and synchronized with Settings. Change the shortcut with **Direct Input → Record Shortcut…**, or restore the default with **Reset Shortcut**. Shortcuts use a physical key and exact Control/Option/Shift/Command modifiers; Caps Lock does not affect matching. Hold-to-repeat toggles only once. No global keyboard monitor or additional permission is used; system or host-reserved shortcuts may take precedence.
 
 In a selected app, SI passes key events to the host without composition, candidates, punctuation conversion or automatic spacing. Space, Tab, Return, navigation and shortcuts belong to the host. If the rule takes effect during composition, SI inserts only the exact pending spelling once and rejects old candidate results. SI does not learn vocabulary while direct input is enabled; existing saved data remains until deleted. Turning direct input off restores ordinary conversion and the app's independently configured learning consent.
 
-Rules use the InputMethodKit client's application identity, not the foreground process. A browser rule applies to every tab and input field; an editor rule includes its embedded terminal. It cannot distinguish an address from a search in a combined address bar. Application-wide rules need no Accessibility or Input Monitoring permission, and SI remains the selected system input source. Native host behavior still requires the [direct-input manual checks](docs/TESTING.md#direct-input-by-application).
+Rules use the InputMethodKit client's application identity, not the foreground process. A browser rule applies to every tab and input field; an editor rule includes its embedded terminal. It cannot distinguish an address from a search in a combined address bar. Application-wide rules need no Accessibility or Input Monitoring permission, and SI remains the selected system input source.
+
+**Remember Direct Input by Input Area** is independently off by default under **Direct Input**. Grant Accessibility through the explicit Settings action, then enable the switch to make the shortcut remember the focused input area instead of changing the app rule. Returning to that area restores its saved choice. Whole-app Direct Input rules always take priority; remove that app rule in the manager before using conversion or area-specific choices there.
+
+SI derives a versioned SHA-256 identity from the app bundle ID, control/ancestor identifiers, roles, DOM classes when available and bounded sibling positions when identifiers are absent. A complete structural path can identify an unlabelled field; browser controls also require an available HTTP(S) website origin, excluding paths and queries. It reads neither field contents nor window titles. Raw AX objects are temporary; only identity digests for Direct Input choices are saved in local preferences. Turning Direct Input off removes that area’s saved override. At most 1,000 overrides are retained, replacing the least recently saved choice at capacity; **Clear Remembered Input Areas…** deletes them without changing app rules or other data consent. Disabling memory keeps saved choices but stops using them and restores the app-wide shortcut.
+
+Incomplete or unsupported identities can be toggled only for the current focused instance; unreadable/protected fields are skipped. Layout changes can invalidate structural identities, and structurally identical areas can share a choice. AX notifications and a 500-ms fallback poll run independently of key handling, with bounded background reads. Focus/client changes, permission loss, clear and disable reject obsolete reads and pending shortcut writes. Focus restoration is asynchronous, so the first key immediately after a focus change may arrive before recognition. Native coverage, pending-composition behavior and Settings accessibility still require the manual checks below. Native host behavior still requires the [direct-input manual checks](docs/TESTING.md#direct-input-by-application).
 
 ## AI completion
 
@@ -334,7 +357,7 @@ Codex CLI and Claude Code receive SI's `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` 
 
 **SI Settings → Permissions** shows the current status for Accessibility and Screen Recording. Click **Open Settings…** on the row for the permission you want to grant. Each button opens its Privacy & Security pane and shows a floating panel. Drag SI from the panel into the system list, then enable the permission. You can also click **+** in the system list, press **Shift-Command-G**, go to `~/Library/Input Methods/` and select the installed `SI.app`. After granting permission, refresh the status in SI Settings. If macOS asks for a restart, restart the installed SI.
 
-Screen Recording is used for independently enabled, manually triggered AI completion. Granting system permission by itself leaves ordinary conversion, enabled languages, Personal Learning and Input History unchanged. Accessibility remains an independent experimental permission action. Input Monitoring and global event taps are not used. Native permission dialogs still require [manual verification](docs/TESTING.md#experimental-permissions).
+Screen Recording is used for independently enabled, manually triggered AI completion. Granting system permission by itself leaves ordinary conversion, enabled languages, Personal Learning and Input History unchanged. Accessibility is used only by independently enabled features such as App Learning and input-area Direct Input memory; its authorization remains a separate Settings action. Input Monitoring and global event taps are not used. Native permission dialogs still require [manual verification](docs/TESTING.md#experimental-permissions).
 
 ## App Learning
 
@@ -470,9 +493,11 @@ This stops processes named exactly `SI` owned by the current user, waits up to f
 
 1. After the installer reports `Verified: one selectable SI keyboard input source`, open Keyboard settings. If already open, close and reopen System Settings. Log out and back in only if SI remains missing.
 2. Open **System Settings → Keyboard → Text Input → Edit → +**.
-3. Look for **SI** under **English** and add it. macOS uses English as SI's primary discovery language; this does not select a runtime language mode or disable Chinese candidates inside SI.
+3. Look for **SI** under **Chinese, Simplified** and add it. macOS uses `zh-Hans` as SI's primary discovery language; Chinese and English conversion remain enabled together.
 4. Select **SI** in the input menu.
-5. Open **SI Settings…** from the input menu to choose enabled languages.
+5. Open **SI Settings…** from the input menu to adjust composition settings.
+
+Existing installations retain the same bundle/source identifier and InputMethodKit connection name. After installing this update, reopen System Settings to refresh the previous English classification; if macOS still shows stale registration, log out and back in. The installer does not change enabled or selected input sources.
 
 SI uses a rounded template badge with transparent SI lettering, allowing macOS to tint the background shape for the menu bar and selected menu rows. Regenerate the original asset with `xcrun swift scripts/generate-icons.swift`.
 
@@ -556,7 +581,7 @@ SI reads only the preceding boundary and does not require the host to expose the
 underlined spelling. Native responses covering a larger range are sliced to the
 requested boundary. Unsupported hosts submit without guessing a separator.
 
-Outside composition, control keys and punctuation pass through by default. Enable Show punctuation candidates in Settings → Typing to start common punctuation compositions with language-labeled alternatives for enabled languages. Shift and Caps Lock do not switch language modes. With both languages disabled, SI only offers the original text. SI's nonactivating AppKit candidate panel starts as a horizontal single line with up to six numbered choices. If the full row cannot fit between its fixed anchor and the display's visible right edge, SI tries five, four, three, two, then one choice per row. This changes paging only; all shortlisted choices remain available in order. If one candidate is still too wide, only its displayed label is shortened; tooltips, accessibility labels and submitted text retain its complete contents. Short candidates such as `a` remain visible beside their numbers. Press Down Arrow or click the chevron to expand to up to five rows at the current column count, showing at most 30 choices when six columns fit. The expanded grid is a continuous list. The displayed numbers act on the highlighted row, and every visible candidate can be clicked. Each expanded column is sized for its widest visible candidate, including its number and source symbol. All rows align their numbers and text with those shared columns. Click the top-right chevron to collapse again. The first Down Arrow expands and preserves the selected candidate. The list stays expanded until you collapse it or end the composition. Both layouts use the same shortlist, including matching language identities and the exact original input. All generated Chinese dictionary character choices remain pageable. Complete-syllable character lookup and character prefixes are exempt from the bounded word and composed-prefix search; other word, initial/completion and sentence search remains bounded.
+Outside composition, control keys and punctuation pass through by default. Enable Show punctuation candidates in Settings → Typing to start common punctuation compositions with language-labeled alternatives for enabled languages. Shift and Caps Lock do not switch language modes. With both languages disabled, SI only offers the original text. SI's nonactivating AppKit candidate panel starts as a horizontal single line with up to six numbered choices. If the full row cannot fit between its sampled anchor and the display's visible right edge, SI tries five, four, three, two, then one choice per row. This changes paging only; all shortlisted choices remain available in order. If one candidate is still too wide, only its displayed label is shortened; tooltips, accessibility labels and submitted text retain its complete contents. Short candidates such as `a` remain visible beside their numbers. Press Down Arrow or click the chevron to expand to up to five rows at the current column count, showing at most 30 choices when six columns fit. The expanded grid is a continuous list. The displayed numbers act on the highlighted row, and every visible candidate can be clicked. Each expanded column is sized for its widest visible candidate, including its number and source symbol. All rows align their numbers and text with those shared columns. Click the top-right chevron to collapse again. The first Down Arrow expands and preserves the selected candidate. The list stays expanded until you collapse it or end the composition. Both layouts use the same shortlist, including matching language identities and the exact original input. All generated Chinese dictionary character choices remain pageable. Complete-syllable character lookup and character prefixes are exempt from the bounded word and composed-prefix search; other word, initial/completion and sentence search remains bounded.
 
 Number shortcuts select the displayed 1–6 choices on the currently highlighted row in both layouts; unavailable columns cannot confirm a candidate. Other rows use dimmer numbers until they become active. Left/Right selects candidates in the collapsed strip; Down expands it without changing selection. In the expanded grid, Left/Right moves within a row. Up/Down moves between rows, preserving the column where possible and scrolling one row when the selection reaches the edge of the visible list. Page Up/Page Down moves one row when collapsed or up to five rows when expanded. Space confirms the highlighted candidate. Home/End continue editing the composition caret.
 
@@ -622,7 +647,11 @@ Versions 1–3 remain readable. To re-encode an existing snapshot without
 changing IDs or requiring a gram rebuild, use `si-cli lexicon repack
 <source.silex> <output.silex>`. A distinct output must be new; passing the same
 path twice upgrades it atomically under the writer lock. This changes physical
-storage; runtime memory layout and conversion lookup remain unchanged.
+physical storage. Runtime memory optimization also shares loaded primary
+readings with lookup keys, trims decoded arrays, and uses compact ID-based
+lookup/segmentation records with pooled normalized spelling bytes. Existing
+matching, scoring, source spans and deterministic ordering are preserved.
+Direct mapped-file queries are not implemented.
 
 New gram saves use [SIGRAM v5](docs/SIGRAM_FORMAT.md): grouped histories,
 width-selected successor IDs and lossless block-packed counts on disk, with
@@ -1088,6 +1117,18 @@ See the [roadmap](docs/ROADMAP.md) for planned work and [manual verification](do
 Use `./scripts/benchmark.sh` for synthetic candidate-generation timings.
 It covers Chinese, English, mixed spelling, saved preferences, personal
 phrases and synchronous/deferred editing. [Candidate ranking](docs/UNIFIED_RANKING.md) · [Verification status](docs/VERIFICATION.md)
+
+`./scripts/benchmark.sh --edits` runs only the synchronous/deferred edit cases.
+For production-resource typing/edit traces, including cached/fresh full-evidence
+parity before timing, run:
+
+```sh
+cargo run --release --locked -p si-benchmark -- conversion Data/Engine/main.silex Data/Engine/words.sigram 30 Data/RerankerLarge
+```
+
+The report separates whole-trace and per-edit P50/P95/P99, includes cache reuse
+and retained-memory counters, and uses only synthetic spelling and context.
+These in-process timings exclude host IPC and AppKit rendering.
 
 ## License
 

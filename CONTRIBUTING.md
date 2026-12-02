@@ -1,6 +1,6 @@
 # Contributing to SI
 
-Thanks for helping build SI. The product principle is simple: users enable languages in Settings and type through one input source. Ambiguous input should expose choices from all enabled languages.
+Thanks for helping build SI. The product principle is simple: Chinese and English are always enabled together through one input source. Ambiguous input should expose choices from both languages.
 
 ## Development
 
@@ -85,6 +85,6 @@ By contributing, you agree that your contribution will be distributed under the 
 
 ## Bug reports and ideas
 
-Use the GitHub issue templates. For typing bugs, include macOS/Xcode versions, host application, enabled languages, a non-sensitive input example, the expected candidates or output, and the actual result.
+Use the GitHub issue templates. For typing bugs, include macOS/Xcode versions, host application, a non-sensitive input example, the expected candidates or output, and the actual result.
 
 Treat other contributors respectfully. Discuss technical decisions with concrete examples and reproducible evidence.

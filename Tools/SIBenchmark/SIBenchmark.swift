@@ -32,6 +32,7 @@ enum SIBenchmark {
             return
         }
         let previewsOnly = CommandLine.arguments.dropFirst().contains("--previews")
+        let editsOnly = CommandLine.arguments.dropFirst().contains("--edits")
         // Small explicit runs are for smoke comparisons; the default measurement keeps 200 samples.
         let requestedIterations = ProcessInfo.processInfo.environment["SI_BENCHMARK_ITERATIONS"].flatMap(Int.init)
         let iterations = min(1_000, max(1, requestedIterations ?? 200))
@@ -88,7 +89,7 @@ enum SIBenchmark {
             ("English uppercase prefix", "SUB"), ("English exact", "subtitle"),
             ("English missing prefix", "zzzzzz"),
         ]
-        for (name, input) in cases {
+        for (name, input) in cases where !editsOnly {
             let languages: Set<InputLanguage> = name.hasPrefix("English ") ? [.english]
                 : name.hasPrefix("Chinese ") ? [.simplifiedChinese] : Set(InputLanguage.allCases)
             let activeDictionary = name == "bounded long personal expansions" ? longDictionary

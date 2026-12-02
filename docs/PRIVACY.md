@@ -36,6 +36,12 @@ inference. The switch grants no recording consent or network access.
 
 Sparkle retains its ordinary updater preferences and last-check information in the app's bundle defaults domain (`com.caterm.inputmethod.si`) and may cache update downloads. This is separate from language/learning consent and private phrase/learning archives. No vocabulary is downloaded while typing. Closing Settings keeps the input server alive; choosing to install an update restarts SI after its normal pending-write flush. A log out/back in may still be needed if macOS does not resume the input method.
 
+## Input-area Direct Input memory
+
+The separate default-off **Remember Direct Input by Input Area** switch authorizes local focused-control metadata reads after Accessibility is granted. Only the active IMK client’s matching foreground app is eligible. SI reads roles, identifiers, DOM classes, bounded ancestor/sibling structure and an available browser website URL to derive its origin; field contents, selected text and window titles are not read by this feature. Raw metadata and AX references stay transient. Only versioned SHA-256 identity keys for user-selected Direct Input overrides are saved in local preferences; these hashes are identifiers, not encrypted personal data. No identity or metadata is sent to a service or used for training.
+
+Up to 1,000 overrides are retained without age expiry, evicting the least recently saved key at capacity. Turning conversion on removes that area’s key. **Clear Remembered Input Areas…** deletes all keys and rejects older pending shortcut writes without changing app rules or learning/history consent. Disabling the switch stops using saved area choices and keeps them for later reuse. Protected/secure input and permission loss suppress reads and writes. Whole-app Direct Input rules retain priority and require no Accessibility permission. Structurally identical areas can share a preference; UI changes can invalidate a structural identity. This feature does not change the system input source.
+
 ## Experimental permissions
 
 **Experimental Permissions** provides separate buttons for the Accessibility and Screen Recording panes in macOS Privacy & Security. The floating panel offers the running SI bundle for the user to drag into the system permission list. The operating system handles grants and revocation. These grants are independent of input languages, Personal Learning, Input History and AI completion consent. Startup and typing never prompt for permission.

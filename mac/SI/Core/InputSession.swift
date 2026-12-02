@@ -3,6 +3,7 @@ import Foundation
 /// Immutable, transient work for one composition revision. No client/UI objects cross this boundary.
 public struct CandidateRequest: Sendable {
     public let id = UUID()
+    fileprivate let work: CandidateWork
     fileprivate let input: String
     fileprivate let languages: Set<InputLanguage>
     fileprivate let engine: CandidateEngine
@@ -18,27 +19,32 @@ public struct CandidateRequest: Sendable {
         let candidates = engine.candidates(for: input, languages: languages, learning: learning, dictionary: dictionary,
                                            now: now, context: context,
                                            applicationMemory: applicationMemory, precedingText: precedingText,
-                                           precedingTextCache: precedingTextCache)
-        return CandidateResult(requestID: id, candidates: candidates)
+                                           precedingTextCache: precedingTextCache, work: work)
+        return CandidateResult(requestID: id, candidates: candidates, isCancelled: work.isCancelled)
     }
 
     public func generatePreview() -> CandidateResult {
         let candidates = engine.previewCandidates(
             for: input, languages: languages, learning: learning, dictionary: dictionary, now: now, context: context,
-            applicationMemory: applicationMemory, precedingText: precedingText, precedingTextCache: precedingTextCache)
-        return CandidateResult(requestID: id, candidates: candidates, isPreview: true)
+            applicationMemory: applicationMemory, precedingText: precedingText, precedingTextCache: precedingTextCache, work: work)
+        return CandidateResult(requestID: id, candidates: candidates, isPreview: true, isCancelled: work.isCancelled)
     }
+
+    public func cancel() { work.cancel() }
+    public var isCancelled: Bool { work.isCancelled }
 }
 
 public struct CandidateResult: Sendable {
     fileprivate let requestID: UUID
     public let candidates: [InputCandidate]
     public let isPreview: Bool
+    public let isCancelled: Bool
 
-    fileprivate init(requestID: UUID, candidates: [InputCandidate], isPreview: Bool = false) {
+    fileprivate init(requestID: UUID, candidates: [InputCandidate], isPreview: Bool = false, isCancelled: Bool = false) {
         self.requestID = requestID
         self.candidates = candidates
         self.isPreview = isPreview
+        self.isCancelled = isCancelled
     }
 }
 
@@ -65,6 +71,7 @@ public struct InputSession: Sendable {
     private var recentContext: RecentContext?
     private var precedingText: String?
     private var precedingTextCache: PrecedingTextCache?
+    private var generationCache: CandidateGenerationCache?
     private var contextGeneration: UInt64 = 0
     private var configurationGeneration: UInt64 = 0
     private var compositionLearning = CompositionLearning()
@@ -102,6 +109,7 @@ public struct InputSession: Sendable {
                 || engine.useLargeModel != useLargeModel
                 || engine.rerankingEnabled != rerankingEnabled
                 || self.applicationMemory != applicationMemory else { return }
+        generationCache = nil
         self.languages = languages
         self.learning = learning
         self.dictionary = dictionary
@@ -203,6 +211,8 @@ public struct InputSession: Sendable {
     }
 
     public mutating func reset() {
+        pendingCandidateRequest?.cancel()
+        generationCache = nil
         compositionLearning = CompositionLearning()
         buffer = ""
         cursor = 0
@@ -221,6 +231,16 @@ public struct InputSession: Sendable {
         applicationMemory = .empty
         precedingText = nil
         precedingTextCache = nil
+        generationCache = nil
+    }
+
+    public mutating func cancelCandidateGeneration() {
+        pendingCandidateRequest?.cancel()
+        generationCache = nil
+    }
+
+    public mutating func resumeCandidateGeneration() {
+        if pendingCandidateRequest?.isCancelled == true { refresh() }
     }
 
     public mutating func breakContext() {
@@ -261,7 +281,9 @@ public struct InputSession: Sendable {
     }
 
     private mutating func refresh(now: Date = .now) {
+        pendingCandidateRequest?.cancel()
         guard !buffer.isEmpty else {
+            generationCache = nil
             precedingText = nil
             precedingTextCache = nil
             candidates = []
@@ -269,7 +291,9 @@ public struct InputSession: Sendable {
             hasCandidatePreview = false
             return
         }
-        let request = CandidateRequest(input: buffer, languages: languages, engine: engine, learning: learning,
+        let cache = generationCache ?? CandidateGenerationCache()
+        generationCache = cache
+        let request = CandidateRequest(work: CandidateWork(cache: cache), input: buffer, languages: languages, engine: engine, learning: learning,
                                        dictionary: dictionary, now: now, context: currentContext(now: now),
                                        precedingText: precedingText,
                                        precedingTextCache: precedingTextCache,
@@ -286,6 +310,7 @@ public struct InputSession: Sendable {
 
     @discardableResult
     public mutating func accept(_ result: CandidateResult, now: Date = .now) -> Bool {
+        guard !result.isCancelled, pendingCandidateRequest?.isCancelled == false else { return false }
         guard pendingCandidateRequest?.id == result.requestID else { return false }
         if result.isPreview && hasCandidatePreview { return false }
         candidates = result.candidates
@@ -298,6 +323,7 @@ public struct InputSession: Sendable {
 
     /// Resolve pending conversion for an explicit action.
     public mutating func resolveCandidates() {
+        resumeCandidateGeneration()
         guard let request = pendingCandidateRequest else { return }
         // Keep the currently displayed choices actionable while final search runs on its worker.
         guard !hasCandidatePreview else { return }

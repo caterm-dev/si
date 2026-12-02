@@ -1,7 +1,8 @@
 # Testing SI
 
 Use synthetic input and profiles. Record the SI revision, build resources, macOS
-and host versions, enabled languages, and the expected and observed behavior.
+and host versions, and the expected and observed behavior. The app always enables
+Chinese and English; record explicit language filters for offline/library checks.
 Automated checks cover the engine and bridge. InputMethodKit event routing,
 registration and live accessibility require host checks in a macOS login session.
 
@@ -216,6 +217,76 @@ For synthetic timings use `./scripts/benchmark.sh`. For quality/recall regressio
 reports use the [ranking dataset and candidate export](../eval/README.md).
 Record the exact resource configuration with results.
 
+### Incremental conversion and background candidate delivery
+
+`incremental_frontiers_preserve_full_results_across_edit_traces` compares complete
+candidate/evidence vectors against fresh search across append, deletion and middle
+edits, correction modes, preview/full beams, languages, preceding text, aliases,
+apostrophes, combining scalars, personal phrases and ranking preferences. It
+asserts actual reuse, bounded retained state and invalidation after replacing a
+resource owner. Correction-probe tests check independent budget accounting;
+bridge tests check cache ownership and independent request cancellation.
+
+`CandidateGenerationWorkerTests` uses controlled worker gates to verify that an
+active job is cancelled, intermediate queued work is replaced, duplicate submits
+do not start another job, cancelled results are not delivered and a new request
+can resume after cancellation. `DeferredCandidateTests` additionally covers
+cancel/resume revisions and rejection of current-but-cancelled results.
+
+`CandidatePendingPresentationTests` checks compact/expanded cards retain their
+visible frame and row objects through repeated pending updates, reject mouse
+and accessibility presses on obsolete rows, replace current rows without hiding,
+and do not show unpublished rows after release/reclaim. Existing width and
+ownership tests continue to cover in-place fitting and focus ownership.
+
+`retained_lexical_rows_preserve_order_aliases_separators_and_changed_graphemes`
+checks ordered lexical replay, normalization boundaries, abbreviations and owner
+replacement. `lexical_and_opening_reuse_preserves_dense_edits_and_current_correction_preferences`
+checks full vectors and score bits over dense append/delete traces, both beams,
+languages, correction modes, personal phrases and token/path preferences, and
+asserts actual lexical/opening hits. The sentence-opening budget regression also
+compares cached requests while state cutoffs are exhausted.
+
+`corrected_bounds_cover_exact_scores_with_base_user_and_app_histories` checks
+that lexical bounds cover exact scores with independent base trigram and
+user/app five-gram distributions, default/stronger scoring settings, missing
+spelling costs, corrected status and rounded optimistic prefix/context sums.
+Native exporter comparisons additionally cover whole/prefix corrected paths,
+conservative/higher recall, model modes, personal preferences, aliases and
+separators against the saved pre-optimization library.
+
+Use `si-benchmark conversion` as documented in the README for production-resource
+trace parity and timing. Its `append`/`delete` rows measure individual edits;
+`append-trace`/`delete-trace` rows measure each phase's cumulative time. `step-NN`
+rows retain slow-prefix visibility, and `middle` covers middle edits. The
+`lexical_rows` and `opening_columns` counters count restored rows and replayed
+columns across all measured and warmup iterations. Use `SI_BENCHMARK_TRACE` to
+select one authored trace, or omit it for all traces. Optional trailing arguments
+select `context|none` and `conservative|higher|off`; `off` in place of the model
+directory disables neural scoring. Use `./scripts/benchmark.sh --edits` for the Swift
+caller edit path. Neither benchmark measures native end-to-end host latency.
+
+On an explicitly installed build, exercise synthetic `nihaopengyou`,
+`woxiangyaodeploy`, `lu:se` and middle edits in representative host apps:
+
+- Type rapidly, then pause: only the current composition may publish candidates.
+  An already visible card keeps its previous rows and frame while pending;
+  old mouse/VoiceOver actions are disabled. Current choices replace it without
+  hiding/re-showing the window. A new composition waits for its first result.
+  Original spelling remains available through Return.
+- Press Space or a selection digit before generation finishes. Confirm exactly
+  once using the current spelling; verify prefixes leave only their exact remainder.
+  Check candidate navigation and both punctuation-confirming policies too.
+- Press Return, Escape or a shortcut while a worker is active. Verify exact literal
+  submission or cancellation and no delayed marked text/window restoration.
+- Switch client, input source, direct-input rule, ranking settings or secure-input state
+  during conversion. A result for the old client/configuration must not appear.
+- Resize/page/select candidates by keyboard and mouse after delivery. Verify
+  selection, numbering, VoiceOver and light/dark appearance remain consistent.
+
+Record actual host checks separately; automated parity and a successful build do
+not establish native compatibility or a typing-latency guarantee.
+
 `reused_search_statistics_preserve_edits_context_and_request_preferences`
 compares reused and fresh engines across append/delete traces, languages,
 context, preferences, personal phrases, aliases, separators, and casing.
@@ -318,7 +389,7 @@ Use an intentionally installed build. Follow the [local installation instruction
 Run the cases in TextEdit, a browser field, a code editor, Terminal and an
 office app. Include ordinary and secure fields, using dummy input.
 
-- Check that SI is one selectable source under English and that closing Settings
+- Check that SI is one selectable source under Chinese, Simplified and that closing Settings
   leaves the server available. Check upgrade from the legacy bundle identifier
   and preservation of preferences with a synthetic profile.
 - Use `xcrun swift scripts/register-input-source.swift --check "$HOME/Library/Input Methods/SI.app"`
@@ -328,8 +399,8 @@ office app. Include ordinary and secure fields, using dummy input.
   leave a broken installation. Check signed Installer and update behavior
   separately when preparing a release.
 - Type `shi`, `he` and `nihao`. Verify applicable Chinese and English candidates
-  coexist, and page to the literal. Disable one language, then both, and verify
-  that the candidates follow the language settings and the exact literal stays.
+  coexist, and page to the literal. With synthetic legacy language preferences
+  set to false, both languages must still work after restart.
 - Type `xian` and `xi'an` to check the syllable boundary. Test ü/v/u: variants
   and exact prefix consumption, including a trailing syllable separator.
   Choose `你好` from `nihaopengyou` using Space, a digit and a click. The exact
@@ -378,7 +449,7 @@ office app. Include ordinary and secure fields, using dummy input.
   highlighted. Space, digits, clicks, navigation and expansion should work
   immediately on that list. Confirm long-input response time with synthetic
   examples, especially with correction enabled. Deleting the last letter
-  must close the panel. Start another composition and change languages or
+  must close the panel. Start another composition and change composition settings or
   learning settings. Check that each confirmation inserts once and Return,
   shortcuts, cancellation and focus changes preserve their existing behavior.
 - With paired word grams, compare the same ambiguous spelling after different
@@ -513,69 +584,69 @@ highlighted for each edited composition.
 
 ## Candidate positioning
 
-`CandidatePlacementTests` covers one fixed composition anchor across typing,
-deleting, displayed segmentation changes, visual wrapping and caret movement,
-including supplementary characters and right-to-left spelling. It also covers
-unavailable initial geometry and recovery, prefix remainders, capture reset,
-resizing, exact bottom-edge fits, below/above placement, vertical clamping and
-global display coordinates. The `xian zai wo men fenc` / `xian zai wo men fen ci`
-regression keeps the same anchor when later coordinates move right, wrap left,
-overlap vertically or become unavailable. There is no character search or visual-
-line classification to run during an anchored composition.
-`CandidateGeometryReaderTests` covers an on-screen inline placeholder being
-overridden by verified document geometry, document-relative UTF-16 positions,
-unsupported/mismatched document responses, malformed subnormal rectangles,
-empty-field post-layout capture, and obsolete host calls.
+`CandidatePlacementTests` covers fresh inline-start samples across host layout and
+screen changes, stable placement when the reported start does not change,
+supplementary/right-to-left spelling, unavailable geometry and recovery, prefix
+remainders, reset, five-point gaps, exact bottom-edge fits, below/above placement,
+vertical clamping and global display coordinates. `CandidateGeometryReaderTests`
+covers querying only inline zero on every update, including unchanged marked
+text, malformed/subnormal or off-screen rectangles, and cancellation/focus changes
+during host calls. Document `firstRect` no longer supplies candidate geometry.
 `CandidatePanelOwnershipTests` covers focus ownership and actual AppKit panel
 placement while candidate widths and expansion change. A visible expansion near
-the bottom flips above the anchor before deferred placement; collapse returns
-below, retaining candidate order/selection and every row/control within the panel.
-`CandidateWidthTests` covers six-to-one column fitting, candidate order/selection,
-mouse/digit agreement, fractional remaining width, oversized labels and the
-hard 480-point minimum, including leftward window adjustment at the right edge
-and deliberate overflow on displays narrower than the minimum.
+the bottom flips above the sampled line before deferred resampling; collapse
+returns below, retaining order/selection and all rows/controls within the panel.
+`CandidateWidthTests` covers six-to-one column fitting, mouse/digit agreement,
+fractional remaining width, oversized labels and the hard 480-point minimum,
+including leftward adjustment and overflow on displays narrower than the minimum.
 `CandidateSelectionTests` covers paging through all choices, including literal
 input, at each column count.
 
-On an intentionally installed Debug build, use synthetic Pinyin in a new Codex or
-Claude composer, a Chrome web input/address bar, Safari, Notes, TextEdit, VS Code,
-Terminal and a WeChat draft or Moments reply. Start from an empty field with `dd`,
-then repeat after literal text, deleting all text, cancellation and prefix
-confirmation. The first panel must appear beside the composition start after
-marked-text layout, never at a provisional empty-field placeholder. Repeat after
-closing/reopening a field and moving the host window before a new composition.
-When start geometry is unavailable, the panel must stay hidden and retry only
-inline zero on a later refresh; another character or the mouse cannot supply it.
+On an intentionally installed Debug build, first reproduce the Spotlight search
+case with synthetic `x` or `dd`. Repeat opening/closing the search window, clearing
+text, cancellation, prefix confirmation, and expanding/collapsing candidates.
+The candidate panel must leave a five-point gap below the actual input line,
+without covering its spelling or underline. Every panel refresh must log a fresh
+inline-zero line-height sample, rather than a document firstRect or an empty probe
+list from a cached anchor. Match its final window frame to the screenshot in
+screen points. Repeat on Retina and external displays with negative global origins.
+These checks establish whether the new geometry path actually fixes Spotlight;
+unit tests and a build alone do not establish that result.
+
+Repeat in a new Codex or Claude composer, Chrome web input/address bar, Safari,
+Notes, TextEdit, VS Code, Terminal and a WeChat draft or Moments reply. Start in an
+empty field, then after literal text, deleting all text, cancellation and prefix
+confirmation. Marked text must be sent before measuring the start. Unsupported
+geometry must clear the previous sample and hide the panel; the next panel
+refresh retries inline zero, without querying another character or the mouse.
 
 Type `xianzaiwomenfenci`, deleting and retyping the final `i`. Segmentation may
-change from `fenc` to `fen ci`, but the captured anchor must remain unchanged.
-Continue until the marked text wraps, delete back and use Home/End: the panel
-must keep the same screen anchor for the entire composition, including in an
-expanding bottom-aligned field. Repeat with digits, underscores and supplementary
-characters. Moving or scrolling the host while composing also leaves this anchor
-fixed. Commit or cancel, then start another composition and verify a fresh anchor
-at the current insertion point. This policy deliberately does not follow visual
-line changes, scrolling or host-window movement during a composition.
+change from `fenc` to `fen ci`. With an unchanged start rectangle the panel stays
+put; if the host moves that start during layout, the next refresh follows it.
+Continue until text wraps, delete back and use Home/End: all measurements must
+still use inline zero rather than the caret or a later visual line. Repeat with
+digits, underscores, supplementary characters and an expanding bottom-aligned
+field. Move or scroll the host during composition, then type another synthetic
+character to trigger a refresh and verify the newly reported start is used.
+No idle polling or immediate tracking without a panel refresh is implied.
 
-Confirm prefixes with Space, digits and mouse. The remainder must preserve the
-original anchor through later edits and wraps. Check compact/expanded layouts,
-keyboard use, VoiceOver, light/dark appearance and focus. Near the Dock, expansion
-may flip above the same anchor and collapse may return below it. With neither
-side tall enough, the window must stay within visible vertical bounds. Near the
-right edge, the window must shift left to retain at least 480 points without
-changing the saved anchor. Longer candidates must reduce columns before truncating
-one label. A display narrower than 480 points must retain the full width at its
-visible left edge, even when that extends beyond its right edge. Check every displayed digit and mouse
-choice, page through the shortlist including literal input, then start a new
-composition with more horizontal space and verify columns can grow again.
-Candidate-width changes must lay out current text before deferred placement.
-Repeat on an external display, including one with a negative global origin.
+Confirm prefixes with Space, digits and mouse. The next update must use the
+remainder's current inline start instead of retaining the original composition's
+screen position. Check compact/expanded layouts, keyboard use, VoiceOver,
+light/dark appearance and focus. Near the Dock, expansion may flip above the
+sampled line and collapse may return below; both sides leave five points of space
+when they fit. When neither side fits, the full frame stays within visible
+vertical bounds. At the right edge it shifts left to retain 480 points without
+changing the sampled start. Longer candidates reduce columns before truncating
+one label. A display narrower than 480 points retains the full width at its visible
+left edge. Verify all digits and mouse choices, paging, and recovery of more
+columns in a new composition with more horizontal space. Width changes must lay
+out current text before deferred placement resamples the start.
 
-Delete the entire spelling, press Escape, commit, switch focus and enable a
-direct-input rule in separate compositions. A queued update must not restore a
-dismissed panel or capture a position for another client. Check shortcuts and
-host event routing. Automated tests and builds do not establish these native
-host behaviors; record which hosts were actually checked.
+Delete all spelling, press Escape, commit, switch focus and enable a direct-input
+rule in separate compositions. A queued update must not restore a dismissed panel
+or use another client's position. Check shortcuts and host event routing. Record
+which hosts, keyboard/VoiceOver and appearance cases were actually verified.
 
 Enable geometry logging in the Debug build with the following preference. If
 needed, restart the Debug input method to pick up the preference. Type in a
@@ -587,10 +658,10 @@ tail -f "$HOME/Library/Logs/SI/CandidateGeometry.log"
 ```
 
 Each placement uses one line in this order: UTC timestamp with milliseconds,
-frontmost bundle ID, marked range, selected range, all attempted indices and raw
-rectangles, selected index, display geometry, and final window frame. A selected
-index of `none` indicates unavailable line geometry; the panel retains its previous
-anchor. Successful probes identify the retained or newly resolved line-start offset.
+IMK client bundle ID, marked range, selected range, the inline-zero index and raw
+line-height rectangle, selected index, display geometry, and final window frame. A
+selected index of `none` indicates unavailable geometry: the old anchor is cleared
+and the panel is hidden. A successful sample has selected index `0`.
 Save the relevant log lines and
 screenshots from synthetic fields per host. Logs exclude secure
 input and typed content. The writer clears the file before an append that would
@@ -609,6 +680,18 @@ and `CandidatePanelOwnershipTests` passed, as did the Debug app build. The full
 Swift suite still reports vocabulary/ranking and Input History restore failures;
 its reported failure locations match the preceding local full-suite log. No
 installation or live WeChat, keyboard/VoiceOver, or appearance check was performed.
+
+For the December 2, 2026 Squirrel-style positioning change, all 34 focused tests
+in `CandidateGeometryReaderTests`, `CandidatePlacementTests`,
+`CandidatePanelOwnershipTests`, `MarkedTextStateTests` and `CandidateWidthTests`
+passed, as did the unsigned Debug app build. The full shared test run did not
+pass: it reported 50 unexpected issues and eight known issues in Input History
+restore, App Learning data/settings and vocabulary/ranking checks. An App Learning
+data test also terminated with an index-out-of-range error. These failures are
+reported separately from the positioning checks; no baseline comparison of the
+other in-progress changes was performed. No installation or live Spotlight,
+host typing, keyboard/VoiceOver or appearance verification was performed for this
+revision. Search-field compatibility remains unverified until that native check.
 
 ## Inline composition presentation
 
@@ -630,7 +713,7 @@ not establish live ChatGPT, browser or other host compatibility.
 
 ## Settings navigation
 
-1. Open **SI Settings…** from the input menu. Confirm **Typing** opens first and shows the language switches and composition controls.
+1. Open **SI Settings…** from the input menu. Confirm **Typing** opens first and shows composition controls with no input-language switches.
 2. Use the sidebar with the mouse and keyboard. Confirm selection and the page heading agree, the detail pane scrolls independently, and switching pages starts at the heading. **Appearance** (**界面** in Simplified Chinese) has its own section outside **System**, with display language and theme controls. Its standalone sidebar entry must not repeat the same section heading above itself. Search for “punctuation”, “export”, “screen recording” and “标点” in the corresponding interface languages. Check a search with no matches, clear it with Escape or the clear button, and verify the full sidebar returns.
 3. Visit Personal Phrases, Personal Learning and Input History. Confirm each management sheet opens and closes, each consent switch is independent, and canceling clear confirmations and export panels leaves stored data intact. Use synthetic data. Check the two experimental permission statuses and the update availability in **About SI**.
 4. Repeat in English and Simplified Chinese at the minimum window size, in light and dark appearances and with Increase Contrast. With VoiceOver, confirm the sidebar selection, page and group headings, control labels and switch values are announced. Check keyboard focus on returning from management sheets.
@@ -653,11 +736,15 @@ Open **Appearance → Theme** and use the keyboard and mouse to choose System, D
 
 On November 30, 2026, the appearance revision passed the unsigned Debug build, localization plist validation and all seven focused appearance/localization tests (including both compact/expanded panel cases). The full Swift run completed with the existing 46 issues (including eight known issues) in Input History restore, presentation ordering and vocabulary/ranking; it did not pass. Visually inspected synthetic candidate PNGs cover selected/unselected text, mixed/literal content, punctuation badges and the AI row in both layouts and appearances. An isolated production-UI renderer switched one retained Settings window through Light/Dark/System in English and Simplified Chinese at 760×520, using actual AppKit appearance inheritance. No installation, IMK server, real host text, automatic system scheduling, native keyboard or VoiceOver verification was performed.
 
-## Input-menu language switches
+## Fixed bilingual input and Chinese registration
 
-Run `./scripts/test.sh` and `./scripts/build.sh`. `LanguageSettingsTests` covers independent language persistence, configuration invalidation, unchanged direct-input rules and recording consent. `DeferredCandidateTests.languageChangesKeepCompositionAndCaretWhileRejectingOldCandidates` covers language changes through English-only, neither, Chinese-only and both, retaining exact input/caret, rejecting obsolete preview/final results and restoring ambiguous bilingual candidates.
+Run `./scripts/test.sh` and `./scripts/build.sh`. `LanguageSettingsTests` covers all four legacy language-enable combinations and verifies that both languages remain enabled across restart without changing direct-input rules or recording consent. Core/library language-filter tests remain applicable to their explicit request APIs.
 
-On an intentionally installed build, select SI and open the macOS input-source menu. Check that English and Chinese (Simplified) reflect Settings, toggle independently, persist after a normal restart and have no keyboard shortcuts. With both enabled, `he` must retain English and Chinese choices; with neither enabled, exact original spelling must remain available. During composition, move the caret and toggle a language: preserve marked spelling/caret, refresh choices, and prevent an old candidate click from committing a stale choice. Repeat in TextEdit, a browser field, an editor and Terminal, including focus changes and host shortcuts. In an app with direct input enabled, language checkmarks must not override passthrough; disable that app rule in Settings before testing conversion. Check menu keyboard navigation, VoiceOver checkmark announcements and English/Chinese UI labels in light/dark appearance. Automated tests/builds do not establish native menu routing or host compatibility; these checks require a login-session verification.
+On an intentionally installed build, confirm that **SI** appears under **Chinese, Simplified** in System Settings → Keyboard → Text Input → Edit → +, with exactly one selectable source. Run `xcrun swift scripts/register-input-source.swift --check "$HOME/Library/Input Methods/SI.app"`; it must report primary discovery language `zh-Hans`. Test both a fresh installation and upgrade from the previous English classification, keeping the same bundle/source identifier and connection name. Reopen System Settings; if registration remains stale, log out and back in without forcing a logout or changing enabled sources from scripts.
+
+Open the input menu and **Typing** settings: neither should offer English/Chinese enable switches. Settings and Check for Updates remain in the menu, and display-language selection remains under Appearance. Check keyboard navigation, VoiceOver and both interface languages in light/dark appearance. With synthetic legacy language flags set to false, restart and type `he`, `nihao`, `iwanttobuild` and `woxiangyaodeploy`: bilingual/mixed conversion and exact literal submission must remain available. Repeat in TextEdit, a browser field, an editor and Terminal, including focus changes, prefix commits and host shortcuts. Direct-input app rules still override conversion; learning/history consent and existing data must remain unchanged. Automated tests/builds do not establish native registration, menu routing, accessibility or host compatibility.
+
+On December 2, 2026, removal of the language-enable controls passed 40 focused settings/localization/bridge tests (including the four legacy-language combinations), the unsigned Debug app build, source/packaged plist checks, registration-script type checking and installer shell syntax checks. The packaged primary language is `zh-Hans`; bundle/source IDs, controller name, connection and Latin/Hans repertoire are preserved. Website generation/link checks and generated release installation-copy checks also passed. The full Swift suite did not pass: it reported vocabulary/ranking, presentation and app-data failures, and a storage test terminated with an array-bounds trap. No installation, live registration-category refresh, host typing, keyboard or VoiceOver check was performed.
 
 ## Segmented marked spelling
 
@@ -684,6 +771,14 @@ On an intentionally installed build, verify Settings → Typing → Show punctua
 With the switch on, use TextEdit, a browser field, an editor and Terminal. Start each `, . / ; ' " : ! ? ( ) [ ]` from an empty composition and check English/Chinese alternatives with small E/C badges plus A (As Typed), enabling each language alone and disabling both. In both layouts confirm using Space, numbers and mouse: insert the chosen mark exactly once, without a trailing space or language label, and retain host focus. Check Return preserves exact spelling, Escape cancels, and shortcuts/focus changes cannot commit a stale choice. With Keep Composing, try `nihao,` and `nihao.` followed by explicit candidate selection, then repeat while continuing `nihao.test`, `example.com`, `user@example.com` and `foo/bar` without selecting punctuation. Check `ni'hao` retains its separator and edits around punctuation refresh candidates. Repeat with the optional confirmation policies to retain their existing delimiter behavior. Check that each E/C/A letter is centered inside its badge in both layouts. Verify VoiceOver announces punctuation language/selection and labels remain legible in both appearances and Increased Contrast. Core and offscreen checks do not establish native event routing, host compatibility or spoken VoiceOver behavior.
 
 ## Direct input by application
+
+Automated validation on December 2, 2026 passed all 52 focused settings, input-session, deferred-candidate and localization tests, including the 10 new control-identity/memory tests, and the Debug app build. The full shared test run still failed in history export, App Learning and vocabulary/ranking checks; the storage target also terminated after an out-of-range assertion. These results do not establish native host compatibility.
+
+The app-rule and legacy shortcut checks below use **Remember Direct Input by Input Area** off. `ControlInputIdentityTests`, `ControlInputSettingsTests` and `ControlInputFocusTests` add synthetic checks for composite identity, structural/website scope, opt-in persistence/capacity, app precedence, temporary areas, stale clients, clear/off/permission rejection and two pending shortcuts. They do not establish live AX coverage.
+
+With an intentionally installed build, grant Accessibility through Settings and enable input-area memory. In a native app, browser and editor, switch Direct Input in one of two synthetic input areas with Control–Shift–I. Check the second area stays in conversion, returning restores the first choice, and changing the first back to conversion removes its override. Close/reopen windows and restart SI to check usable identity stability; test multiple windows, browser sites with matching DOM IDs and editor/chat/terminal regions. Unsupported fields may only remember the currently focused instance. Reordered UI may invalidate structural matches; verify no claim of universal identity stability. Do not use real private text for inspection.
+
+Force the whole app to Direct Input and check all areas pass through and the shortcut leaves that app rule unchanged while memory is on. Remove the app rule and verify area choices return. Disable memory and check no area-based behavior remains, saved count stays, and the shortcut again toggles the entire app. Clear memory during a pending toggle and verify it stays cleared after focus returns; app rules, learning and history consent must remain unchanged. Revoke AX permission or enter a secure field during a read: no saved override, new read or automatic permission request may occur. Change focus/client rapidly during conversion and an AI request; no old candidates or spelling may be inserted into a new field. Check pending spelling is preserved once when toggling the same field to Direct Input, with no learning/history record. Exercise immediate first-key routing and record any recognition delay. Verify English/Chinese copy, keyboard navigation, clear confirmation, VoiceOver and light/dark appearance. Native checks remain unverified until performed.
 
 Run `./scripts/test.sh` and `./scripts/build.sh`. `LanguageSettingsTests` checks initially disabled app rules, application scoping, restart persistence, unchanged language/consent settings and configuration invalidation. `ApplicationDiscoveryTests` uses temporary synthetic bundles to check grouped applications, duplicate identifiers, exclusion of nested helpers, explicitly selected apps outside the search roots, display names and rejection of missing identifiers. These automated checks do not exercise InputMethodKit event delivery.
 
@@ -941,7 +1036,7 @@ completion should keep the constructed budget at one. Repeat with local model
 ranking on/off. Full conversion retains the additional results for inspection.
 
 Exercise Space, digits, mouse selection, paging, exact prefix remainders, Return,
-Escape, focus changes and language/learning settings. Check VoiceOver and both
+Escape, focus changes and ranking/learning settings. Check VoiceOver and both
 appearances. Rust and bridge tests do not establish native host compatibility or
 support for an iOS, iPadOS or Linux input-method frontend.
 
@@ -1240,3 +1335,64 @@ not faster candidate generation. Prepared-hit regressions from the earlier
 packed-count microbenchmarks remain an explicit tradeoff. No Swift/app build,
 installation, restart or manual host check was performed in this Rust task.
 The maintained base files were left for the user's planned fresh generation.
+
+## Compact runtime indexes and shared loaded readings
+
+The 2026-12-02 memory work changes runtime representation without changing
+SILEX/SIGRAM bytes, public word IDs, counts or ranking policy. Run the Cargo
+workspace suite, strict all-target Clippy, full resource snapshot comparisons,
+base/user/app overlay tests and native bridge resource preparation for these
+changes. There is no macOS event-routing or Swift code change in this task.
+
+Regression coverage checks loaded primary references across aliases that sort
+before/between/after old keys, appended words, unindexed tokens, repeated
+compaction, large counts and save/reopen. Text-order iteration merges packed
+and pending identities including canonically distinct Unicode. The streamed
+base lookup is compared against the general/eager construction for English
+case, ambiguous Pinyin, umlaut aliases, multiple readings, cross-index aliases,
+normalization and abbreviations. Existing shared-user/app tests cover aliases,
+independent IDs, correction and completion limits, preceding context and owner
+lifetimes. Segmentation preserves f64 sum order by sorting only the readings of
+one written form and continues to pass its shared/eager parity tests.
+
+Measurements use the same base resources as the installed copy, with hashes:
+
+- SILEX: `4192a6339cfba984c32d6c443443b3b5fc526b1ebe001eaaf47f6c6f716feb`
+- SIGRAM: `52350fef7af343918395ef90dcfab61205f9df02cbde6fd111ad2835be44cef2`
+
+A standalone Release counting-allocator harness uses 1,336,374 words, prepares
+Pinyin correction, performs four synthetic conversions and loads/executes the
+selected Large model. Live requested allocations fell from 477.1 MB to
+240.8 MB; malloc-sized allocation totals were approximately 507 MB versus
+254 MB, including allocator rounding. Root lookup records changed from 96 to
+16 bytes, segmentation records from 56 to 24 bytes, and approximately 1.2
+million retained normalized-spelling allocations were replaced by byte pools.
+Loaded primary readings borrow packed keys rather than duplicating them;
+excess vector capacity and full-dictionary build/sort intermediates are removed.
+
+Separate isolated processes running the same harness/resources with only Large
+selected measured 561.1 MiB footprint before versus 305.7 MiB after, including
+then-retained freed startup heap pages. These are standalone-engine processes,
+not an installed input-method measurement. Settings/AppKit, real private models,
+other app activity, OS pressure and cache growth can change the application's
+footprint. No assertion that an installed SI process is under 300 MB follows
+from this check. No input method was installed, stopped or restarted.
+
+The complete Cargo workspace passed 296 tests including doctests; formatting,
+strict Clippy, native arm64 bridge/resource preparation and resource validation
+passed. Full snapshot exports of all words/readings/counts/aliases were
+byte-identical under old/new readers. For each of Small and Large, 1,002 authored
+queries returned byte-identical full and window candidate exports versus the
+preserved pre-change Release CLI, including exported scores, language, source
+consumption and candidate kind. This is fixture parity, not new quality evidence.
+
+A 59-query synthetic subset, warmed then measured twice per process across
+three alternating old/new process trials, gave median trial warm request
+medians of 20.17 ms before versus 20.66 ms after; median trial mean latencies
+were 24.59 versus 26.24 ms. Startup plus first request medians were 1.323 versus
+1.145 seconds. These stream measurements include IPC and Small model inference,
+and some runs overlapped other validation. They show a memory/per-query lookup
+tradeoff, not a typing-speed improvement or a representative host latency claim.
+Raw inputs, outputs, harness source, counts and measurements remain local under
+`.build/current-memory-analysis/`. No private typing or personal profiles were
+used in the harness or added to diagnostics.

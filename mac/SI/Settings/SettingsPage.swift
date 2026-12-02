@@ -24,7 +24,7 @@ enum SettingsPage: Hashable {
         switch self {
         case .typing: "Typing"
         case .aiCompletion: "AI Completion"
-        case .directInput: "Direct Input by Application"
+        case .directInput: "Direct Input"
         case .phrases: "Personal Phrases"
         case .learning: "Personal Learning"
         case .appLearning: "App Learning"
@@ -68,11 +68,11 @@ enum SettingsPage: Hashable {
     private var searchKeys: [String] {
         switch self {
         case .typing:
-            ["Languages", "English", "Chinese (Simplified)",
-             "Local model ranking", "Use large ranking model",
+            ["Local model ranking", "Use large ranking model",
              "Show punctuation candidates", "Punctuation during composition"] + PunctuationBehavior.allCases.map(\.displayName)
         case .aiCompletion: ["Enable AI Completion", "Codex CLI", "Claude Code", "OpenAI API Key", "Accessibility"]
-        case .directInput: ["Manage Direct Input…", "Applications", "Terminal", "Toggle Direct Input Shortcut", "Record Shortcut…"]
+        case .directInput: ["Manage Direct Input…", "Applications", "Terminal", "Toggle Direct Input Shortcut", "Record Shortcut…",
+                            "Remember Direct Input by Input Area", "Accessibility", "Clear Remembered Input Areas…"]
         case .phrases: ["Add Phrase…", "Edit", "Delete", "Delete All…", "Frequency", "user.silex"]
         case .learning: ["Manage Learning Data…", "Clear Personal Learning Data…"]
         case .appLearning: ["Enable App Learning", "Accessibility", "Saved App Data", "Clear All App Learning Data…"]

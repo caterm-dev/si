@@ -5,11 +5,13 @@ mod context;
 mod input;
 mod lookup;
 mod pool;
+mod query;
 mod ranking;
 mod reranking;
 mod scoring;
 mod search;
 mod start_competition;
+mod work;
 
 use si_lexicon::{IndexId, WordId};
 use std::sync::Arc;
@@ -22,6 +24,7 @@ use crate::text_boundaries::last_fragment;
 pub use context::PrecedingTextCache;
 pub use pool::{CandidatePool, CandidatePoolInspector, PoolEntry, PoolOptions, PoolToken};
 pub use reranking::SmallReranker;
+pub use work::{ConversionCache, ConversionWork};
 
 const MAX_OUTPUT_BYTES: usize = 4_096;
 
@@ -172,6 +175,7 @@ impl CorrectionSensitivity {
 /// Reuse this engine across requests. Construction indexes dictionary
 /// readings. Candidate generation uses the loaded resources in memory.
 pub struct CandidateEngine<'a> {
+    identity: Arc<()>,
     config: EngineConfig,
     pinyin_correction: Option<CorrectionSensitivity>,
     lookup: Arc<Lookup<'a>>,
@@ -248,6 +252,7 @@ impl<'a> CandidateEngine<'a> {
         Self {
             config,
             pinyin_correction: None,
+            identity: Arc::new(()),
             lookup: Arc::new(lookup),
             scoring,
             context,
@@ -278,6 +283,7 @@ impl<'a> CandidateEngine<'a> {
         let mut result = Self {
             config: self.config,
             pinyin_correction: None,
+            identity: Arc::new(()),
             lookup: Arc::new(lookup),
             scoring: self.scoring.user_snapshot(user),
             context,
@@ -307,6 +313,7 @@ impl<'a> CandidateEngine<'a> {
         let mut result = Self {
             config: self.config,
             pinyin_correction: None,
+            identity: Arc::new(()),
             lookup: Arc::new(lookup),
             scoring,
             context,
@@ -478,7 +485,41 @@ impl<'a> CandidateEngine<'a> {
         options: ConversionOptions<'_>,
         cache: Option<&PrecedingTextCache>,
     ) -> Vec<Candidate> {
+        self.convert_with_work(
+            text,
+            languages,
+            preview,
+            phrases,
+            preferences,
+            preceding_text,
+            options,
+            cache,
+            None,
+        )
+    }
+
+    /// A cancelled request returns no candidates and never publishes cached
+    /// search state. Callers must reject it rather than present it as a result.
+    #[allow(clippy::too_many_arguments)]
+    pub fn convert_with_work(
+        &self,
+        text: &str,
+        languages: EnabledLanguages,
+        preview: bool,
+        phrases: &[PersonalPhrase<'_>],
+        preferences: ConversionPreferences<'_>,
+        preceding_text: Option<&str>,
+        options: ConversionOptions<'_>,
+        cache: Option<&PrecedingTextCache>,
+        work: Option<&ConversionWork>,
+    ) -> Vec<Candidate> {
+        if work.is_some_and(ConversionWork::is_cancelled) {
+            return Vec::new();
+        }
         if text.is_empty() {
+            if let Some(work) = work {
+                work.cache.clear();
+            }
             return Vec::new();
         }
         let mut candidates = if languages.chinese || languages.english {
@@ -506,10 +547,19 @@ impl<'a> CandidateEngine<'a> {
                         text.len(),
                     )
                 }),
+                &self.identity,
+                phrases,
+                work,
             )
         } else {
+            if let Some(work) = work {
+                work.cache.clear();
+            }
             Vec::new()
         };
+        if work.is_some_and(ConversionWork::is_cancelled) {
+            return Vec::new();
+        }
         candidates.push(Candidate {
             text: text.to_owned(),
             language: CandidateLanguage::Literal,

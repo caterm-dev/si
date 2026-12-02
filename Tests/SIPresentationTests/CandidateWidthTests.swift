@@ -32,7 +32,7 @@ struct CandidateWidthTests {
             panel.fit(selection: &selection, at: anchor)
             panel.list.layoutSubtreeIfNeeded()
             #expect(panel.isVisible)
-            #expect(panel.frame.minX == 100 && panel.frame.maxY == 400)
+            #expect(panel.frame.minX == 100 && panel.frame.maxY == 395)
             #expect(panel.frame.maxX <= anchor.screen.visibleFrame.maxX)
             #expect(panel.frame.width >= panel.list.candidateContentWidth)
             for row in panel.list.rows {
@@ -62,7 +62,7 @@ struct CandidateWidthTests {
             #expect(selection.visiblePageSize == count)
             #expect(panel.list.rows.count == count)
             #expect(selection.candidates.map(\.id) == expectedIDs)
-            #expect(panel.frame.minX == 100 && panel.frame.maxY == 400)
+            #expect(panel.frame.minX == 100 && panel.frame.maxY == 395)
             #expect(panel.frame.maxX <= anchor.screen.visibleFrame.maxX + 0.001)
             for (index, row) in panel.list.rows.enumerated() {
                 #expect(row.numberLabel.stringValue == String(index + 1))

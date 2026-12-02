@@ -3,6 +3,25 @@ import Testing
 @testable import SICore
 
 struct DeferredCandidateTests {
+    @Test func cancelledCurrentRequestCannotApplyAndResumptionGetsANewRevision() throws {
+        var session = InputSession(engine: CandidateEngine(providers: []), candidateGeneration: .deferred)
+        session.append("ExactSpelling")
+        let old = try #require(session.pendingCandidateRequest)
+        session.cancelCandidateGeneration()
+        #expect(old.isCancelled)
+        let acceptedOld = session.accept(old.generate())
+        #expect(!acceptedOld)
+        session.resumeCandidateGeneration()
+        let resumed = try #require(session.pendingCandidateRequest)
+        #expect(resumed.id != old.id && !resumed.isCancelled)
+        let acceptedResumed = session.accept(resumed.generate())
+        #expect(acceptedResumed)
+        #expect(session.candidates.map(\.text) == ["ExactSpelling"])
+        session.reset()
+        let acceptedAfterReset = session.accept(resumed.generate())
+        #expect(!acceptedAfterReset)
+    }
+
     @Test func languageChangesKeepCompositionAndCaretWhileRejectingOldCandidates() throws {
         var session = InputSession(candidateGeneration: .deferred)
         session.append("he")
@@ -225,6 +244,18 @@ struct DeferredCandidateTests {
         #expect(session.accept(result) == true)
         #expect(session.cursorUTF16Offset == 3)
         #expect(session.buffer == "nihao")
+    }
+
+    @Test func cancellationRejectsAnAlreadyComputedResultBeforeDelivery() throws {
+        var session = InputSession(engine: CandidateEngine(providers: []), candidateGeneration: .deferred)
+        session.append("synthetic")
+        let request = try #require(session.pendingCandidateRequest)
+        let result = request.generate()
+        #expect(!result.isCancelled)
+        session.cancelCandidateGeneration()
+        let accepted = session.accept(result)
+        #expect(!accepted)
+        #expect(session.pendingCandidateRequest?.id == request.id)
     }
 
     private struct NoSynchronousQuery: CandidateProvider {

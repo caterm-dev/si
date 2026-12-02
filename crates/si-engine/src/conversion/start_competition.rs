@@ -1,9 +1,12 @@
 //! Request-local maxima for competing sentence openings, before lexical beam pruning.
 
+use super::cache::IdHasher;
 use std::collections::HashMap;
+use std::hash::BuildHasherDefault;
 
 use super::input::Input;
 use super::lookup::{CorrectionBudget, Lookup, Match};
+use super::query::RequestLookup;
 use super::scoring::{ScoreSession, StartHistory, StartSpan};
 use super::{EnabledLanguages, Language, MAX_OUTPUT_BYTES};
 
@@ -19,6 +22,137 @@ struct State {
     abbreviated: bool,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct EdgeKey {
+    row: Option<usize>,
+    end: usize,
+    missing: usize,
+    language: Language,
+    corrected: bool,
+    abbreviated: bool,
+    terminal: bool,
+}
+
+impl EdgeKey {
+    fn new(edge: Match<'_>, limit: usize) -> Self {
+        Self {
+            row: edge.row,
+            end: edge.end,
+            missing: edge.missing,
+            language: edge.word.language,
+            corrected: edge.correction_cost > 0.0,
+            abbreviated: edge.is_abbreviated(),
+            terminal: edge.end >= limit,
+        }
+    }
+}
+
+/// A completed column is a commutative max/min transfer function. Reuse is
+/// allowed only when every incoming state and ordered lexical edge is equal,
+/// and applying it cannot encounter either traversal cutoff.
+pub(super) struct ColumnEffect {
+    incoming: Vec<(State, usize)>,
+    edges: Vec<EdgeKey>,
+    next: Vec<((usize, State), usize)>,
+    next_index: HashMap<(usize, State), usize, BuildHasherDefault<IdHasher>>,
+    maxima: HashMap<StartSpan, u64>,
+    transitions: usize,
+}
+
+impl ColumnEffect {
+    fn capture(
+        incoming: &HashMap<State, usize>,
+        edges: &[Match<'_>],
+        limit: usize,
+    ) -> Option<Self> {
+        // Terminal completion sets usually change on the next key. Avoid
+        // retaining expensive columns dominated by that unstable view.
+        if edges.iter().filter(|edge| edge.end >= limit).count() > edges.len() / 2
+            || incoming.len() * edges.len() < 32
+        {
+            return None;
+        }
+        if incoming.len() * (std::mem::size_of::<State>() + 16)
+            + edges.len() * std::mem::size_of::<EdgeKey>()
+            > 512 * 1024
+        {
+            return None;
+        }
+        Some(Self {
+            incoming: incoming.iter().map(|(&key, &bytes)| (key, bytes)).collect(),
+            edges: edges
+                .iter()
+                .copied()
+                .map(|edge| EdgeKey::new(edge, limit))
+                .collect(),
+            next: Vec::new(),
+            next_index: HashMap::default(),
+            maxima: HashMap::new(),
+            transitions: 0,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn replay(
+        &self,
+        incoming: &HashMap<State, usize>,
+        edges: &[Match<'_>],
+        limit: usize,
+        states: &mut [HashMap<State, usize>],
+        maxima: &mut HashMap<StartSpan, u64>,
+        state_count: &mut usize,
+        transitions: &mut usize,
+    ) -> bool {
+        if incoming.len() != self.incoming.len()
+            || edges.len() != self.edges.len()
+            || self.incoming.iter().zip(incoming.iter()).any(
+                |((state, bytes), (current, current_bytes))| {
+                    state != current || bytes != current_bytes
+                },
+            )
+            || self
+                .edges
+                .iter()
+                .zip(edges)
+                .any(|(key, &edge)| *key != EdgeKey::new(edge, limit))
+            || transitions.saturating_add(self.transitions) > MAX_TRANSITIONS
+        {
+            return false;
+        }
+        let added = self
+            .next
+            .iter()
+            .filter(|((end, state), _)| !states[*end].contains_key(state))
+            .count();
+        if state_count.saturating_add(added) > MAX_STATES {
+            return false;
+        }
+        *state_count += added;
+        *transitions += self.transitions;
+        for &((end, state), bytes) in &self.next {
+            states[end]
+                .entry(state)
+                .and_modify(|old| *old = (*old).min(bytes))
+                .or_insert(bytes);
+        }
+        for (&span, &count) in &self.maxima {
+            maxima
+                .entry(span)
+                .and_modify(|old| *old = (*old).max(count))
+                .or_insert(count);
+        }
+        true
+    }
+
+    pub(super) fn retained_bytes(&self) -> usize {
+        256 + self.incoming.capacity() * std::mem::size_of::<(State, usize)>()
+            + self.edges.capacity() * std::mem::size_of::<EdgeKey>()
+            + self.next.capacity() * std::mem::size_of::<((usize, State), usize)>()
+            + self.next_index.capacity() * (std::mem::size_of::<((usize, State), usize)>() + 16)
+            + self.maxima.capacity() * (std::mem::size_of::<(StartSpan, u64)>() + 16)
+    }
+}
+
 /// Compare enabled dictionary paths over the same consumed source span. The
 /// shared global probability denominator cancels, leaving count / maximum count.
 /// If the bounded traversal cannot finish, disable opening rewards for the
@@ -28,7 +162,7 @@ pub(super) fn prepare<'data>(
     input: &Input<'_>,
     limit: usize,
     languages: EnabledLanguages,
-    lookup: &Lookup<'data>,
+    lookup: &mut RequestLookup<'_, 'data>,
     personal: &Lookup<'_>,
     scoring: &mut ScoreSession<'_, '_>,
     mut correction: bool,
@@ -58,7 +192,7 @@ pub(super) fn prepare<'data>(
     let suffixes = if correction {
         lookup.correction_suffixes(input)
     } else {
-        Vec::new()
+        std::sync::Arc::from([])
     };
     let mut correction_budget = CorrectionBudget::default();
     let mut states: Vec<HashMap<State, usize>> = (0..=limit).map(|_| HashMap::new()).collect();
@@ -77,6 +211,9 @@ pub(super) fn prepare<'data>(
     let mut transitions = 0;
     let mut cutoff = None;
     for start in 0..=limit {
+        if lookup.is_cancelled() {
+            return HashMap::new();
+        }
         if cutoff.is_some_and(|end| start >= end) {
             break;
         }
@@ -115,6 +252,25 @@ pub(super) fn prepare<'data>(
             maxima.retain(|span, _| span.end <= start);
             return maxima;
         }
+        if let Some(column) = lookup.previous_column(start)
+            && column.replay(
+                &incoming,
+                &edges,
+                limit,
+                &mut states,
+                &mut maxima,
+                &mut state_count,
+                &mut transitions,
+            )
+        {
+            lookup.retain_column(start, column, true);
+            continue;
+        }
+        let mut capture = lookup
+            .preparation_enabled()
+            .then(|| ColumnEffect::capture(&incoming, &edges, limit))
+            .flatten();
+        let transitions_before = transitions;
         let mut by_word = HashMap::new();
         for (index, edge) in edges.iter().enumerate() {
             if let Some(id) = edge.word.ids.base {
@@ -122,6 +278,9 @@ pub(super) fn prepare<'data>(
             }
         }
         for (state, bytes) in incoming {
+            if lookup.is_cancelled() {
+                return HashMap::new();
+            }
             let mut indices: Vec<_> = match scoring.final_start_words(state.opening) {
                 Some(words) => words
                     .flat_map(|id| by_word.get(&id).into_iter().flatten().copied())
@@ -157,12 +316,20 @@ pub(super) fn prepare<'data>(
                     continue;
                 }
                 let opening = scoring.advance_start(state.opening, edge.word.ids.base);
+                let span = StartSpan {
+                    end: edge.end,
+                    completion: edge.missing > 0,
+                    corrected,
+                };
+                if let Some(capture) = &mut capture {
+                    capture
+                        .maxima
+                        .entry(span)
+                        .and_modify(|value| *value = (*value).max(opening.count))
+                        .or_insert(opening.count);
+                }
                 maxima
-                    .entry(StartSpan {
-                        end: edge.end,
-                        completion: edge.missing > 0,
-                        corrected,
-                    })
+                    .entry(span)
                     .and_modify(|value| *value = (*value).max(opening.count))
                     .or_insert(opening.count);
                 if edge.end >= limit
@@ -179,6 +346,22 @@ pub(super) fn prepare<'data>(
                     corrected,
                     abbreviated: state.abbreviated || edge.is_abbreviated(),
                 };
+                if let Some(capture) = &mut capture {
+                    let index = capture.next.len();
+                    let index = *capture.next_index.entry((edge.end, next)).or_insert(index);
+                    if index == capture.next.len() {
+                        capture.next.push(((edge.end, next), bytes));
+                    } else {
+                        capture.next[index].1 = capture.next[index].1.min(bytes);
+                    }
+                }
+                if transitions % 64 == 0
+                    && capture
+                        .as_ref()
+                        .is_some_and(|capture| capture.retained_bytes() > 512 * 1024)
+                {
+                    capture = None;
+                }
                 match states[edge.end].entry(next) {
                     std::collections::hash_map::Entry::Occupied(mut entry) => {
                         *entry.get_mut() = (*entry.get()).min(bytes);
@@ -193,6 +376,12 @@ pub(super) fn prepare<'data>(
                     }
                 }
             }
+        }
+        if cutoff.is_none()
+            && let Some(mut column) = capture
+        {
+            column.transitions = transitions - transitions_before;
+            lookup.retain_column(start, column, false);
         }
     }
     if let Some(end) = cutoff {

@@ -8,7 +8,7 @@ use std::io::{self, Read, Write};
 
 use super::{invalid, read_array, read_bytes, read_items, read_u32};
 use crate::index::{KeyIndex, Postings};
-use crate::{EditError, IndexId, Lexicon, ReadingRecord, section_end};
+use crate::{EditError, IndexId, Lexicon, section_end};
 
 pub(super) const MAGIC: &[u8; 8] = b"SILEX\0\x04\0";
 const HEADER_SIZE: u64 = 40;
@@ -456,31 +456,44 @@ pub(super) fn decode(input: &mut impl Read, size: u64) -> io::Result<Lexicon> {
         return Err(invalid("invalid compact word span or reference"));
     }
     let mut index = KeyIndex::default();
+    // Section lengths are validated above. Reserve once rather than retaining
+    // geometrically grown reconstruction buffers until the end of loading.
+    let key_bytes = directories
+        .iter()
+        .map(|d| u64::from(d.key_bytes))
+        .sum::<u64>();
+    let key_bytes = u32::try_from(key_bytes)
+        .map_err(|_| invalid("dictionary key bytes exceed section capacity"))?;
+    // The declared reconstructed size is not yet proven against trie paths.
+    // Cap speculative reservation by validated file size for malformed inputs.
+    let key_bytes = usize::try_from(u64::from(key_bytes).min(size))
+        .map_err(|_| invalid("dictionary key bytes exceed address space"))?;
+    index
+        .keys
+        .try_reserve_exact(key_bytes)
+        .map_err(io::Error::other)?;
+    index
+        .records
+        .try_reserve_exact(keys)
+        .map_err(io::Error::other)?;
+    index
+        .postings
+        .try_reserve_exact(postings)
+        .map_err(io::Error::other)?;
     for directory in directories {
         decode_partition(input, directory, widths[2], words, &mut index)?;
-    }
-    let mut readings = Vec::with_capacity(words);
-    let mut reading_bytes = Vec::new();
-    for reference in references {
-        let mut space = 0;
-        if reference != 0 {
-            let (key_index, key) = index.key(reference as usize - 1);
-            let end = section_end(reading_bytes.len(), key.len()).map_err(io::Error::other)?;
-            reading_bytes.extend_from_slice(key);
-            debug_assert_eq!(end as usize, reading_bytes.len());
-            space = key_index.0;
-        }
-        readings.push(ReadingRecord {
-            index: space,
-            end: reading_bytes.len() as u32,
-        });
     }
     // The editable API exposes exact byte-order iteration and borrowed complete keys.
     // Restore that representation; v4 storage traversal is independent of public ID order.
     let mut order: Vec<_> = (0..index.records.len()).collect();
     order.sort_unstable_by(|&a, &b| index.key(a).cmp(&index.key(b)));
     let mut sorted = KeyIndex::default();
-    for position in order {
+    sorted.keys.reserve_exact(index.keys.len());
+    sorted.records.reserve_exact(index.records.len());
+    sorted.postings.reserve_exact(index.postings.len());
+    let mut remap = vec![0_u32; order.len()];
+    for (new_position, position) in order.into_iter().enumerate() {
+        remap[position] = new_position as u32;
         sorted
             .push(
                 index.key(position),
@@ -492,8 +505,16 @@ pub(super) fn decode(input: &mut impl Read, size: u64) -> io::Result<Lexicon> {
         text,
         ends,
         counts,
-        readings,
-        reading_bytes,
+        shared_readings: references
+            .into_iter()
+            .map(|reference| {
+                if reference == 0 {
+                    0
+                } else {
+                    remap[reference as usize - 1] + 1
+                }
+            })
+            .collect(),
         text_order,
         index: sorted,
         ..Lexicon::new()

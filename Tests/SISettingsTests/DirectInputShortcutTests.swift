@@ -37,7 +37,7 @@ struct DirectInputShortcutTests {
         #expect(settings.configurationGeneration == generation + 1)
         #expect(settings.togglePassthrough(for: "org.example.editor"))
         #expect(!LanguageSettings(defaults: defaults).usesPassthrough(in: "org.example.editor"))
-        #expect(settings.englishEnabled && settings.chineseEnabled)
+        #expect(settings.enabledLanguages == [.english, .simplifiedChinese])
         #expect(!defaults.bool(forKey: "applicationMemory.vocabularyEnabled"))
         #expect(!defaults.bool(forKey: "inputHistory.enabled"))
         settings.directInputShortcut = .default

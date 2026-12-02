@@ -1,19 +1,25 @@
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::{Arc, atomic::Ordering as AtomicOrdering};
 
 use super::input::Input;
 use super::lookup::{CorrectionBudget, Lookup, Match};
+use super::query::RequestLookup;
 use super::ranking::{Completions, Results};
-use super::scoring::{History, ScoreSession, Scores, WordScore};
+use super::scoring::{CompletionBounds, History, ScoreSession, Scores, WordScore};
 use super::{
-    Candidate, CandidateLanguage, ConversionBoundary, ConversionPreferences, Correction,
-    CorrectionKind, CorrectionSensitivity, EnabledLanguages, Language, MAX_OUTPUT_BYTES,
-    PathPreference, SmallReranker, TokenPreference,
+    Candidate, CandidateLanguage, ConversionBoundary, ConversionPreferences, ConversionWork,
+    Correction, CorrectionKind, CorrectionSensitivity, EnabledLanguages, Language,
+    MAX_OUTPUT_BYTES, PathPreference, PersonalPhrase, SmallReranker, TokenPreference,
 };
 use crate::han;
 use crate::resources::EngineConfig;
+
+mod completion;
+mod incremental;
+use completion::CompletionScores;
+pub(super) use incremental::CachedSearch;
 
 const MAX_SEARCH_UNITS: usize = 128;
 const MAX_DERIVATIONS_PER_TEXT: usize = 2;
@@ -33,11 +39,16 @@ pub(super) fn run(
     correction: Option<CorrectionSensitivity>,
     config: EngineConfig,
     reranking: Option<(&SmallReranker, &str, usize)>,
+    owner: &Arc<()>,
+    phrases: &[PersonalPhrase<'_>],
+    work: Option<&ConversionWork>,
 ) -> Vec<Candidate> {
+    let mut lookup = RequestLookup::for_conversion(lookup, work, owner, input);
     let limit = input.len().min(MAX_SEARCH_UNITS);
     let correction_margin =
         correction.map(|sensitivity| sensitivity.margin(config.pinyin_correction));
     let correction_context_backoff = correction == Some(CorrectionSensitivity::HigherRecall);
+    let correction_mode = correction;
     let mut correction = correction.is_some()
         && languages.chinese
         && limit == input.len()
@@ -66,12 +77,15 @@ pub(super) fn run(
         input,
         limit,
         languages,
-        lookup,
+        &mut lookup,
         personal,
         &mut scoring,
         correction,
     );
     scoring.set_start_maxima(start_maxima);
+    if lookup.is_cancelled() {
+        return Vec::new();
+    }
     let has_user = scoring.has_user();
     let mut search = Search {
         config,
@@ -90,16 +104,36 @@ pub(super) fn run(
         correction_margin,
         correction_context_backoff,
         correction_suffixes: &[],
+        correction_bounds: [None, None],
         preferences: TokenBonuses::new(preferences.tokens),
         path_preferences: PathBonuses::new(preferences.paths, input, limit),
         english_ends,
+        reuse_before: 0,
+        work,
     };
     let allow_verbatim = languages.chinese && languages.english && limit == input.len();
     let (chinese_starts, exact_starts, exact_whole) = if allow_verbatim {
-        exact_spans(input, lookup, personal)
+        exact_spans(input, &mut lookup, personal)
     } else {
         (Vec::new(), Vec::new(), true)
     };
+    let mut reuse = incremental::Reuse::new(
+        work,
+        owner,
+        input,
+        languages,
+        preview,
+        correction_mode,
+        phrases,
+        preferences,
+        &search.scoring,
+        &search.english_ends,
+        &chinese_starts,
+        &exact_starts,
+        exact_whole,
+        allow_verbatim,
+    );
+    search.reuse_before = reuse.before;
     let enabled = Language::ALL
         .into_iter()
         .filter(|language| language.enabled(languages));
@@ -140,7 +174,7 @@ pub(super) fn run(
     let correction_suffixes = if correction {
         lookup.correction_suffixes(input)
     } else {
-        Vec::new()
+        std::sync::Arc::from([])
     };
     search.correction_suffixes = &correction_suffixes;
     let mut correction_budget = CorrectionBudget::default();
@@ -164,22 +198,35 @@ pub(super) fn run(
         );
     }
     for start in 1..=limit {
-        let frontier = std::mem::take(&mut search.lattice[start]);
+        if lookup.is_cancelled() {
+            return Vec::new();
+        }
+        search.correction_bounds = [None, None];
+        let mut frontier = std::mem::take(&mut search.lattice[start]);
+        reuse.restore(start, &mut frontier);
         search.collect(start, &frontier);
         if start == limit || frontier.is_empty() {
+            reuse.retain(start, frontier);
             continue;
         }
         for language in enabled.clone() {
             let mut completions = Vec::new();
+            let mut bounds = None;
             lookup.visit(language, input, start, limit, |edge| {
                 if edge.end == limit && edge.missing > 0 {
                     completions.push(edge);
                 } else {
-                    search.extend_completions(start, &frontier, language, &mut completions);
+                    search.extend_completions(
+                        start,
+                        &frontier,
+                        language,
+                        &mut completions,
+                        &mut bounds,
+                    );
                     search.extend(start, &frontier, edge, None);
                 }
             });
-            search.extend_completions(start, &frontier, language, &mut completions);
+            search.extend_completions(start, &frontier, language, &mut completions, &mut bounds);
             let mut seen = vec![0; limit + 1];
             personal.visit(language, input, start, limit, |edge| {
                 if allow_personal_edge(&mut seen, edge.end) {
@@ -213,12 +260,22 @@ pub(super) fn run(
                 }
             }
         }
+        reuse.retain(start, frontier);
     }
-    search.results.ranked(
+    if lookup.is_cancelled() {
+        return Vec::new();
+    }
+    let rows = search.results.ranked(
         search.correction_floor,
         search.completion_correction_floor,
         reranking,
-    )
+    );
+    if lookup.is_cancelled() {
+        return Vec::new();
+    }
+    reuse.finish();
+    lookup.finish();
+    rows
 }
 
 fn correction_context(adjustment: Scores, backoff: bool, backoff_cost: f64) -> Scores {
@@ -234,7 +291,7 @@ fn correction_context(adjustment: Scores, backoff: bool, backoff_cost: f64) -> S
 
 fn exact_spans(
     input: &Input<'_>,
-    lookup: &Lookup<'_>,
+    lookup: &mut RequestLookup<'_, '_>,
     personal: &Lookup<'_>,
 ) -> (Vec<usize>, Vec<bool>, bool) {
     let limit = input.len();
@@ -245,14 +302,14 @@ fn exact_spans(
     for (start, exact) in exact_starts.iter_mut().enumerate() {
         for language in Language::ALL {
             let mut matched = false;
-            for dictionary in [lookup, personal] {
-                dictionary.visit(language, input, start, limit, |edge| {
-                    if edge.missing == 0 && !edge.is_abbreviated() {
-                        matched = true;
-                        reachable[edge.end] |= reachable[start];
-                    }
-                });
-            }
+            let mut visit = |edge: Match<'_>| {
+                if edge.missing == 0 && !edge.is_abbreviated() {
+                    matched = true;
+                    reachable[edge.end] |= reachable[start];
+                }
+            };
+            lookup.visit(language, input, start, limit, &mut visit);
+            personal.visit(language, input, start, limit, &mut visit);
             if language == Language::Chinese && matched {
                 chinese_starts.push(start);
             }
@@ -293,9 +350,12 @@ struct Search<'input, 'model, 'data, 'preferences> {
     correction_margin: Option<f64>,
     correction_context_backoff: bool,
     correction_suffixes: &'input [bool],
+    correction_bounds: [Option<CompletionBounds>; 2],
     preferences: TokenBonuses<'preferences>,
     path_preferences: PathBonuses<'preferences>,
     english_ends: Vec<usize>,
+    reuse_before: usize,
+    work: Option<&'input ConversionWork>,
 }
 
 struct TokenBonuses<'a>(HashMap<(Language, &'a str, &'a str), f64>);
@@ -446,9 +506,9 @@ impl Search<'_, '_, '_, '_> {
             confirmation_ambiguous: false,
             corrected: false,
             abbreviated: false,
-            trace: Rc::new(Trace {
+            trace: Arc::new(Trace {
                 previous: None,
-                details: Rc::new(EdgeDetails::new(edge, self.input, 0)),
+                details: Arc::new(EdgeDetails::new(edge, self.input, 0)),
                 output_start: 0,
                 space: false,
             }),
@@ -465,6 +525,9 @@ impl Search<'_, '_, '_, '_> {
         has_user: bool,
         can_extend: bool,
     ) {
+        if self.work.is_some_and(ConversionWork::is_cancelled) {
+            return;
+        }
         let corrected = edge.correction_cost > 0.0;
         let mask = edge.word.language.mask();
         let (history, mut score, context_adjustment) =
@@ -533,7 +596,7 @@ impl Search<'_, '_, '_, '_> {
             let exact_score = effective_score - context_adjustment.personalized.min(0.0);
             self.correction_floor = self.correction_floor.max(exact_score + margin);
         }
-        let details = Rc::new(EdgeDetails::new(edge, self.input, 0));
+        let details = Arc::new(EdgeDetails::new(edge, self.input, 0));
         if !corrected || edge.end == self.input.len() {
             let candidate = Candidate {
                 text: output.to_string(),
@@ -560,7 +623,11 @@ impl Search<'_, '_, '_, '_> {
             }
             self.results.insert(candidate, effective_score);
         }
-        if !can_extend || edge.end >= self.limit || output.len() > MAX_OUTPUT_BYTES {
+        if !can_extend
+            || edge.end >= self.limit
+            || output.len() > MAX_OUTPUT_BYTES
+            || (!corrected && edge.end < self.reuse_before)
+        {
             return;
         }
         let token_sum = if corrected {
@@ -606,7 +673,7 @@ impl Search<'_, '_, '_, '_> {
             confirmation_ambiguous: false,
             corrected,
             abbreviated: edge.is_abbreviated(),
-            trace: Rc::new(Trace {
+            trace: Arc::new(Trace {
                 previous: None,
                 details,
                 output_start: 0,
@@ -706,35 +773,39 @@ impl Search<'_, '_, '_, '_> {
         frontier: &Frontier,
         language: Language,
         completions: &mut Vec<Match<'_>>,
+        bounds: &mut Option<CompletionBounds>,
     ) {
         if completions.is_empty() {
             return;
         }
         // A corrected prefix may have different gram history from every ordinary
         // path. Its completion probabilities must be covered by the upper bound.
-        let bounds = self.scoring.completion_bounds(
-            frontier
-                .beams()
-                .flat_map(|(_, beam)| beam.paths.iter())
-                .filter(|path| !path.corrected || language == Language::Chinese)
-                .map(|path| path.history),
-        );
+        let bounds = bounds.get_or_insert_with(|| {
+            self.scoring.completion_bounds(
+                frontier
+                    .beams()
+                    .flat_map(|(_, beam)| beam.paths.iter())
+                    .filter(|path| !path.corrected || language == Language::Chinese)
+                    .map(|path| path.history),
+            )
+        });
         let mut bounded: Vec<_> = completions
             .drain(..)
             .enumerate()
             .map(|(order, edge)| {
                 let upper = self.scoring.completion_upper_bits(
-                    &bounds,
+                    bounds,
                     &WordScore::new(edge.word),
                     edge.missing,
                 );
                 (order, edge, upper)
             })
             .collect();
-        let prefixes = self.completion_prefixes(frontier, language);
+        let prefixes = self.completion_prefixes(start, frontier, language);
+        let mut scores = CompletionScores::new(frontier);
         if let Some(cutoff) = prefixes
             .as_ref()
-            .map(|prefixes| prefixes.required[0])
+            .map(CompletionPrefixes::cutoff)
             .filter(|cutoff| cutoff.is_finite())
         {
             bounded.sort_unstable_by(|a, b| b.2.total_cmp(&a.2));
@@ -744,6 +815,7 @@ impl Search<'_, '_, '_, '_> {
             bounded.sort_unstable_by_key(|entry| entry.0);
         }
         for (_, edge, upper) in bounded {
+            scores.next_edge();
             let paths = prefixes
                 .as_ref()
                 .and_then(|prefixes| prefixes.eligible(upper));
@@ -751,23 +823,25 @@ impl Search<'_, '_, '_, '_> {
                 start,
                 frontier,
                 edge,
-                Some(CompletionPruning { upper, paths }),
+                Some(CompletionPruning {
+                    upper,
+                    paths,
+                    scores: &mut scores,
+                }),
             );
         }
     }
 
     fn completion_prefixes(
         &self,
+        start: usize,
         frontier: &Frontier,
         language: Language,
     ) -> Option<CompletionPrefixes> {
-        // Ordinary-prefix masks/floors do not describe the separate correction beam.
-        if (language == Language::Chinese && !frontier.corrected.paths.is_empty())
-            || !self.preferences.0.is_empty()
-            || self.path_preferences.could_adjust(self.limit)
-        {
-            return None;
-        }
+        // Whole-path preferences keep their admission side effects. Corrected
+        // continuations can use their own monotonic beam/confidence floors.
+        let mut unbounded = [0; ORDINARY_FRONTIER_BEAMS + 1];
+        let maximum_token = self.preferences.0.values().copied().fold(0.0, f64::max);
         let terminal = &self.lattice[self.limit];
         let mut max_context = [0.0_f64; ORDINARY_FRONTIER_BEAMS];
         let mut minimum_adjusted = [f64::NEG_INFINITY; ORDINARY_FRONTIER_BEAMS];
@@ -788,6 +862,16 @@ impl Search<'_, '_, '_, '_> {
         for (source, (lane, beam)) in frontier.beams().take(ORDINARY_FRONTIER_BEAMS).enumerate() {
             for (index, path) in beam.paths.iter().enumerate() {
                 let private = path.verbatim || path.personal;
+                if !private
+                    && lane == Lane::Personalized
+                    && self.path_preferences.could_adjust(self.limit)
+                {
+                    // These paths bypass the original beam gate and can update
+                    // correction floors even when they do not enter the beam.
+                    // Retain their evaluation, independently of other lanes.
+                    unbounded[source] |= 1u64 << index;
+                    continue;
+                }
                 let mask_index = (path.mask | language.mask()) - 1;
                 let destination = if private { 6 } else { 3 * lane as usize } + mask_index;
                 let context = if private {
@@ -801,12 +885,17 @@ impl Search<'_, '_, '_, '_> {
                     )
                 };
                 max_context[destination] = max_context[destination].max(lane.score(context, 0.0));
-                prefixes.push((
-                    destination,
-                    source,
-                    index,
-                    lane.score(path.score + context, 0.0),
-                ));
+                prefixes.push((destination, source, index, {
+                    let bonus = if private || lane == Lane::Base {
+                        0.0
+                    } else {
+                        ((path.token_sum + (maximum_token * (self.limit - start) as f64).next_up())
+                            .next_up()
+                            / self.limit as f64)
+                            .next_up()
+                    };
+                    lane.score(path.score + context, bonus).next_up()
+                }));
             }
         }
         let mut required: Vec<_> = prefixes
@@ -816,19 +905,49 @@ impl Search<'_, '_, '_, '_> {
                 // at the cutoff. The old eligibility gate uses the raw score, so
                 // subtract the largest possible adjustment for any path here.
                 (
-                    minimum_adjusted[destination] - max_context[destination] - prefix,
+                    ((minimum_adjusted[destination] - max_context[destination]).next_down()
+                        - prefix)
+                        .next_down(),
                     source,
                     index,
                 )
             })
             .collect();
+        if language == Language::Chinese {
+            let corrected = &terminal.corrected;
+            let beam_floor = if corrected.paths.len()
+                == self.config.candidate_search.correction_search_beam_width
+            {
+                let last = corrected.paths.last().expect("full correction beam");
+                last.score.personalized + last.context_adjustment.personalized
+            } else {
+                f64::NEG_INFINITY
+            };
+            let floor = beam_floor.max(self.correction_floor);
+            for (index, path) in frontier.corrected.paths.iter().enumerate() {
+                let context = correction_context(
+                    path.history.context_upper(
+                        path.context_adjustment,
+                        self.config
+                            .statistical_scoring
+                            .sentence_start_reward_limit_bits,
+                    ),
+                    self.correction_context_backoff,
+                    self.config
+                        .pinyin_correction
+                        .higher_recall_context_backoff_cost_bits,
+                );
+                let prefix = (path.score.personalized + context.personalized).next_up();
+                required.push(((floor - prefix).next_down(), ORDINARY_FRONTIER_BEAMS, index));
+            }
+        }
         if required.iter().all(|entry| !entry.0.is_finite()) {
             return None;
         }
         // Within each destination this visits the highest-scoring prefixes
         // first. The per-word suffix of this list is below its beam floors.
         required.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        let mut paths = [0; ORDINARY_FRONTIER_BEAMS];
+        let mut paths = unbounded;
         let mut masks = vec![paths];
         let mut scores = Vec::with_capacity(required.len());
         for (score, source, index) in required {
@@ -839,6 +958,7 @@ impl Search<'_, '_, '_, '_> {
         Some(CompletionPrefixes {
             required: scores,
             masks,
+            unbounded: unbounded.iter().any(|&mask| mask != 0),
         })
     }
 
@@ -847,14 +967,22 @@ impl Search<'_, '_, '_, '_> {
         start: usize,
         frontier: &Frontier,
         edge: Match<'_>,
-        pruning: Option<CompletionPruning<'_>>,
+        mut pruning: Option<CompletionPruning<'_>>,
     ) {
+        if self.work.is_some_and(ConversionWork::is_cancelled) {
+            return;
+        }
         let edge_is_corrected = edge.correction_cost > 0.0;
+        if edge.end < self.reuse_before && !edge_is_corrected && frontier.corrected.paths.is_empty()
+        {
+            return;
+        }
         let language = edge.word.language;
         let surface = render(edge, self.input.source_span(start, edge.end));
         let terminal = edge.end == self.limit;
         let details = std::cell::OnceCell::new();
         let word_score = WordScore::new(edge.word);
+        let correction_upper = std::cell::OnceCell::new();
         let personal = edge.word.personal.is_some();
         let english_end = self.english_end(start);
         let token_sum = if edge_is_corrected {
@@ -886,9 +1014,15 @@ impl Search<'_, '_, '_, '_> {
                 .map_or(u64::MAX, |paths| paths.get(source).copied().unwrap_or(0));
             let mut remaining = allowed & beam_mask(beam.paths.len());
             while remaining != 0 {
+                if self.work.is_some_and(ConversionWork::is_cancelled) {
+                    return;
+                }
                 let index = remaining.trailing_zeros() as usize;
                 remaining &= remaining - 1;
                 let path = &beam.paths[index];
+                if edge.end < self.reuse_before && !edge_is_corrected && !path.corrected {
+                    continue;
+                }
                 if edge.word.verbatim
                     && (path.verbatim || path.mask & Language::Chinese.mask() == 0)
                 {
@@ -991,9 +1125,54 @@ impl Search<'_, '_, '_, '_> {
                         continue;
                     }
                 }
-                let (history, mut delta) =
+                if corrected {
+                    // Reuse the existing lexical/gram upper bound, including
+                    // current corrected histories. It is tighter than assuming
+                    // every next word has probability one. Actual score math
+                    // and insertion order remain unchanged.
+                    let upper = *correction_upper.get_or_init(|| {
+                        let bounds = self.correction_bounds[usize::from(edge_is_corrected)]
+                            .get_or_insert_with(|| {
+                                let beam = if edge_is_corrected {
+                                    &frontier.lanes[Lane::Personalized as usize][0]
+                                } else {
+                                    &frontier.corrected
+                                };
+                                self.scoring
+                                    .completion_bounds(beam.paths.iter().map(|path| path.history))
+                            });
+                        self.scoring
+                            .completion_upper_bits(bounds, &word_score, edge.missing)
+                    });
+                    let delta = (upper - edge.correction_cost).next_up();
+                    let optimistic = ((path.score.personalized + delta).next_up()
+                        + context_adjustment.personalized)
+                        .next_up();
+                    if optimistic <= self.correction_floor
+                        || !self.lattice[edge.end].corrected.could_enter(
+                            optimistic,
+                            Lane::Personalized,
+                            self.config.candidate_search.correction_search_beam_width,
+                            true,
+                        )
+                    {
+                        continue;
+                    }
+                }
+                let (history, mut delta) = if let Some(pruning) = pruning.as_mut() {
+                    pruning.scores.get(source, index, || {
+                        self.scoring.step(
+                            path.history,
+                            &word_score,
+                            edge.missing,
+                            edge.end,
+                            corrected,
+                        )
+                    })
+                } else {
                     self.scoring
-                        .step(path.history, &word_score, edge.missing, edge.end, corrected);
+                        .step(path.history, &word_score, edge.missing, edge.end, corrected)
+                };
                 context_adjustment = if private {
                     Scores::default()
                 } else {
@@ -1123,10 +1302,10 @@ impl Search<'_, '_, '_, '_> {
                         confirmation_ambiguous: path.confirmation_ambiguous,
                         corrected,
                         abbreviated,
-                        trace: Rc::new(Trace {
-                            previous: Some(Rc::clone(&path.trace)),
-                            details: Rc::clone(details.get_or_init(|| {
-                                Rc::new(EdgeDetails::new(edge, self.input, start))
+                        trace: Arc::new(Trace {
+                            previous: Some(Arc::clone(&path.trace)),
+                            details: Arc::clone(details.get_or_init(|| {
+                                Arc::new(EdgeDetails::new(edge, self.input, start))
                             })),
                             output_start,
                             space,
@@ -1186,14 +1365,23 @@ mod configuration_tests {
     }
 }
 
-type PrefixMask = [u64; ORDINARY_FRONTIER_BEAMS];
+type PrefixMask = [u64; ORDINARY_FRONTIER_BEAMS + 1];
 
 struct CompletionPrefixes {
     required: Vec<f64>,
     masks: Vec<PrefixMask>,
+    unbounded: bool,
 }
 
 impl CompletionPrefixes {
+    fn cutoff(&self) -> f64 {
+        if self.unbounded {
+            f64::NEG_INFINITY
+        } else {
+            self.required[0]
+        }
+    }
+
     fn eligible(&self, upper: f64) -> Option<&PrefixMask> {
         let count = self.required.partition_point(|required| *required <= upper);
         (count != self.required.len()).then(|| &self.masks[count])
@@ -1203,6 +1391,7 @@ impl CompletionPrefixes {
 struct CompletionPruning<'a> {
     upper: f64,
     paths: Option<&'a PrefixMask>,
+    scores: &'a mut CompletionScores,
 }
 
 pub(super) fn render<'a>(edge: Match<'a>, typed: &str) -> Cow<'a, str> {
@@ -1327,7 +1516,7 @@ struct Path {
     constructed: bool,
     lexical_tokens: usize,
     completion: bool,
-    trace: Rc<Trace>,
+    trace: Arc<Trace>,
     personal: bool,
     verbatim: bool,
     token_sum: f64,
@@ -1405,8 +1594,8 @@ impl EdgeDetails {
 }
 
 struct Trace {
-    previous: Option<Rc<Trace>>,
-    details: Rc<EdgeDetails>,
+    previous: Option<Arc<Trace>>,
+    details: Arc<EdgeDetails>,
     output_start: usize,
     space: bool,
 }
@@ -1503,7 +1692,7 @@ impl Beam {
                 && !path.corrected
                 && compare_paths(&path, current, lane, true) == Ordering::Equal
                 && !current.confirmation_ambiguous
-                && !Rc::ptr_eq(&path.trace, &current.trace)
+                && !Arc::ptr_eq(&path.trace, &current.trace)
                 && (path.confirmation_ambiguous
                     || path.trace.boundaries(true).1 != current.trace.boundaries(true).1)
             {

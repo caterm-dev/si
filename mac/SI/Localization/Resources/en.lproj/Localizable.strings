@@ -53,7 +53,6 @@
 "Edit" = "Edit";
 "Edit Personal Phrase" = "Edit Personal Phrase";
 "Edit phrase %@, code %@" = "Edit phrase %@, code %@";
-"Enabled languages work together. When input matches more than one language, SI shows their candidates together. You can always keep the original text." = "Enabled languages work together. When input matches more than one language, SI shows their candidates together. You can always keep the original text.";
 "English" = "English";
 "English Punctuation" = "English Punctuation";
 "Enter a nonempty phrase on one line, without control characters. Shorten it if it is too long." = "Enter a nonempty phrase on one line, without control characters. Shorten it if it is too long.";
@@ -70,7 +69,6 @@
 "Input code" = "Input code";
 "Keep Composing" = "Keep Composing";
 "Keep punctuation and symbols editable without confirming a candidate. Continue typing domains, email addresses and code. Tab commits the original spelling and passes through." = "Keep punctuation and symbols editable without confirming a candidate. Continue typing domains, email addresses and code. Tab commits the original spelling and passes through.";
-"Languages" = "Languages";
 "Lists apps in standard Applications folders and running apps. Use Add Application for apps stored elsewhere. Enabled rules remain available after an app is removed." = "Lists apps in standard Applications folders and running apps. Use Add Application for apps stored elsewhere. Enabled rules remain available after an app is removed.";
 "Manage Learning Data…" = "Manage Learning Data…";
 "Manage Direct Input…" = "Manage Direct Input…";
@@ -426,3 +424,17 @@
 "App data could not be opened or has changed. Refresh to try again." = "App data could not be opened or has changed. Refresh to try again.";
 "App data changed. Refresh before deleting an entry." = "App data changed. Refresh before deleting an entry.";
 "The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings." = "The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings.";
+
+// Input-area Direct Input memory
+"Input Areas" = "Input Areas";
+"Remember Direct Input by Input Area" = "Remember Direct Input by Input Area";
+"Remember your shortcut choice for each input area and restore it when you return. Requires Accessibility permission." = "Remember your shortcut choice for each input area and restore it when you return. Requires Accessibility permission.";
+"SI identifies input areas using application and control metadata, without reading their contents. Areas without a usable identity are remembered only while focused. Application-wide rules take priority." = "SI identifies input areas using application and control metadata, without reading their contents. Areas without a usable identity are remembered only while focused. Application-wide rules take priority.";
+"Allow Accessibility to remember input areas. SI does not request permission while typing." = "Allow Accessibility to remember input areas. SI does not request permission while typing.";
+"Remembered input areas: %ld" = "Remembered input areas: %ld";
+"Clear Remembered Input Areas…" = "Clear Remembered Input Areas…";
+"Up to 1,000 input areas are remembered on this Mac; the oldest saved choice is replaced at capacity. Turning this switch off keeps saved choices and restores the application-wide shortcut." = "Up to 1,000 input areas are remembered on this Mac; the oldest saved choice is replaced at capacity. Turning this switch off keeps saved choices and restores the application-wide shortcut.";
+"While SI is selected, the shortcut toggles Direct Input for the focused input area. For apps forced to Direct Input, change the application rule first." = "While SI is selected, the shortcut toggles Direct Input for the focused input area. For apps forced to Direct Input, change the application rule first.";
+"Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. Application rules apply to every input area and take priority over remembered choices." = "Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. Application rules apply to every input area and take priority over remembered choices.";
+"Clear Remembered Input Areas?" = "Clear Remembered Input Areas?";
+"This removes all remembered input-area choices. Application-wide Direct Input rules are kept." = "This removes all remembered input-area choices. Application-wide Direct Input rules are kept.";

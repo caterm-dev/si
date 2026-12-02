@@ -1,35 +1,60 @@
 {
-  "updatedISO": "2026-11-01",
-  "updated": "November 1, 2026",
+  "updatedISO": "2026-12-02",
+  "updated": "December 2, 2026",
   "privacy": {
     "title": "Privacy policy",
-    "description": "How SI processes input locally, handles optional saved data, and connects only for user-initiated app updates.",
-    "intro": "Your words belong on your Mac. This policy explains the local input method, the data you can choose to keep, and the separate network requests involved in this website and software updates.",
+    "description": "How SI handles local typing, input-area memory, optional saved data, and user-initiated AI completion and updates.",
+    "intro": "Everyday typing and model ranking run on your Mac. This policy explains local data and input-area memory, plus the network requests you initiate through AI completion, software updates, and this website.",
     "sections": [
       {
         "id": "local-input",
         "title": "1. Input stays on your Mac",
         "paragraphs": [
-          "SI processes composition and generates candidates locally using resources on your Mac. Typing needs no internet connection or account. Keystrokes, composition, committed text, personal phrases, learned preferences and input history are not sent to a server. SI has no analytics, cloud inference or raw-keystroke logger. Separately enabled Input History can retain each SI submission locally.",
-          "SI does not read documents or clipboard text, request Accessibility or Input Monitoring permissions, or use a global event tap. The host application still receives text you commit and handles it under its own privacy practices."
+          "SI uses dictionaries and local models on your Mac to process ordinary composition, generate candidates, and rank them. Everyday typing needs no connection or account and uploads no input text, personal phrases, learning data, or input history. There is no analytics or raw-keystroke logging. Independently enabled Input History can save SI submissions locally. Optional AI completion has its own switch and explicit trigger, described below.",
+          "Ordinary input can use bounded context from the active InputMethodKit text field for local ranking. SI does not collect clipboard content or use Input Monitoring or global event taps. Optional features such as input-area memory require explicit enablement and Accessibility permission; AI completion requires Screen Recording permission. System permission alone does not enable these features. The host app receives committed text and handles it under its own privacy practices."
         ],
         "links": []
       },
       {
-        "id": "optional-memory",
-        "title": "2. You choose what SI remembers",
+        "id": "input-area-memory",
+        "title": "2. Input-area memory",
         "paragraphs": [
-          "Language and feature preferences stay in macOS UserDefaults. Personal Learning and Input History have independent switches and both default to off; language choices and one feature never enable the other. Personal Learning is global, without per-app learning controls. Retired consent/history/app-exclusion settings cannot enable the new history feature.",
+          "Remember Direct Input by Input Area is off by default. Once enabled with Accessibility permission, SI can read roles, identifiers, bounded control structure, and an available website origin to remember your shortcut choice between conversion and Direct Input. This feature does not read field contents, selected text, or window titles. Raw metadata is transient and is not uploaded.",
+          "Only up to 1,000 hashed identity keys are stored locally, replacing the least recently saved choice at capacity. Disabling the feature keeps saved choices; Clear Remembered Input Areas deletes them. App-wide Direct Input rules take priority. Unsupported areas are remembered only during the current focus, and interface changes can invalidate identities. Hashes are identifiers, not encrypted personal data."
+        ],
+        "links": []
+      },
+      {
+        "id": "ai-completion",
+        "title": "3. AI completion you request",
+        "paragraphs": [
+          "AI completion is off by default. Once enabled with Screen Recording permission, a plain Tab during composition can send current spelling, a whole candidate, available bounded field context, and a screenshot of the current input app’s foreground window to Codex CLI, Claude Code, or the OpenAI API. Press Tab again or click to accept. Ordinary typing never starts AI requests. CLI providers may also connect to online services.",
+          "Screenshots can contain private information elsewhere in the same window. SI checks secure input, Direct Input, and the current client, window, and composition state, but these checks cannot identify every sensitive field. The AI path does not collect an Accessibility tree or clipboard content.",
+          "Context and screenshots are transient, subject to your chosen service’s network and retention policies. OpenAI requests use store: false. Claude and API screenshots stay in memory. Codex uses an owner-only temporary image removed on normal completion or cancellation; forced termination or cleanup failure can leave a temporary file. API keys stay in Keychain and can be removed in Settings.",
+          "Accepting AI completion does not trigger learning. Independently enabled Input History can retain the actual accepted submission locally, but does not save screenshots or request context."
+        ],
+        "links": [
+          {
+            "label": "AI completion data boundaries",
+            "href": "https://github.com/caterm-dev/si/blob/main/docs/PRIVACY.md#ai-completion"
+          }
+        ]
+      },
+      {
+        "id": "optional-memory",
+        "title": "4. You choose what SI remembers",
+        "paragraphs": [
+          "Feature preferences stay in macOS UserDefaults. Chinese and English are always enabled together. Personal Learning and Input History have independent switches and both default to off; neither feature enables the other. Personal Learning is global, without per-app learning controls. Retired consent/history/app-exclusion settings cannot enable the new history feature.",
           "Personal Learning keeps consumed spelling, output/language identity, aggregate usage/correction counts, strength, last-use time and the current deliberate choice. One nonfirst choice leads the next exact normalized spelling, after explicit personal-phrase pins. Accepting the first choice counts usage only; every three corrections also add one frequency point up to 32. Strength does not decay and rows do not expire by age. Up to 5,000 rows remain, with least-recently-used capacity eviction.",
           "When enabled, Input History saves each SI submission with exact source spelling, submitted text, time, a distinct event identity, language and commit type. Repeats remain separate. Original English, personal phrases and punctuation are included; prefixes record only their submitted portion. Historical automatic-confirmation records remain readable. History is retained indefinitely until deletion, without age/count eviction or the learning vocabulary cap. It is for local viewing/search, not ranking, completions or automatic training/upload.",
-          "Cancelled/unconfirmed compositions, standalone passthrough keys, text outside SI, direct-input apps and secure input are excluded. Secure event input cannot identify every sensitive field. No document, clipboard, URL or recipient is read. Past input and retired history archives are not imported; migration of old app archives to global learning still drops retired history fields.",
+          "Cancelled or unconfirmed compositions, standalone passthrough keys, text outside SI, direct-input apps, and secure input are excluded. Secure event input cannot identify every sensitive field. Input History records SI submissions without additional document, clipboard, URL, or recipient reads. Past input and retired history archives are not imported; migration of old app archives to global learning still drops retired history fields.",
           "Users can explicitly export all saved history as one JSONL file to a selected destination. Export opens the save panel directly, without backup/training choices or training-permission fields. SI does not send the file or start training. After the owner manually shares it, receiver tools can validate version/count/checksum and restore every event or prepare unreviewed training observations from the same file. Local deletion cannot erase exported or shared copies."
         ],
         "links": []
       },
       {
         "id": "personal-phrases",
-        "title": "3. Personal phrases are separate",
+        "title": "5. Personal phrases are separate",
         "paragraphs": [
           "Phrases you explicitly add keep your input code, output, language, pin setting, and identifier locally until you delete them, with a 1,000-phrase limit. They are separate from automatic learning. Import and export are explicit actions; you choose the export destination. Exported files contain personal data and remain under your control."
         ],
@@ -37,7 +62,7 @@
       },
       {
         "id": "controls",
-        "title": "4. Inspect, disable, and delete",
+        "title": "6. Inspect, disable, and delete",
         "paragraphs": [
           "Settings → Personal Learning → Manage Learning Data offers global inspection, Forget and clear. Settings → Input History offers independent recording consent, paged viewing/search, individual Delete and Clear Input History. Turning a switch off stops new recording while keeping saved data and finishing accepted queued writes. History clear also discards pending retries, and older writes cannot restore cleared rows. Learning, history and phrases are deleted independently; removing one category does not erase copies in another.",
           "History uses a separate local SQLite file without age/count eviction. Files/directories have owner-only permissions, but are not encrypted; other software running as you, administrators or backups may access private text. Writes and bounded page reads run off the main actor. Open/save errors pause recording and show recovery controls. Pending failed writes are only in memory and require retry before quitting. Normal termination waits for queued writes; forced termination, disk failure or unretried errors may lose unsaved entries.",
@@ -52,24 +77,24 @@
       },
       {
         "id": "storage",
-        "title": "5. Local storage and its limits",
+        "title": "7. Local storage and its limits",
         "paragraphs": [
-          "App vocabulary and personal phrases are stored in SI’s Application Support directory. Private archives use owner-only file permissions and atomic replacement, but SI does not encrypt them. Other software running as your user, administrators, or backups may be able to access them. Expiry cleanup runs at startup and during daily maintenance. Storage and migration failures are shown in Settings."
+          "Learning data and personal phrases are stored in SI’s Application Support directory. Private archives use owner-only permissions and atomic replacement, but SI does not encrypt them. Other software running as you, administrators, or backups may access these files. Each data category follows the capacity and deletion rules described here. Storage and migration failures are shown in Settings."
         ],
         "links": []
       },
       {
         "id": "updates",
-        "title": "6. Optional software updates",
+        "title": "8. Optional software updates",
         "paragraphs": [
-          "The app’s only network feature is a user-initiated Check for Updates action using Sparkle. It requests the public HTTPS appcast from downloads.caterm.com; an update archive is requested if you choose to download/install. Automatic checks, automatic installation, and system-profile submission are disabled. No vocabulary download is needed while typing.",
+          "A manual Check for Updates action uses Sparkle to request the public HTTPS appcast from downloads.caterm.com; an update archive is requested only if you choose to download/install. This is separate from independently enabled, explicitly triggered AI completion. Automatic checks, automatic installation, and system-profile submission are disabled. No vocabulary download is needed while typing.",
           "These requests expose ordinary connection metadata, including IP address and HTTP user agent, to the download service. They do not include input text, personal phrases, learned preferences, or history. Sparkle may retain updater preferences, last-check information, and cached downloads locally. Visiting the website or downloading installers also involves ordinary web requests; those are separate from local typing."
         ],
         "links": []
       },
       {
         "id": "website",
-        "title": "7. This website and external services",
+        "title": "9. This website and external services",
         "paragraphs": [
           "This static website includes no analytics, advertising trackers, cookies, browser storage, remote fonts, or input-upload forms. Its animation uses fixed synthetic examples and does not capture what you type. The website host and download service receive ordinary connection metadata, such as IP address and request information, when serving pages or files; this policy does not promise that those services keep no access logs.",
           "Links to GitHub, including public feedback, are subject to GitHub’s privacy practices. Share only non-sensitive synthetic examples when reporting an issue."
@@ -83,7 +108,7 @@
       },
       {
         "id": "contact",
-        "title": "8. Questions and changes",
+        "title": "10. Questions and changes",
         "paragraphs": [
           "For privacy questions or corrections, contact the project maintainers through the repository. GitHub issues are public: do not include private input, phrase exports, or personal archives. Changes to this policy will appear here with an updated date. The implementation and its documented limits remain available in the source."
         ],
@@ -138,8 +163,8 @@
         "id": "installation",
         "title": "4. Installation and use",
         "paragraphs": [
-          "Choose the installer for your Mac’s architecture and follow the installation guide. Save your work before the installer’s final Log Out step. Review committed text before relying on it, and keep appropriate backups. You control your enabled languages, personal phrases, and optional app vocabulary. Review the Privacy policy for retained data and deletion controls.",
-          "The input method works offline after installation. Downloads, manual update checks, and external project links require a connection and may have their own service terms. No account is required for local typing. Automatic software update checks and installation are disabled."
+          "Choose the installer for your Mac’s architecture and follow the installation guide. Save your work before the installer’s final Log Out step. Review committed text before relying on it, and keep appropriate backups. Chinese and English are always enabled together; you manage personal phrases, input-area memory, and optional learning. Review the Privacy policy for retention and deletion controls.",
+          "Everyday typing works offline after installation without an account. Optional AI completion, downloads, manual update checks, and external project links involve network requests and may have their own service terms. AI completion is off by default. Automatic software update checks and installation are disabled."
         ],
         "links": []
       },

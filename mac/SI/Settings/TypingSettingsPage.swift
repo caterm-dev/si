@@ -7,20 +7,6 @@ struct TypingSettingsPage: View {
     @Bindable var settings: LanguageSettings
 
     var body: some View {
-        SettingsGroup("Languages") {
-            SettingsRow(title: Text("English")) {
-                Toggle("English", isOn: $settings.englishEnabled)
-                    .labelsHidden()
-            }
-            Divider()
-            SettingsRow(title: Text("Chinese (Simplified)")) {
-                Toggle("Chinese (Simplified)", isOn: $settings.chineseEnabled)
-                    .labelsHidden()
-            }
-            Text("Enabled languages work together. When input matches more than one language, SI shows their candidates together. You can always keep the original text.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
         SettingsGroup("Composition") {
             SettingsRow(
                 title: Text("Local model ranking"),

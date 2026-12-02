@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LanguageSettings.shared.prepareRankingModel()
         updater.start()
         AppLearningSampler.shared.start()
+        ControlInputFocus.shared.start()
         Task {
             async let appMemory: Void = ApplicationMemorySettings.shared.start()
             async let history: Void = InputHistorySettings.shared.start()
@@ -47,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Task {
+            await ControlInputFocus.shared.stop()
             await AppLearningSampler.shared.shutdown()
             async let appMemory: Void = ApplicationMemorySettings.shared.flush()
             async let history: Void = InputHistorySettings.shared.flush()

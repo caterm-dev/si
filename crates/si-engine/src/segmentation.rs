@@ -40,8 +40,8 @@ pub struct Segment {
 pub struct Segmenter<'a> {
     lexicon: &'a Lexicon,
     user: Option<&'a Lexicon>,
-    entries: Arc<Vec<Entry<'a>>>,
-    overlay: Vec<Entry<'a>>,
+    entries: Arc<Vec<Entry>>,
+    overlay: Vec<Entry>,
     total: f64,
     normalize_inherited: bool,
     unknown_score: f64,
@@ -53,12 +53,55 @@ const USER_COUNT_LIMIT: f64 = 32.0;
 // One bit expressed in the natural-log units used by path scores.
 const SEGMENT_PENALTY: f64 = std::f64::consts::LN_2;
 
+// Only dictionary word/user-word identities belong in the retained index. The
+// larger public SegmentKind also represents transient URLs and other input spans.
 #[derive(Clone, Copy)]
-struct Entry<'a> {
+struct StoredKind {
+    id: WordId,
+    user: bool,
+    ambiguous: bool,
+}
+impl StoredKind {
+    fn segment(self) -> SegmentKind {
+        if self.ambiguous {
+            SegmentKind::Ambiguous
+        } else if self.user {
+            SegmentKind::UserWord(self.id)
+        } else {
+            SegmentKind::Word(self.id)
+        }
+    }
+}
+#[derive(Clone, Copy)]
+struct Entry {
+    kind: StoredKind,
+    score: f64,
+    mass: f64,
+}
+#[derive(Clone, Copy)]
+struct EntryView<'a> {
     text: &'a str,
     kind: SegmentKind,
     score: f64,
     mass: f64,
+}
+impl Entry {
+    fn text<'a>(self, base: &'a Lexicon, user: Option<&'a Lexicon>) -> &'a str {
+        let lexicon = if self.kind.user {
+            user.expect("user entry")
+        } else {
+            base
+        };
+        lexicon.text(self.kind.id).expect("segment word")
+    }
+    fn view<'a>(self, base: &'a Lexicon, user: Option<&'a Lexicon>) -> EntryView<'a> {
+        EntryView {
+            text: self.text(base, user),
+            kind: self.kind.segment(),
+            score: self.score,
+            mass: self.mass,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -82,8 +125,8 @@ impl<'a> Segmenter<'a> {
     }
 
     fn with_overlay(lexicon: &'a Lexicon, user: Option<&'a Lexicon>) -> Self {
-        let mut rows: Vec<_> = lexicon
-            .words()
+        let mut base = lexicon
+            .words_by_text()
             .map(|word| {
                 let observed = user.and_then(|user| {
                     let reading = word.reading?;
@@ -97,48 +140,62 @@ impl<'a> Segmenter<'a> {
                     observed.map_or(0.0, |word| word.count as f64),
                 )
             })
-            .collect();
-        if let Some(user) = user {
-            rows.extend(
-                user.words()
-                    .filter(|word| is_user_only(lexicon, *word))
-                    .map(|word| {
-                        (
-                            word.text,
-                            SegmentKind::UserWord(word.id),
-                            0.0,
-                            word.count as f64,
-                        )
-                    }),
-            );
-        }
-        // Sort counts too, so summation and ties do not depend on word IDs/import order.
-        rows.sort_unstable_by(|left, right| {
-            left.0
-                .cmp(right.0)
-                .then_with(|| left.2.total_cmp(&right.2))
-                .then_with(|| left.3.total_cmp(&right.3))
-        });
-        let mut entries = Vec::new();
-        let mut position = 0;
-        while position < rows.len() {
-            let (text, mut kind, _, _) = rows[position];
-            let end = position + rows[position..].partition_point(|row| row.0 == text);
-            let base_count: f64 = rows[position..end].iter().map(|row| row.2).sum();
-            let user_count: f64 = rows[position..end].iter().map(|row| row.3).sum();
-            if end - position > 1
+            .peekable();
+        let mut additional = user
+            .into_iter()
+            .flat_map(Lexicon::words_by_text)
+            .filter(|word| is_user_only(lexicon, *word))
+            .map(|word| {
+                (
+                    word.text,
+                    SegmentKind::UserWord(word.id),
+                    0.0,
+                    word.count as f64,
+                )
+            })
+            .peekable();
+        let mut entries = Vec::with_capacity(lexicon.len() + user.map_or(0, Lexicon::len));
+        let mut rows = Vec::new();
+        while base.peek().is_some() || additional.peek().is_some() {
+            let text = match (base.peek(), additional.peek()) {
+                (Some(a), Some(b)) => a.0.min(b.0),
+                (Some(a), None) | (None, Some(a)) => a.0,
+                (None, None) => unreachable!(),
+            };
+            rows.clear();
+            while base.peek().is_some_and(|row| row.0 == text) {
+                rows.push(base.next().unwrap());
+            }
+            while additional.peek().is_some_and(|row| row.0 == text) {
+                rows.push(additional.next().unwrap());
+            }
+            // Only readings of one written form need sorting to preserve the exact
+            // floating-point sum order; do not allocate full-dictionary build rows.
+            rows.sort_unstable_by(|a, b| a.2.total_cmp(&b.2).then_with(|| a.3.total_cmp(&b.3)));
+            let (_, mut kind, _, _) = rows[0];
+            let end = rows.len();
+            let base_count: f64 = rows[..end].iter().map(|row| row.2).sum();
+            let user_count: f64 = rows[..end].iter().map(|row| row.3).sum();
+            if end > 1
                 || matches!(kind, SegmentKind::Word(id)
                 if lexicon.word(id).unwrap().reading.is_none())
             {
                 kind = SegmentKind::Ambiguous;
             }
+            let (id, is_user) = match rows[0].1 {
+                SegmentKind::Word(id) => (id, false),
+                SegmentKind::UserWord(id) => (id, true),
+                _ => unreachable!("dictionary identity"),
+            };
             entries.push(Entry {
-                text,
-                kind,
+                kind: StoredKind {
+                    id,
+                    user: is_user,
+                    ambiguous: kind == SegmentKind::Ambiguous,
+                },
                 score: base_count + user_count.min(USER_COUNT_LIMIT) + 1.0,
                 mass: base_count + user_count.min(USER_COUNT_LIMIT) + 1.0,
             });
-            position = end;
         }
         // Add-one word smoothing and a half-count unknown outcome. Precompute logs
         // once per immutable index, outside the per-request segmentation path.
@@ -174,7 +231,7 @@ impl<'a> Segmenter<'a> {
             let text = words[0].text;
             let original = base
                 .entries
-                .binary_search_by_key(&text, |row| row.text)
+                .binary_search_by_key(&text, |row| row.text(base.lexicon, base.user))
                 .ok()
                 .map(|index| base.entries[index]);
             // Match the eager segmenter's count order exactly, including multiple readings.
@@ -213,7 +270,7 @@ impl<'a> Segmenter<'a> {
                 continue;
             }
             let kind = match original {
-                Some(row) if additions == 0 => row.kind,
+                Some(row) if additions == 0 => row.kind.segment(),
                 Some(_) => SegmentKind::Ambiguous,
                 None if additions == 1 => SegmentKind::UserWord(
                     words
@@ -226,9 +283,17 @@ impl<'a> Segmenter<'a> {
             };
             let mass = original.map_or(1.0, |row| row.mass) + observed.min(USER_COUNT_LIMIT);
             total += mass - original.map_or(0.0, |row| row.mass);
+            let mut stored = original.map_or_else(
+                || StoredKind {
+                    id: words[0].id,
+                    user: true,
+                    ambiguous: false,
+                },
+                |row| row.kind,
+            );
+            stored.ambiguous = kind == SegmentKind::Ambiguous;
             overlay.push(Entry {
-                text,
-                kind,
+                kind: stored,
                 mass,
                 score: 0.0,
             });
@@ -431,29 +496,37 @@ impl<'a> Segmenter<'a> {
         unreachable!("ASCII alphanumeric input")
     }
 
-    fn matches(&self, text: &str, mut visit: impl FnMut(usize, Entry<'a>)) {
-        visit_matches(self.entries.as_slice(), text, |length, mut entry| {
-            if self
-                .overlay
-                .binary_search_by_key(&entry.text, |row| row.text)
-                .is_err()
-            {
-                // Use the same division/log operation as an eager index. Adding a
-                // log-denominator delta changes rounding and can reorder tied paths.
-                if self.normalize_inherited {
-                    entry.score = (entry.mass / self.total).ln() - SEGMENT_PENALTY;
+    fn matches(&self, text: &str, mut visit: impl FnMut(usize, EntryView<'a>)) {
+        visit_matches(
+            self.entries.as_slice(),
+            self.lexicon,
+            self.user,
+            text,
+            |length, mut entry| {
+                if self
+                    .overlay
+                    .binary_search_by_key(&entry.text, |row| row.text(self.lexicon, self.user))
+                    .is_err()
+                {
+                    // Use the same division/log operation as an eager index. Adding a
+                    // log-denominator delta changes rounding and can reorder tied paths.
+                    if self.normalize_inherited {
+                        entry.score = (entry.mass / self.total).ln() - SEGMENT_PENALTY;
+                    }
+                    visit(length, entry);
                 }
-                visit(length, entry);
-            }
-        });
-        visit_matches(&self.overlay, text, visit);
+            },
+        );
+        visit_matches(&self.overlay, self.lexicon, self.user, text, visit);
     }
 }
 
 fn visit_matches<'a>(
-    mut entries: &[Entry<'a>],
+    mut entries: &[Entry],
+    base: &'a Lexicon,
+    user: Option<&'a Lexicon>,
     text: &str,
-    mut visit: impl FnMut(usize, Entry<'a>),
+    mut visit: impl FnMut(usize, EntryView<'a>),
 ) {
     for (offset, character) in text.char_indices() {
         if matches!(character, '\r' | '\n' | '\u{2028}' | '\u{2029}') {
@@ -462,9 +535,10 @@ fn visit_matches<'a>(
         let end = offset + character.len_utf8();
         let unit = &text[offset..end];
         // Every entry in this range already matches the preceding UTF-8 bytes.
-        let start = entries.partition_point(|entry| &entry.text[offset..] < unit);
+        let start = entries.partition_point(|entry| &entry.text(base, user)[offset..] < unit);
         entries = &entries[start..];
-        let end_of_range = entries.partition_point(|entry| entry.text[offset..].starts_with(unit));
+        let end_of_range =
+            entries.partition_point(|entry| entry.text(base, user)[offset..].starts_with(unit));
         entries = &entries[..end_of_range];
         let Some(&entry) = entries.first() else {
             break;
@@ -473,8 +547,8 @@ fn visit_matches<'a>(
             (character.is_ascii_alphabetic() && next.is_ascii_alphabetic())
                 || (character.is_ascii_digit() && next.is_ascii_digit())
         });
-        if entry.text.len() == end && !splits_run {
-            visit(end, entry);
+        if entry.text(base, user).len() == end && !splits_run {
+            visit(end, entry.view(base, user));
         }
     }
 }

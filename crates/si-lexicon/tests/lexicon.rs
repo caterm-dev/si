@@ -466,3 +466,69 @@ fn counts_widen_on_save_without_losing_large_values() -> io::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn loaded_primary_references_survive_alias_insertion_new_words_and_multiple_compactions()
+-> io::Result<()> {
+    let directory = ScratchDirectory::new()?;
+    let path = directory.0.join("primary-shared.silex");
+    let mut original = Lexicon::new();
+    let a = original.add_reading(FULL, b"m'zhong", "重", 11).unwrap();
+    let b = original.add_reading(FULL, b"m'chong", "重", 13).unwrap();
+    let surface = original.add_word("unindexed", 7).unwrap();
+    original.add_key(INITIALS, b"z", a).unwrap();
+    original.save(&path)?;
+    let mut loaded = Lexicon::open(&path)?;
+    for key in [b"a".as_slice(), b"m'aaa", b"m'z", b"zz"] {
+        loaded.add_key(FULL, key, a).unwrap();
+        original.add_key(FULL, key, a).unwrap();
+        loaded.compact().unwrap();
+        original.compact().unwrap();
+        assert_eq!(
+            loaded.words().collect::<Vec<_>>(),
+            original.words().collect::<Vec<_>>()
+        );
+    }
+    let new = loaded.add_reading(FULL, b"aaa", "新增", 17).unwrap();
+    assert_eq!(original.add_reading(FULL, b"aaa", "新增", 17).unwrap(), new);
+    loaded.set_count(b, u64::MAX).unwrap();
+    original.set_count(b, u64::MAX).unwrap();
+    loaded.add_key(FULL, b"binary\xff", surface).unwrap();
+    original.add_key(FULL, b"binary\xff", surface).unwrap();
+    loaded.save(&path)?;
+    let reloaded = Lexicon::open(&path)?;
+    assert_eq!(
+        reloaded.words().collect::<Vec<_>>(),
+        original.words().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        reloaded.lookup_keys().collect::<Vec<_>>(),
+        original.lookup_keys().collect::<Vec<_>>()
+    );
+    assert_eq!(reloaded.word(surface).unwrap().reading, None);
+    Ok(())
+}
+
+#[test]
+fn text_order_iteration_merges_pending_words_and_preserves_exact_unicode_identities() {
+    let mut lexicon = Lexicon::new();
+    for (key, text) in [(b"e".as_slice(), "é"), (b"z", "重"), (b"a", "alpha")] {
+        lexicon.add_reading(FULL, key, text, 1).unwrap();
+    }
+    lexicon.compact().unwrap();
+    for (key, text) in [(b"a".as_slice(), "重"), (b"e", "e\u{301}"), (b"b", "beta")] {
+        lexicon.add_reading(FULL, key, text, 2).unwrap();
+    }
+    let mut expected = lexicon.words().collect::<Vec<_>>();
+    expected.sort_by_key(|word| (word.text, word.reading));
+    assert_eq!(lexicon.words_by_text().collect::<Vec<_>>(), expected);
+    let expected_ids: Vec<_> = expected.iter().map(|word| word.id).collect();
+    lexicon.compact().unwrap();
+    assert_eq!(
+        lexicon
+            .words_by_text()
+            .map(|word| word.id)
+            .collect::<Vec<_>>(),
+        expected_ids
+    );
+}

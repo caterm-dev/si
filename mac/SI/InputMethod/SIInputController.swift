@@ -7,7 +7,8 @@ import Carbon
 @objc(SIInputController)
 // The legacy superclass is not Sendable. All mutable state remains main-actor isolated.
 final class SIInputController: IMKInputController, @unchecked Sendable {
-    private var session = InputSession(engine: CandidateEngine(usesCoverageAdjustedOrder: false))
+    private var session = InputSession(engine: CandidateEngine(usesCoverageAdjustedOrder: false), candidateGeneration: .deferred)
+    private let candidateWorker = CandidateGenerationWorker()
     private weak var candidateClient: (any IMKTextInput)?
     private var selection = CandidateSelection()
     private var markedTextState = MarkedTextState()
@@ -54,10 +55,12 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             self.presentationRevision &+= 1
             self.markedTextState.resetCandidateStart()
             self.session.setPrecedingText(nil)
+            self.session.cancelCandidateGeneration()
+            self.candidateWorker.cancel()
             self.invalidateAICompletion()
         }
         panel.onInterfaceLanguageChange = { [weak self] in
-            guard let self else { return }
+            guard let self, !self.candidatePanel.list.isUpdatingCandidates else { return }
             // Refresh presentation only; language changes must not read the host,
             // regenerate candidates, move selection or invalidate an AI request.
             self.candidatePanel.render(selection: self.selection,
@@ -65,12 +68,15 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                                        predictionStatus: self.aiPrediction == nil ? self.aiRowPhase?.message : nil)
         }
         panel.list.onSelect = { [weak self] id in
-            guard let self, self.candidatePanel.ownsPresentation, let client = self.client(),
-                  let candidate = self.session.candidates.first(where: { $0.id == id }) else { return }
+            guard let self, self.candidatePanel.ownsPresentation,
+                  !self.candidatePanel.list.isUpdatingCandidates, let client = self.client() else { return }
             guard self.configureSession(for: client) else {
                 self.update(client)
                 return
             }
+            guard !self.candidatePanel.list.isUpdatingCandidates,
+                  self.session.pendingCandidateRequest == nil || self.session.hasCandidatePreview,
+                  let candidate = self.session.candidates.first(where: { $0.id == id }) else { return }
             self.commitCandidate(candidate, to: client)
         }
         panel.list.onSelectPrediction = { [weak self] in
@@ -108,7 +114,11 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
            !IsSecureEventInputEnabled(), let identifier = client.bundleIdentifier(), !identifier.isEmpty {
             if !event.isARepeat {
                 prepareApplicationMemory(for: client)
-                LanguageSettings.shared.togglePassthrough(for: identifier)
+                if LanguageSettings.shared.rememberControlInput {
+                    if !LanguageSettings.shared.usesPassthrough(in: identifier) { ControlInputFocus.shared.toggle() }
+                } else {
+                    LanguageSettings.shared.togglePassthrough(for: identifier)
+                }
                 _ = configureSession(for: client)
                 session.breakContext()
             }
@@ -118,6 +128,8 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let previousCandidates = session.candidates
         guard configureSession(for: client) else { return false }
         if previousCandidates != session.candidates { update(client) }
+        guard keyGeneration == keyEventGeneration, candidatePanel.ownsPresentation,
+              (memoryClient as AnyObject?) === (client as AnyObject) else { return false }
 
         let isLearningReturn = ReturnFieldLearning.matches(keyCode: event.keyCode, modifiers: event.modifierFlags,
                                                            isRepeat: event.isARepeat)
@@ -131,12 +143,17 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             isRepeat: event.isARepeat, enabled: AICompletionSettings.shared.enabled,
             composing: !session.buffer.isEmpty, hasSuggestion: aiPrediction != nil, pending: aiTask != nil) {
             if action == .wait { return true }
+            guard resolveCandidateAction(for: client) else { return false }
             let revision = presentationRevision
             if action == .accept, acceptAICompletion(to: client) { return true }
             guard revision == presentationRevision else { return false }
             return requestAICompletion(to: client)
         }
 
+        if !session.buffer.isEmpty,
+           CandidateSelection.action(keyCode: event.keyCode, characters: event.characters) != nil {
+            guard resolveCandidateAction(for: client) else { return false }
+        }
         if !session.buffer.isEmpty,
            let action = CandidateSelection.action(keyCode: event.keyCode, characters: event.characters,
                                                   pageSize: selection.visiblePageSize, isExpanded: selection.isExpanded) {
@@ -174,6 +191,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             return true
         case 49: // Space
             guard !session.buffer.isEmpty else { return false }
+            guard resolveCandidateAction(for: client) else { return false }
             acceptCandidate(currentCandidate, to: client)
             return true
         case 115, 119: // Home / End
@@ -204,6 +222,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             update(client)
             return true
         }
+        if !session.buffer.isEmpty, punctuation != .asTyped {
+            guard resolveCandidateAction(for: client) else { return false }
+        }
         let selected = currentCandidate
         let boundary = CompositionBoundary.resolve(text: text, selected: selected, explicitlySelected: explicitlyNavigated,
                                                    behavior: punctuation)
@@ -232,7 +253,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private func beginReturnFieldLearning(from client: any IMKTextInput, keyGeneration: UInt64) {
         let learning = SentenceLearningSettings.shared
         let languages = LanguageSettings.shared
-        guard learning.canRecord, let app = applicationID, !languages.usesPassthrough(in: app) else { return }
+        guard learning.canRecord, let app = applicationID, !ControlInputFocus.shared.usesDirectInput(in: app) else { return }
         let learningGeneration = learning.generation
         let languageGeneration = languages.configurationGeneration
         let revision = presentationRevision
@@ -259,7 +280,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         func canRecord() -> Bool {
             learning.canRecord && learning.generation == capture.learningGeneration
                 && languages.configurationGeneration == capture.languageGeneration
-                && !languages.usesPassthrough(in: capture.application)
+                && !ControlInputFocus.shared.usesDirectInput(in: capture.application)
         }
         guard canRecord() else { return }
         let keyGeneration = keyEventGeneration
@@ -303,7 +324,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         func isCurrent() -> Bool {
             unchanged() && (self.client() as AnyObject?) === (client as AnyObject)
                 && app != nil && app == applicationID && languageGeneration == languages.configurationGeneration
-                && !languages.usesPassthrough(in: app) && !languages.enabledLanguages.isEmpty
+                && !ControlInputFocus.shared.usesDirectInput(in: app) && !languages.enabledLanguages.isEmpty
                 && !IsSecureEventInputEnabled()
         }
         let prefix = PrecedingTextReader.read(isCurrent: isCurrent, selection: { client.selectedRange() },
@@ -337,7 +358,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                 && contextGeneration == sessionContextGeneration && candidatePanel.ownsPresentation
                 && (memoryClient as AnyObject?) === (client as AnyObject)
                 && languageGeneration == languages.configurationGeneration
-                && !languages.usesPassthrough(in: applicationID) && secure == IsSecureEventInputEnabled()
+                && !ControlInputFocus.shared.usesDirectInput(in: applicationID) && secure == IsSecureEventInputEnabled()
         }
         func isCurrent() -> Bool {
             unchanged() && (self.client() as AnyObject?) === (client as AnyObject) && unchanged()
@@ -364,7 +385,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private func configureSession(for eventClient: (any IMKTextInput)? = nil) -> Bool {
         if let client = eventClient ?? client() {
             prepareApplicationMemory(for: client)
-            if LanguageSettings.shared.usesPassthrough(in: applicationID) {
+            if ControlInputFocus.shared.usesDirectInput(in: applicationID) {
                 stopConversionForDirectInput(in: client)
                 return false
             }
@@ -387,10 +408,12 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                           pinyinCorrectionMode: languages.pinyinCorrectionEnabled && !secureInput ? .conservative : .off,
                           rerankingEnabled: languages.localModelRankingEnabled && !secureInput,
                           useLargeModel: languages.useLargeModel)
+        session.resumeCandidateGeneration()
         return true
     }
 
     private func stopConversionForDirectInput(in client: any IMKTextInput) {
+        candidateWorker.cancel()
         presentationRevision &+= 1
         invalidateAICompletion()
         let spelling = session.buffer
@@ -408,6 +431,24 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private func prepareApplicationMemory(for client: any IMKTextInput) {
         let sameClient = memoryClient.map { ($0 as AnyObject) === (client as AnyObject) } ?? false
         if !sameClient {
+            ControlInputFocus.shared.bind(client: client as AnyObject, application: client.bundleIdentifier()) { [weak self, weak clientObject = client as AnyObject] changed in
+                guard let self, let client = clientObject as? any IMKTextInput,
+                      (self.client() as AnyObject?) === (client as AnyObject) else { return }
+                if changed {
+                    // A confirmed AX field change can reuse an IMK client. Never insert old spelling into the new field.
+                    self.candidateWorker.cancel()
+                    self.presentationRevision &+= 1
+                    self.invalidateAICompletion()
+                    self.session.reset()
+                    self.selection.update([])
+                    self.explicitlyNavigated = false
+                    self.markedTextState.reset()
+                    self.candidateClient = nil
+                    self.candidatePanel.orderOut(nil)
+                    self.sessionContextGeneration &+= 1
+                }
+                _ = self.configureSession(for: client)
+            }
             session.setPrecedingText(nil)
             let identifier = client.bundleIdentifier()
             memoryClient = client
@@ -445,6 +486,12 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
 
     private func refreshCandidatePanel(to client: any IMKTextInput) {
         guard candidatePanel.ownsPresentation, markedTextState.text != nil else { return }
+        // Retain the last published card while the new revision is pending.
+        // Its rows are disabled until current choices replace them in place.
+        guard session.pendingCandidateRequest == nil || session.hasCandidatePreview else {
+            candidatePanel.holdForCandidateUpdate()
+            return
+        }
         let revision = presentationRevision
         candidatePlacementRevision &+= 1
         let placementRevision = candidatePlacementRevision
@@ -461,7 +508,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                                   prediction: aiPrediction.map { $0.candidate.text + $0.suffix },
                                   predictionStatus: aiPrediction == nil ? aiRowPhase?.message : nil)
         }
-        // Show at the captured start after the current row layout is ready.
+        // Resample the inline start after the host's marked-text layout is ready.
         DispatchQueue.main.async { [weak self, weak client] in
             guard let self, let client else { return }
             self.positionCandidatePanel(for: client, revision: revision, placementRevision: placementRevision)
@@ -472,9 +519,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let clientObject = client as AnyObject
         func isCurrent() -> Bool {
             revision == presentationRevision && placementRevision == candidatePlacementRevision
-                && candidatePanel.ownsPresentation && markedTextState.text != nil
+                && candidatePanel.ownsPresentation && !candidatePanel.list.isUpdatingCandidates && markedTextState.text != nil
                 && (candidateClient as AnyObject?) === clientObject
-                && !LanguageSettings.shared.usesPassthrough(in: applicationID)
+                && !ControlInputFocus.shared.usesDirectInput(in: applicationID)
         }
         // A host call can synchronously service another IMK event. Recheck after each
         // call before using its result or making another request against the old client.
@@ -484,48 +531,30 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         #if DEBUG
         var samples: [(index: Int, rect: CGRect)] = []
         #endif
-        // Resolve only the composition start after marked-text layout. Once
-        // captured, edits, wrapping and prefix remainders reuse it without probes.
-        if markedTextState.candidateStart == nil, let text = markedTextState.text {
-            let screens = NSScreen.screens.map { CandidatePlacement.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
-            let marked = client.markedRange()
+        // Like Squirrel, query the IMK line-height rectangle at inline zero for
+        // every panel update. A valid document firstRect can still be misplaced.
+        let screens = NSScreen.screens.map { CandidatePlacement.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+        guard let rect = CandidateGeometryReader.read(isCurrent: isCurrent, inlineRectangle: { index in
+            var rect = NSRect.zero
+            _ = client.attributes(forCharacterIndex: index, lineHeightRectangle: &rect)
+            // TEMP-GEOMETRY-LOG
+            #if DEBUG
+            if !IsSecureEventInputEnabled() { samples.append((index, rect)) }
+            #endif
+            return rect
+        }), isCurrent() else { return }
+        markedTextState.updateCandidateStart(rect, screens: screens)
+        let anchor = markedTextState.candidateStart
+        if let anchor {
+            let clientLevel = Int(client.windowLevel())
             guard isCurrent() else { return }
-            var rangesAreCurrent = true
-            guard let rect = CandidateGeometryReader.read(inlineOffset: 0,
-                documentBounds: marked.length == text.utf16.count ? marked : nil, screens: screens,
-                isCurrent: { isCurrent() && rangesAreCurrent }, documentRectangle: { range in
-                    var actual = NSRange(location: NSNotFound, length: 0)
-                    let rect = client.firstRect(forCharacterRange: range, actualRange: &actual)
-                    guard isCurrent() else { return nil }
-                    let currentMarked = client.markedRange()
-                    rangesAreCurrent = currentMarked == marked
-                    guard isCurrent(), rangesAreCurrent else { return nil }
-                    // TEMP-GEOMETRY-LOG
-                    #if DEBUG
-                    if !IsSecureEventInputEnabled() { samples.append((range.location, rect)) }
-                    #endif
-                    return (rect, actual)
-                }, inlineRectangle: { index in
-                    var rect = NSRect.zero
-                    _ = client.attributes(forCharacterIndex: index, lineHeightRectangle: &rect)
-                    // TEMP-GEOMETRY-LOG
-                    #if DEBUG
-                    if !IsSecureEventInputEnabled() { samples.append((index, rect)) }
-                    #endif
-                    return rect
-                }), isCurrent(), rangesAreCurrent else { return }
-            markedTextState.captureCandidateStart(rect, screens: screens)
-        }
-        guard let anchor = markedTextState.candidateStart else {
+            candidatePanel.fit(selection: &selection, at: anchor,
+                               prediction: aiPrediction.map { $0.candidate.text + $0.suffix },
+                               predictionStatus: aiPrediction == nil ? aiRowPhase?.message : nil)
+            candidatePanel.show(at: anchor, clientLevel: clientLevel)
+        } else {
             candidatePanel.orderOut(nil)
-            return
         }
-        let clientLevel = Int(client.windowLevel())
-        guard isCurrent() else { return }
-        candidatePanel.fit(selection: &selection, at: anchor,
-                           prediction: aiPrediction.map { $0.candidate.text + $0.suffix },
-                           predictionStatus: aiPrediction == nil ? aiRowPhase?.message : nil)
-        candidatePanel.show(at: anchor, clientLevel: clientLevel)
         // TEMP-GEOMETRY-LOG
         #if DEBUG
         if SettingsDefaults.shared.bool(forKey: CandidateGeometryLog.preferenceKey), !IsSecureEventInputEnabled() {
@@ -534,9 +563,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             let selected = client.selectedRange()
             guard isCurrent(), !IsSecureEventInputEnabled() else { return }
             CandidateGeometryLog.shared.append(.init(
-                time: Date(), bundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown",
-                markedRange: marked, selectedRange: selected, samples: samples, selectedIndex: 0,
-                screen: anchor.screen, windowFrame: candidatePanel.isVisible ? candidatePanel.frame : nil
+                time: Date(), bundleID: applicationID ?? "unknown",
+                markedRange: marked, selectedRange: selected, samples: samples, selectedIndex: anchor == nil ? nil : 0,
+                screen: anchor?.screen, windowFrame: candidatePanel.isVisible ? candidatePanel.frame : nil
             ))
         }
         #endif
@@ -558,12 +587,14 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             finishReturnFieldLearning(readBack: false)
             presentationRevision &+= 1
             invalidateAICompletion()
+            candidateWorker.cancel()
 
             markedTextState.reset()
             session.setPrecedingText(nil)
             memoryClient = nil
             applicationID = nil
             candidatePanel.claimPresentation()
+            if let client = client() { prepareApplicationMemory(for: client) }
         }
     }
 
@@ -571,10 +602,13 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         commitComposition(sender)
         MainActor.assumeIsolated {
             AppLearningContext.shared.clear(client())
+            ControlInputFocus.shared.unbind(client: client() as AnyObject?)
             finishReturnFieldLearning(readBack: false)
             presentationRevision &+= 1
             invalidateAICompletion()
             session.breakContext()
+            session.cancelCandidateGeneration()
+            candidateWorker.cancel()
             session.releaseInactiveResources()
             candidateClient = nil
             markedTextState.reset()
@@ -586,48 +620,16 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     nonisolated override func menu() -> NSMenu! {
         // Menu callbacks use the same IMK main-thread boundary as showPreferences.
         let state = MainActor.assumeIsolated {
-            (english: LanguageSettings.shared.englishEnabled,
-             chinese: LanguageSettings.shared.chineseEnabled,
-             canCheckForUpdates: (NSApplication.shared.delegate as? AppDelegate)?.updater.canCheckForUpdates ?? false,
-             englishTitle: L10n.text("English"), chineseTitle: L10n.text("Chinese (Simplified)"),
+            (canCheckForUpdates: (NSApplication.shared.delegate as? AppDelegate)?.updater.canCheckForUpdates ?? false,
              settingsTitle: L10n.text("SI Settings…"), updatesTitle: L10n.text("Check for Updates…"))
         }
         let menu = NSMenu(title: "SI")
         menu.autoenablesItems = false
-        // Separate selectors avoid relying on NSMenuItem targets or represented objects
-        // surviving IMK's doCommandBySelector:commandDictionary: bridge.
-        let english = menu.addItem(withTitle: state.englishTitle, action: #selector(toggleEnglish(_:)), keyEquivalent: "")
-        english.state = state.english ? .on : .off
-        let chinese = menu.addItem(withTitle: state.chineseTitle, action: #selector(toggleChinese(_:)), keyEquivalent: "")
-        chinese.state = state.chinese ? .on : .off
-        menu.addItem(.separator())
         menu.addItem(withTitle: state.settingsTitle, action: #selector(showPreferences(_:)), keyEquivalent: "")
         // IMK dispatches menu selectors here via doCommandBySelector:commandDictionary:.
         let item = menu.addItem(withTitle: state.updatesTitle, action: #selector(checkForUpdates(_:)), keyEquivalent: "")
         item.isEnabled = state.canCheckForUpdates
         return menu
-    }
-
-    @objc nonisolated private func toggleEnglish(_ sender: Any!) {
-        MainActor.assumeIsolated {
-            LanguageSettings.shared.englishEnabled.toggle()
-            refreshLanguageConfiguration()
-        }
-    }
-
-    @objc nonisolated private func toggleChinese(_ sender: Any!) {
-        MainActor.assumeIsolated {
-            LanguageSettings.shared.chineseEnabled.toggle()
-            refreshLanguageConfiguration()
-        }
-    }
-
-    private func refreshLanguageConfiguration() {
-        // Refresh only this client's active composition, retaining spelling and caret.
-        // Other sessions recheck the shared configuration at their existing boundaries.
-        guard candidatePanel.ownsPresentation, let client = client(),
-              configureSession(for: client), !session.buffer.isEmpty else { return }
-        update(client)
     }
 
     @objc nonisolated private func checkForUpdates(_ sender: Any!) {
@@ -651,8 +653,13 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let sameClient = candidateClient.map { ($0 as AnyObject) === (client as AnyObject) } ?? false
         if !sameClient {
             markedTextState.reset()
+            candidatePanel.orderOut(nil)
         }
         candidateClient = client
+        if session.pendingCandidateRequest != nil, !session.hasCandidatePreview {
+            candidatePanel.holdForCandidateUpdate()
+        }
+        scheduleCandidateGeneration(for: client)
 
         selection.update(session.candidates)
         explicitlyNavigated = false
@@ -677,6 +684,41 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         } else {
             refreshCandidatePanel(to: client)
             guard revision == presentationRevision, candidatePanel.ownsPresentation else { return }
+        }
+    }
+
+    /// Only explicit candidate actions resolve synchronously if a result has
+    /// not arrived. Ordinary edits, literal Return and cancellation never wait.
+    private func resolveCandidateAction(for client: any IMKTextInput) -> Bool {
+        guard session.pendingCandidateRequest != nil else { return true }
+        let generation = keyEventGeneration
+        let revision = presentationRevision
+        session.resolveCandidates()
+        let resolved = session.pendingCandidateRequest == nil
+        if resolved { update(client) }
+        return generation == keyEventGeneration && candidatePanel.ownsPresentation
+            && presentationRevision == (resolved ? revision &+ 1 : revision)
+            && (memoryClient as AnyObject?) === (client as AnyObject)
+    }
+
+    private func scheduleCandidateGeneration(for client: any IMKTextInput) {
+        guard let request = session.pendingCandidateRequest else { candidateWorker.cancel(); return }
+        candidateWorker.submit(request) { [weak self, weak client] result in
+            guard let self, let client, self.candidatePanel.ownsPresentation,
+                  self.session.pendingCandidateRequest?.id == request.id,
+                  (self.candidateClient as AnyObject?) === (client as AnyObject),
+                  (self.memoryClient as AnyObject?) === (client as AnyObject) else { return }
+            let revision = self.presentationRevision
+            guard (self.client() as AnyObject?) === (client as AnyObject),
+                  revision == self.presentationRevision,
+                  self.candidatePanel.ownsPresentation,
+                  self.session.pendingCandidateRequest?.id == request.id,
+                  self.configureSession(for: client) else { return }
+            guard revision == self.presentationRevision,
+                  (self.memoryClient as AnyObject?) === (client as AnyObject) else { return }
+            if self.session.pendingCandidateRequest?.id != request.id { self.update(client); return }
+            if self.session.accept(result) { self.update(client) }
+            else if self.session.pendingCandidateRequest != nil { self.scheduleCandidateGeneration(for: client) }
         }
     }
 
@@ -713,7 +755,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             && applicationID == app && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
             && settings.generation == settingsGeneration && settings.enabled
             && languages.configurationGeneration == languageGeneration
-            && !languages.usesPassthrough(in: app) && !IsSecureEventInputEnabled()
+            && !ControlInputFocus.shared.usesDirectInput(in: app) && !IsSecureEventInputEnabled()
     }
 
     private func aiField(from client: any IMKTextInput, isCurrent: @MainActor () -> Bool) -> AICompletionField? {
@@ -739,7 +781,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let settings = AICompletionSettings.shared
         guard settings.enabled, !session.buffer.isEmpty, !IsSecureEventInputEnabled(),
               let app = applicationID, let front = NSWorkspace.shared.frontmostApplication,
-              front.bundleIdentifier == app, !LanguageSettings.shared.usesPassthrough(in: app) else { return false }
+              front.bundleIdentifier == app, !ControlInputFocus.shared.usesDirectInput(in: app) else { return false }
         guard configureSession(for: client), !session.buffer.isEmpty else { return false }
         let activity = AICompletionActivity.shared
         let requestID = activity.begin(.readingContext)
@@ -871,7 +913,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         invalidateAICompletion()
         let keepsStart = continuingComposition && (candidateClient as AnyObject?) === (client as AnyObject)
         if !keepsStart { candidateClient = nil }
-        // Re-mark the remainder without moving this composition's candidate anchor.
+        // Re-mark the remainder; its next panel update samples the new inline start.
         markedTextState.reset(preservingCandidateStart: keepsStart)
         client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
         guard revision == presentationRevision else { return false }
@@ -896,7 +938,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         guard insert(prefix + commit.text + suffix, into: client,
                      continuingComposition: !commit.remainingInput.isEmpty) else { return }
         guard app == applicationID else { return }
-        guard !LanguageSettings.shared.usesPassthrough(in: app) else {
+        guard !ControlInputFocus.shared.usesDirectInput(in: app) else {
             configureSession(for: client)
             return
         }

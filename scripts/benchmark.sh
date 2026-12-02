@@ -23,8 +23,11 @@ case "${1:-}" in
     --previews)
         swift run "${swift_args[@]}" SIBenchmark --previews
         ;;
+    --edits)
+        swift run "${swift_args[@]}" SIBenchmark --edits
+        ;;
     *)
-        printf 'Usage: %s [--resources|--previews|--quality]\n' "$0" >&2
+        printf 'Usage: %s [--resources|--previews|--quality|--edits]\n' "$0" >&2
         exit 2
         ;;
 esac

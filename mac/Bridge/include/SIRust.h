@@ -8,6 +8,16 @@
 typedef struct SIEngine SIEngine;
 typedef struct SICandidates SICandidates;
 typedef struct SIPrecedingTextCache SIPrecedingTextCache;
+typedef struct SIConversionCache SIConversionCache;
+typedef struct SIConversionWork SIConversionWork;
+/* One bounded transient cache per client, and a separate work handle per request.
+   Work retains the cache. Cancel may run concurrently; free only after all calls. */
+SIConversionCache *si_conversion_cache_new(void);
+void si_conversion_cache_free(SIConversionCache *cache);
+SIConversionWork *si_conversion_work_new(const SIConversionCache *cache);
+void si_conversion_work_cancel(const SIConversionWork *work);
+bool si_conversion_work_is_cancelled(const SIConversionWork *work);
+void si_conversion_work_free(SIConversionWork *work);
 typedef struct SIAppLearning SIAppLearning;
 size_t si_app_learning_snapshot_byte_limit(void);
 /* App-model writer. Conversion snapshots use si_engine_load_app. Confine a handle to one worker.
@@ -183,6 +193,14 @@ SICandidates *si_engine_candidates_with_context_cache(const SIEngine *engine, co
                                    const SILearnedToken *tokens, size_t token_count,
                                    const SILearnedPath *paths, size_t path_count, uint8_t mode,
                                    uint8_t model, const SIPrecedingTextCache *cache);
+/* Same request with cooperative cancellation and client-owned search reuse. */
+SICandidates *si_engine_candidates_with_work(const SIEngine *engine, const uint8_t *text,
+                                   size_t length, const uint8_t *preceding_text,
+                                   size_t preceding_length, uint8_t languages, bool preview,
+                                   const SIUserPhrase *phrases, size_t phrase_count,
+                                   const SILearnedToken *tokens, size_t token_count,
+                                   const SILearnedPath *paths, size_t path_count, uint8_t mode,
+                                   uint8_t model, const SIPrecedingTextCache *cache, const SIConversionWork *work);
 bool si_engine_has_english_word_prefix(const SIEngine *engine, const uint8_t *text,
                                        size_t length, size_t minimum);
 size_t si_candidates_count(const SICandidates *results);

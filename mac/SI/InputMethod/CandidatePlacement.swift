@@ -3,6 +3,7 @@ import CoreGraphics
 
 enum CandidatePlacement {
     static let minimumWidth: CGFloat = 480
+    static let lineGap: CGFloat = 5
 
     struct Screen {
         let frame: CGRect
@@ -43,11 +44,11 @@ enum CandidatePlacement {
         // Preserve the minimum width by moving the window left at the right edge.
         // A display narrower than the minimum keeps the full width at its left edge.
         let x = min(max(anchor.rect.minX, available.minX), max(available.minX, available.maxX - size.width))
-        let below = anchor.rect.minY - size.height
+        let below = anchor.rect.minY - lineGap - size.height
         // Prefer below the line, but keep an expanded panel above it when the
         // bottom edge would be clipped by the display or Dock. If neither side
         // fits, keep the full frame within the display's visible vertical bounds.
-        let preferredY = below >= available.minY ? below : anchor.rect.maxY
+        let preferredY = below >= available.minY ? below : anchor.rect.maxY + lineGap
         let y = min(max(preferredY, available.minY), available.maxY - size.height)
         return CGRect(x: x, y: y, width: size.width, height: size.height)
     }

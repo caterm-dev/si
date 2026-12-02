@@ -7,5 +7,7 @@ description = "Synthetic performance benchmarks for SI"
 publish = false
 
 [dependencies]
+si-engine = { path = "../si-engine" }
+si-neural = { path = "../si-neural", default-features = false }
 si-gram = { path = "../si-gram" }
 si-lexicon = { path = "../si-lexicon" }

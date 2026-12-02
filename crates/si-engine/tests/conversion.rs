@@ -757,6 +757,227 @@ fn small_reranker_promotes_tree_after_planting_context() -> io::Result<()> {
 }
 
 #[test]
+fn incremental_frontiers_preserve_full_results_across_edit_traces() -> io::Result<()> {
+    use si_engine::{ConversionCache, ConversionWork, CorrectionSensitivity};
+    use std::sync::Arc;
+    let directory = Scratch::new()?;
+    let mut lexicon = Lexicon::new();
+    let ni = add(&mut lexicon, ZH, "ni", "你", 100);
+    let hao = add(&mut lexicon, ZH, "hao", "好", 100);
+    add(&mut lexicon, ZH, "ni'hao", "你好", 200);
+    add(&mut lexicon, ZH, "ni'hao", "拟好", 100);
+    add(&mut lexicon, ZH, "peng'you", "朋友", 120);
+    add(&mut lexicon, ZH, "lv", "绿", 100);
+    add(&mut lexicon, ZH, "se", "色", 100);
+    add(&mut lexicon, ZH, "lv'se", "绿色", 100);
+    add(&mut lexicon, ZH, "xi'an", "西安", 100);
+    add(&mut lexicon, ZH, "xian", "先", 100);
+    add(&mut lexicon, EN, "hello", "hello", 100);
+    add(&mut lexicon, EN, "world", "world", 100);
+    let mut grams = GramBuilder::new();
+    grams.add(&[ni, hao], 100).unwrap();
+    let resources = directory.resources(&mut lexicon, Some(grams))?;
+    let engine = CandidateEngine::new(&resources, None);
+    let cache = Arc::new(ConversionCache::default());
+    let mut reused = 0;
+    let tokens = [si_engine::TokenPreference {
+        spelling: "nihao",
+        text: "拟好",
+        language: CandidateLanguage::Chinese,
+        bonus: 20.0,
+    }];
+    let paths = [si_engine::PathPreference {
+        consumed_bytes: 5,
+        text: "拟好",
+        language: CandidateLanguage::Chinese,
+        frequency: 24.0,
+        contextual: 0.0,
+    }];
+    let phrases = [PersonalPhrase {
+        spelling: "nihao",
+        text: "私有词",
+        language: CandidateLanguage::Chinese,
+        pinned: true,
+    }];
+    for correction in [
+        None,
+        Some(CorrectionSensitivity::Conservative),
+        Some(CorrectionSensitivity::HigherRecall),
+    ] {
+        for languages in [
+            BILINGUAL,
+            CHINESE,
+            ENGLISH,
+            EnabledLanguages {
+                chinese: false,
+                english: false,
+            },
+        ] {
+            for preview in [false, true] {
+                for preceding in [None, Some(""), Some("你好")] {
+                    for personalization in 0..3 {
+                        let preferences = if personalization == 1 {
+                            ConversionPreferences {
+                                tokens: &tokens,
+                                paths: &paths,
+                            }
+                        } else {
+                            ConversionPreferences::default()
+                        };
+                        let phrases = if personalization == 2 {
+                            phrases.as_slice()
+                        } else {
+                            &[]
+                        };
+                        let mut trace = Vec::new();
+                        for input in [
+                            "nihaopengyou",
+                            "nihoapengyou",
+                            "helloworld",
+                            "nihaoworld",
+                            "lüse",
+                            "lu:se",
+                            "lu\u{0308}se",
+                            "xi'an",
+                            "NIHAO",
+                            "ni👩🏽‍💻hao",
+                        ] {
+                            let mut s = String::new();
+                            for ch in input.chars() {
+                                s.push(ch);
+                                trace.push(s.clone());
+                            }
+                            while !s.is_empty() {
+                                s.pop();
+                                trace.push(s.clone());
+                            }
+                        }
+                        trace.extend(
+                            [
+                                "nihaopengyou",
+                                "nihaopengyuo",
+                                "nihaopengyou",
+                                "nihao'pengyou",
+                                "nihaopengyou",
+                            ]
+                            .map(str::to_owned),
+                        );
+                        for input in trace {
+                            let options = ConversionOptions {
+                                correction,
+                                reranker: None,
+                            };
+                            let expected = engine.convert_with_cached_context(
+                                &input,
+                                languages,
+                                preview,
+                                phrases,
+                                preferences,
+                                preceding,
+                                options,
+                                None,
+                            );
+                            let work = ConversionWork::new(Arc::clone(&cache));
+                            let actual = engine.convert_with_work(
+                                &input,
+                                languages,
+                                preview,
+                                phrases,
+                                preferences,
+                                preceding,
+                                options,
+                                None,
+                                Some(&work),
+                            );
+                            assert_eq!(
+                                actual, expected,
+                                "input={input:?} correction={correction:?} preview={preview} preceding={preceding:?}"
+                            );
+                            let (positions, bytes) = cache.statistics();
+                            reused += positions;
+                            assert!(bytes <= 4 * 1024 * 1024);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        reused > 0,
+        "the edit traces must actually exercise frontier reuse"
+    );
+    let cancelled = ConversionWork::new(Arc::clone(&cache));
+    cancelled.cancel();
+    assert!(
+        engine
+            .convert_with_work(
+                "nihao",
+                BILINGUAL,
+                false,
+                &[],
+                ConversionPreferences::default(),
+                None,
+                ConversionOptions::default(),
+                None,
+                Some(&cancelled)
+            )
+            .is_empty()
+    );
+    let latest = ConversionWork::new(Arc::clone(&cache));
+    assert_eq!(
+        engine.convert_with_work(
+            "nihao",
+            BILINGUAL,
+            false,
+            &[],
+            ConversionPreferences::default(),
+            None,
+            ConversionOptions::default(),
+            None,
+            Some(&latest)
+        ),
+        engine.candidates("nihao", BILINGUAL)
+    );
+    // Reusing the exact same spelling exercises cached nonterminal frontiers.
+    let repeated = ConversionWork::new(Arc::clone(&cache));
+    let repeated_rows = engine.convert_with_work(
+        "nihao",
+        BILINGUAL,
+        false,
+        &[],
+        ConversionPreferences::default(),
+        None,
+        ConversionOptions::default(),
+        None,
+        Some(&repeated),
+    );
+    assert_eq!(repeated_rows, engine.candidates("nihao", BILINGUAL));
+    assert!(cache.statistics().0 > 0);
+    let replacement = CandidateEngine::new(&resources, None);
+    let replaced = ConversionWork::new(Arc::clone(&cache));
+    assert_eq!(
+        replacement.convert_with_work(
+            "nihao",
+            BILINGUAL,
+            false,
+            &[],
+            ConversionPreferences::default(),
+            None,
+            ConversionOptions::default(),
+            None,
+            Some(&replaced)
+        ),
+        repeated_rows
+    );
+    assert_eq!(
+        cache.statistics().0,
+        0,
+        "a replacement resource owner must not reuse numeric history IDs"
+    );
+    Ok(())
+}
+
+#[test]
 fn reused_search_statistics_preserve_edits_context_and_request_preferences() -> io::Result<()> {
     let directory = Scratch::new()?;
     let mut lexicon = Lexicon::new();
@@ -4596,6 +4817,34 @@ fn relative_sentence_start_budget_exhaustion_keeps_completed_prefixes_and_neutra
     );
     assert!(rows.iter().any(|row| row.context_adjustment == 2.0));
     assert_literal(rows.last().unwrap(), "baba");
+    // A retained preparation must fall back before a current traversal cutoff;
+    // prior complete columns cannot turn an unfinished maximum into evidence.
+    let cache = std::sync::Arc::new(si_engine::ConversionCache::default());
+    for input in ["baba", "bababa", "baba"] {
+        let work = si_engine::ConversionWork::new(std::sync::Arc::clone(&cache));
+        assert_eq!(
+            engine.convert_with_work(
+                input,
+                CHINESE,
+                true,
+                &[],
+                ConversionPreferences::default(),
+                Some(""),
+                ConversionOptions::default(),
+                None,
+                Some(&work)
+            ),
+            engine.convert_with_context(
+                input,
+                CHINESE,
+                true,
+                &[],
+                ConversionPreferences::default(),
+                ""
+            )
+        );
+        assert!(cache.statistics().1 <= 4 * 1024 * 1024);
+    }
     Ok(())
 }
 
@@ -5111,5 +5360,150 @@ fn app_conversion_grams_score_internal_and_field_context_and_keep_prefixes_stabl
             find(&long, "go swift", CandidateLanguage::English, 7).score_bits
         );
     }
+    Ok(())
+}
+
+#[test]
+fn lexical_and_opening_reuse_preserves_dense_edits_and_current_correction_preferences()
+-> io::Result<()> {
+    use si_engine::{
+        ConversionCache, ConversionWork, CorrectionSensitivity, PathPreference, TokenPreference,
+    };
+    use std::sync::Arc;
+    let directory = Scratch::new()?;
+    let mut lexicon = Lexicon::new();
+    let start = lexicon.add_word("<s>", 0).unwrap();
+    let women = add(&mut lexicon, ZH, "wo'men", "我们", 100);
+    let bao = add(&mut lexicon, ZH, "bao", "包", 100);
+    add(&mut lexicon, EN, "women", "women", 80);
+    add(&mut lexicon, EN, "deploy", "deploy", 80);
+    add(&mut lexicon, ZH, "lv'se", "绿色", 100);
+    let mut grams = GramBuilder::new();
+    for i in 0..80 {
+        let text = char::from_u32(0x4e00 + i).unwrap().to_string();
+        let id = add(&mut lexicon, ZH, "ba", &text, 100 + u64::from(i));
+        grams.add(&[start, id], 1 + u64::from(i)).unwrap();
+        grams.add(&[start, id, women], 1 + u64::from(i)).unwrap();
+        grams.add(&[id, women], 1 + u64::from(i)).unwrap();
+    }
+    grams.add(&[start, bao], 200).unwrap();
+    let resources = directory.resources(&mut lexicon, Some(grams))?;
+    let engine = CandidateEngine::new(&resources, None);
+    let tokens = [TokenPreference {
+        spelling: "women",
+        text: "我们",
+        language: CandidateLanguage::Chinese,
+        bonus: 32.0,
+    }];
+    let paths = [PathPreference {
+        consumed_bytes: 7,
+        text: "一我们",
+        language: CandidateLanguage::Chinese,
+        frequency: 32.0,
+        contextual: 12.0,
+    }];
+    let phrases = [PersonalPhrase {
+        spelling: "bawomen",
+        text: "Synthetic private phrase",
+        language: CandidateLanguage::English,
+        pinned: true,
+    }];
+    let cache = Arc::new(ConversionCache::default());
+    let mut opening_hits = 0;
+    let mut lexical_hits = 0;
+    let sources = [
+        "bawomen",
+        "bawomendeploy",
+        "bwaomen",
+        "ba'wo'men",
+        "lu\u{0308}se",
+    ];
+    for correction in [
+        None,
+        Some(CorrectionSensitivity::Conservative),
+        Some(CorrectionSensitivity::HigherRecall),
+    ] {
+        for preview in [false, true] {
+            for personal in [false, true] {
+                for languages in [BILINGUAL, CHINESE, ENGLISH] {
+                    for source in sources {
+                        let mut inputs = Vec::new();
+                        let mut text = String::new();
+                        for ch in source.chars() {
+                            text.push(ch);
+                            inputs.push(text.clone());
+                        }
+                        while !text.is_empty() {
+                            text.pop();
+                            inputs.push(text.clone());
+                        }
+                        for input in inputs {
+                            let options = ConversionOptions {
+                                correction,
+                                reranker: None,
+                            };
+                            let preferences = if personal {
+                                ConversionPreferences {
+                                    tokens: &tokens,
+                                    paths: &paths,
+                                }
+                            } else {
+                                ConversionPreferences::default()
+                            };
+                            let phrases = if personal { phrases.as_slice() } else { &[] };
+                            let expected = engine.convert_with_cached_context(
+                                &input,
+                                languages,
+                                preview,
+                                phrases,
+                                preferences,
+                                Some(""),
+                                options,
+                                None,
+                            );
+                            let work = ConversionWork::new(Arc::clone(&cache));
+                            let actual = engine.convert_with_work(
+                                &input,
+                                languages,
+                                preview,
+                                phrases,
+                                preferences,
+                                Some(""),
+                                options,
+                                None,
+                                Some(&work),
+                            );
+                            assert_eq!(
+                                actual, expected,
+                                "{input:?} {correction:?} {preview} {personal} {languages:?}"
+                            );
+                            for (actual, expected) in actual.iter().zip(&expected) {
+                                assert_eq!(
+                                    actual.score_bits.map(f64::to_bits),
+                                    expected.score_bits.map(f64::to_bits)
+                                );
+                                assert_eq!(
+                                    actual.context_adjustment.to_bits(),
+                                    expected.context_adjustment.to_bits()
+                                );
+                                assert_eq!(
+                                    actual.token_bonus.to_bits(),
+                                    expected.token_bonus.to_bits()
+                                );
+                            }
+                            let (lexical, opening) = cache.preparation_statistics();
+                            lexical_hits += lexical;
+                            opening_hits += opening;
+                            assert!(cache.statistics().1 <= 4 * 1024 * 1024);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        lexical_hits > 0 && opening_hits > 0,
+        "exercise both reuse layers"
+    );
     Ok(())
 }

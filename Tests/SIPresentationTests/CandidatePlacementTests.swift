@@ -7,41 +7,53 @@ struct CandidatePlacementTests {
                                                     visibleFrame: CGRect(x: 0, y: 40, width: 1440, height: 835))
     private let size = CGSize(width: 300, height: 36)
 
-    @Test func segmentationEditsWrappingAndCaretMovementKeepTheCompositionStart() throws {
+    @Test func segmentationAndCaretMovementKeepTheStartWhenTheHostLineDoesNotMove() throws {
         var state = MarkedTextState()
         let start = CGRect(x: 571, y: 84, width: 1, height: 16)
-        _ = state.shouldSend("x", selection: NSRange(location: 1, length: 0))
-        state.captureCandidateStart(start, screens: [primary])
-        let initialAnchor = try #require(state.candidateStart)
-        let originalFrame = try #require(CandidatePlacement.frame(preferredSize: size, anchor: initialAnchor))
-        let laterRectangles = [CGRect(x: 694, y: 84, width: 1, height: 16),
-                               CGRect(x: 100, y: 64, width: 1, height: 16),
-                               CGRect(x: 587, y: 90, width: 1, height: 16), .zero]
-        for spelling in ["xian zai wo men fenc", "xian zai wo men fen ci", "xian zai wo men fenc",
-                         "xian zai wo men fen ci a", "a👩‍💻bc", "אב"] {
+        state.updateCandidateStart(start, screens: [primary])
+        let originalAnchor = try #require(state.candidateStart)
+        let originalFrame = try #require(CandidatePlacement.frame(preferredSize: size, anchor: originalAnchor))
+        for spelling in ["xian zai wo men fenc", "xian zai wo men fen ci", "a👩‍💻bc", "אב"] {
             for caret in [spelling.utf16.count, 1, 0] {
                 _ = state.shouldSend(spelling, selection: NSRange(location: caret, length: 0))
-                for reported in laterRectangles {
-                    state.captureCandidateStart(reported, screens: [primary])
-                    let anchor = try #require(state.candidateStart)
-                    #expect(anchor.rect == start)
-                    #expect(CandidatePlacement.frame(preferredSize: size, anchor: anchor) == originalFrame)
-                }
+                state.updateCandidateStart(start, screens: [primary])
+                let anchor = try #require(state.candidateStart)
+                #expect(anchor.rect == start)
+                #expect(CandidatePlacement.frame(preferredSize: size, anchor: anchor) == originalFrame)
             }
         }
+    }
+
+    @Test func hostLayoutChangesReplaceThePositionAndUnavailableGeometryClearsIt() throws {
+        var state = MarkedTextState()
+        _ = state.shouldSend("dd", selection: NSRange(location: 2, length: 0))
+        let first = CGRect(x: 420, y: 767, width: 1, height: 30)
+        let moved = CGRect(x: 420, y: 737, width: 1, height: 30)
+        state.updateCandidateStart(first, screens: [primary])
+        let firstAnchor = try #require(state.candidateStart)
+        let firstFrame = try #require(CandidatePlacement.frame(preferredSize: size, anchor: firstAnchor))
+        state.updateCandidateStart(moved, screens: [primary])
+        let movedAnchor = try #require(state.candidateStart)
+        let movedFrame = try #require(CandidatePlacement.frame(preferredSize: size, anchor: movedAnchor))
+        #expect(movedAnchor.rect == moved)
+        #expect(movedFrame.minY == firstFrame.minY - 30 && movedFrame.maxY == moved.minY - 5)
+        state.updateCandidateStart(.zero, screens: [primary])
+        #expect(state.candidateStart == nil)
+        state.updateCandidateStart(moved, screens: [primary])
+        #expect(state.candidateStart?.rect == moved)
     }
 
     @Test func missingStartGeometryCanRecoverWithoutKeepingAnInvalidCapture() throws {
         var state = MarkedTextState()
         _ = state.shouldSend("dd", selection: NSRange(location: 2, length: 0))
         for rect in [CGRect.zero, CGRect(x: 10, y: 20, width: 1, height: -1)] {
-            state.captureCandidateStart(rect, screens: [primary])
+            state.updateCandidateStart(rect, screens: [primary])
             #expect(state.candidateStart == nil)
         }
         state.reset(preservingCandidateStart: true)
         _ = state.shouldSend("d", selection: NSRange(location: 1, length: 0))
         let start = CGRect(x: 900, y: 200, width: 1, height: 20)
-        state.captureCandidateStart(start, screens: [primary])
+        state.updateCandidateStart(start, screens: [primary])
         let anchor = try #require(state.candidateStart)
         #expect(anchor.rect == start)
         state.reset()
@@ -52,70 +64,56 @@ struct CandidatePlacementTests {
         var state = MarkedTextState()
         let selection = NSRange(location: 2, length: 0)
         _ = state.shouldSend("ni", selection: selection)
-        state.captureCandidateStart(CGRect(x: 100, y: 200, width: 1, height: 20), screens: [primary])
+        state.updateCandidateStart(CGRect(x: 100, y: 200, width: 1, height: 20), screens: [primary])
         state.resetCandidateStart()
         #expect(state.candidateStart == nil && state.text == "ni" && state.caretUTF16Offset == 2)
         let changed = state.shouldSend("ni", selection: selection)
         #expect(!changed)
         let newStart = CGRect(x: 300, y: 400, width: 1, height: 20)
-        state.captureCandidateStart(newStart, screens: [primary])
+        state.updateCandidateStart(newStart, screens: [primary])
         let anchor = try #require(state.candidateStart)
         #expect(anchor.rect == newStart)
     }
 
-    @Test func documentGeometryUsesExactValidatedUTF16Positions() throws {
-        let marked = NSRange(location: 2699, length: 8)
-        let range = try #require(CandidateAnchor.documentRange(inlineOffset: 6, inlineUTF16Count: 8, marked: marked))
-        #expect(range == NSRange(location: 2705, length: 0))
-        #expect(CandidateAnchor.acceptsDocumentGeometry(actual: range, requested: range, marked: marked))
-        #expect(!CandidateAnchor.acceptsDocumentGeometry(actual: marked, requested: range, marked: marked))
-        #expect(!CandidateAnchor.acceptsDocumentGeometry(actual: NSRange(location: 2705, length: 3),
-                                                        requested: range, marked: marked))
-        #expect(CandidateAnchor.documentRange(inlineOffset: 6, inlineUTF16Count: 7, marked: marked) == nil)
-        #expect(CandidateAnchor.documentRange(inlineOffset: 9, inlineUTF16Count: 8, marked: marked) == nil)
-        #expect(CandidateAnchor.documentRange(inlineOffset: 1, inlineUTF16Count: 8,
-                                             marked: NSRange(location: Int.max - 1, length: 8)) == nil)
-    }
-
-    @Test func prefixRemaindersKeepTheStartAndANewCompositionCapturesANewStart() throws {
+    @Test func prefixRemaindersResampleTheirOwnStartAndANewCompositionClearsIt() throws {
         var state = MarkedTextState()
         let start = CGRect(x: 370, y: 420, width: 1, height: 20)
         let nextStart = CGRect(x: 600, y: 400, width: 1, height: 20)
-        state.captureCandidateStart(start, screens: [primary])
+        state.updateCandidateStart(start, screens: [primary])
         _ = state.shouldSend("ni hao shi jie", selection: NSRange(location: 14, length: 0))
 
         for remainder in ["hao shi jie", "shi jie", "jie"] {
             state.reset(preservingCandidateStart: true)
             #expect(state.text == nil && state.caretUTF16Offset == nil)
             _ = state.shouldSend(remainder, selection: NSRange(location: remainder.utf16.count, length: 0))
-            state.captureCandidateStart(nextStart, screens: [primary])
-            #expect(state.candidateStart?.rect == start)
+            state.updateCandidateStart(nextStart, screens: [primary])
+            #expect(state.candidateStart?.rect == nextStart)
         }
 
         state.reset()
         #expect(state.candidateStart == nil)
-        state.captureCandidateStart(nextStart, screens: [primary])
+        state.updateCandidateStart(nextStart, screens: [primary])
         #expect(state.candidateStart?.rect == nextStart)
     }
 
-    @Test func screenChangesDoNotRecalculateTheCapturedStart() throws {
+    @Test func screenChangesUseTheLatestReportedStart() throws {
         var state = MarkedTextState()
         let removed = CandidatePlacement.Screen(frame: CGRect(x: 1440, y: 0, width: 1440, height: 900),
                                                 visibleFrame: CGRect(x: 1440, y: 40, width: 1440, height: 835))
         let start = CGRect(x: 2000, y: 700, width: 1, height: 20)
-        state.captureCandidateStart(start, screens: [primary, removed])
-        state.captureCandidateStart(CGRect(x: 400, y: 650, width: 1, height: 20), screens: [primary])
+        state.updateCandidateStart(start, screens: [primary, removed])
+        state.updateCandidateStart(CGRect(x: 400, y: 650, width: 1, height: 20), screens: [primary])
         let anchor = try #require(state.candidateStart)
-        #expect(anchor.rect == start && anchor.screen.frame == removed.frame)
+        #expect(anchor.rect == CGRect(x: 400, y: 650, width: 1, height: 20) && anchor.screen.frame == primary.frame)
     }
 
     @Test func resizingAtScreenEdgesShiftsLeftToKeepTheMinimumWidthAndFlipsWhenNeeded() throws {
-        let anchor = try #require(CandidateAnchor(CGRect(x: 1430, y: 80, width: 1, height: 22), screens: [primary]))
+        let anchor = try #require(CandidateAnchor(CGRect(x: 1430, y: 85, width: 1, height: 22), screens: [primary]))
         for size in [size, CGSize(width: 650, height: 36), CGSize(width: 650, height: 311)] {
             let frame = try #require(CandidatePlacement.frame(preferredSize: size, anchor: anchor))
             #expect(frame.minX == 960)
             if size.height == 36 { #expect(frame.maxY == 80) }
-            else { #expect(frame.minY == anchor.rect.maxY) }
+            else { #expect(frame.minY == anchor.rect.maxY + 5) }
             #expect(frame.width == 480 && frame.height == size.height)
             #expect(primary.visibleFrame.contains(frame))
         }
@@ -130,12 +128,12 @@ struct CandidatePlacementTests {
     }
 
     @Test func exactBottomFitStaysBelowButOnePointLessSpaceFlipsAbove() throws {
-        for y in [76.0, 75.0] {
+        for y in [81.0, 80.0] {
             let anchor = try #require(CandidateAnchor(CGRect(x: 100, y: y, width: 1, height: 20), screens: [primary]))
             let frame = try #require(CandidatePlacement.frame(preferredSize: size, anchor: anchor))
             #expect(frame.height == size.height)
-            if y == 76 { #expect(frame.maxY == anchor.rect.minY && frame.minY == primary.visibleFrame.minY) }
-            else { #expect(frame.minY == anchor.rect.maxY) }
+            if y == 81 { #expect(frame.maxY == anchor.rect.minY - 5 && frame.minY == primary.visibleFrame.minY) }
+            else { #expect(frame.minY == anchor.rect.maxY + 5) }
         }
     }
 
@@ -155,7 +153,7 @@ struct CandidatePlacementTests {
                                               visibleFrame: CGRect(x: -1440, y: -860, width: 1440, height: 835))
         let anchor = try #require(CandidateAnchor(CGRect(x: -800, y: -850, width: 1, height: 20), screens: [primary, lower]))
         let frame = try #require(CandidatePlacement.frame(preferredSize: CGSize(width: 480, height: 180), anchor: anchor))
-        #expect(frame.minX == -800 && frame.minY == -830 && frame.height == 180)
+        #expect(frame.minX == -800 && frame.minY == -825 && frame.height == 180)
         #expect(lower.visibleFrame.contains(frame))
     }
 
@@ -185,7 +183,7 @@ struct CandidatePlacementTests {
             let anchor = try #require(CandidateAnchor(rect, screens: [primary, left, above]))
             #expect(anchor.screen.frame == screen.frame)
             #expect(CandidatePlacement.frame(preferredSize: size, anchor: anchor)
-                    == CGRect(x: min(rect.minX, screen.visibleFrame.maxX - 480), y: rect.minY - 36, width: 480, height: 36))
+                    == CGRect(x: min(rect.minX, screen.visibleFrame.maxX - 480), y: rect.minY - 41, width: 480, height: 36))
         }
     }
 }

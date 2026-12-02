@@ -53,7 +53,6 @@
 "Edit" = "编辑";
 "Edit Personal Phrase" = "编辑个人短语";
 "Edit phrase %@, code %@" = "编辑短语 %@，输入码 %@";
-"Enabled languages work together. When input matches more than one language, SI shows their candidates together. You can always keep the original text." = "启用的输入语言会同时工作。当输入匹配多种语言时，SI 会一起显示它们的候选。你始终可以保留原始文本。";
 "English" = "英文";
 "English Punctuation" = "英文标点";
 "Enter a nonempty phrase on one line, without control characters. Shorten it if it is too long." = "请输入非空的单行短语，不可包含控制字符。内容过长时请缩短。";
@@ -70,7 +69,6 @@
 "Input code" = "输入码";
 "Keep Composing" = "继续编辑";
 "Keep punctuation and symbols editable without confirming a candidate. Continue typing domains, email addresses and code. Tab commits the original spelling and passes through." = "标点和符号保持可编辑，不会确认候选。可以继续输入域名、电子邮箱地址和代码。Tab 键会提交原始拼写，并继续传递给应用。";
-"Languages" = "输入语言";
 "Lists apps in standard Applications folders and running apps. Use Add Application for apps stored elsewhere. Enabled rules remain available after an app is removed." = "列出标准“应用程序”文件夹中的应用及正在运行的应用。其他位置的应用可通过“添加应用”选择。应用移除后，已启用的规则仍会保留。";
 "Manage Learning Data…" = "管理学习数据…";
 "Manage Direct Input…" = "管理直接输入…";
@@ -426,3 +424,17 @@
 "App data could not be opened or has changed. Refresh to try again." = "无法打开应用数据，或数据已更改。请刷新后重试。";
 "App data changed. Refresh before deleting an entry." = "应用数据已更改。请先刷新，再删除条目。";
 "The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings." = "无法删除条目。请刷新以检查已保存的数据。应用学习已暂停，请在设置中点击“重试应用学习”。";
+
+// Input-area Direct Input memory
+"Input Areas" = "输入区域";
+"Remember Direct Input by Input Area" = "记住各输入区域的直接输入选择";
+"Remember your shortcut choice for each input area and restore it when you return. Requires Accessibility permission." = "记住你用快捷键为各输入区域选择的状态，再次进入时自动恢复。需要辅助功能权限。";
+"SI identifies input areas using application and control metadata, without reading their contents. Areas without a usable identity are remembered only while focused. Application-wide rules take priority." = "SI 使用应用与控件元数据识别输入区域，不读取输入内容。无法识别的区域仅在本次聚焦期间记住选择。整个应用的规则优先。";
+"Allow Accessibility to remember input areas. SI does not request permission while typing." = "请允许辅助功能权限以记住输入区域。SI 不会在打字时请求权限。";
+"Remembered input areas: %ld" = "已记住的输入区域：%ld";
+"Clear Remembered Input Areas…" = "清除输入区域记忆…";
+"Up to 1,000 input areas are remembered on this Mac; the oldest saved choice is replaced at capacity. Turning this switch off keeps saved choices and restores the application-wide shortcut." = "本机最多记住 1,000 个输入区域，达到上限时替换最早保存的选择。关闭开关会保留记忆，快捷键恢复为切换整个应用。";
+"While SI is selected, the shortcut toggles Direct Input for the focused input area. For apps forced to Direct Input, change the application rule first." = "选用 SI 时，快捷键切换当前输入区域的直接输入状态。若整个应用已设为直接输入，请先修改应用规则。";
+"Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. Application rules apply to every input area and take priority over remembered choices." = "将按键直接传递给终端等选定应用，不显示候选或自动转换。应用规则覆盖全部输入区域，优先于区域记忆。";
+"Clear Remembered Input Areas?" = "清除输入区域记忆？";
+"This removes all remembered input-area choices. Application-wide Direct Input rules are kept." = "这会移除所有输入区域的记忆，保留整个应用的直接输入规则。";

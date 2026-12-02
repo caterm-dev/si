@@ -28,22 +28,24 @@ public struct CandidateEngine: Sendable {
                            now: Date = .now, context: CandidateContext? = nil,
                            includesConfirmationEvidence: Bool = false,
                            applicationMemory: ApplicationMemorySnapshot = .empty,
-                           precedingText: String? = nil, precedingTextCache: PrecedingTextCache? = nil) -> [InputCandidate] {
+                           precedingText: String? = nil, precedingTextCache: PrecedingTextCache? = nil,
+                           work: CandidateWork? = nil) -> [InputCandidate] {
         converted(input, languages: languages, learning: learning, dictionary: dictionary,
                   now: now, context: context, applicationMemory: applicationMemory, preview: false,
                   includesConfirmation: includesConfirmationEvidence, precedingText: precedingText,
                   precedingTextCache: precedingTextCache,
-                  rerankingEnabled: rerankingEnabled)
+                  rerankingEnabled: rerankingEnabled, work: work)
     }
 
 
     func previewCandidates(for input: String, languages: Set<InputLanguage>, learning: LearningProfile,
                            dictionary: UserDictionary, now: Date, context: CandidateContext?,
                            applicationMemory: ApplicationMemorySnapshot = .empty,
-                           precedingText: String? = nil, precedingTextCache: PrecedingTextCache? = nil) -> [InputCandidate] {
+                           precedingText: String? = nil, precedingTextCache: PrecedingTextCache? = nil,
+                           work: CandidateWork? = nil) -> [InputCandidate] {
         return converted(input, languages: languages, learning: learning, dictionary: dictionary,
                          now: now, context: context, applicationMemory: applicationMemory, preview: true,
-                         precedingText: precedingText, precedingTextCache: precedingTextCache)
+                         precedingText: precedingText, precedingTextCache: precedingTextCache, work: work)
     }
 
     private func converted(_ input: String, languages: Set<InputLanguage>, learning: LearningProfile,
@@ -51,8 +53,8 @@ public struct CandidateEngine: Sendable {
                            applicationMemory: ApplicationMemorySnapshot, preview: Bool,
                            includesConfirmation: Bool = false, precedingText: String?,
                            precedingTextCache: PrecedingTextCache? = nil,
-                           rerankingEnabled: Bool = false) -> [InputCandidate] {
-        guard !input.isEmpty else { return [] }
+                           rerankingEnabled: Bool = false, work: CandidateWork? = nil) -> [InputCandidate] {
+        guard !input.isEmpty, work?.isCancelled != true else { return [] }
         let generated: [InputCandidate]
         if let providers {
             let provided = preview ? [] : providers.filter { $0.requiredLanguages.isSubset(of: languages) }
@@ -64,7 +66,7 @@ public struct CandidateEngine: Sendable {
                 dictionary: dictionary, includesConfirmation: includesConfirmation, learning: learning, now: now,
                 context: context, precedingText: precedingText, precedingTextCache: precedingTextCache,
                 correctionMode: pinyinCorrectionMode,
-                rerankingEnabled: rerankingEnabled, useLargeModel: useLargeModel)
+                rerankingEnabled: rerankingEnabled, useLargeModel: useLargeModel, work: work)
                 ?? dictionary.candidates(for: input, languages: languages)
         }
         var entries = generated
@@ -74,7 +76,7 @@ public struct CandidateEngine: Sendable {
                 ? [InputCandidate(text: "", language: nil, score: 0)]
                 : converted(punctuation.prefix, languages: languages, learning: learning, dictionary: dictionary,
                             now: now, context: context, applicationMemory: applicationMemory, preview: preview,
-                            precedingText: precedingText, precedingTextCache: precedingTextCache)
+                            precedingText: precedingText, precedingTextCache: precedingTextCache, work: work)
             entries += PunctuationCandidates.candidates(symbol: punctuation.symbol, prefixes: prefixes, languages: languages) {
                 learning.rankingScore(for: $0, input: punctuation.prefix, now: now, context: context)
                     + $0.fieldContextAdjustment

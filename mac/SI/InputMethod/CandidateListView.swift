@@ -6,6 +6,7 @@ import SILocalization
 @MainActor
 final class CandidateListView: NSView {
     private(set) var rows: [CandidateRowButton] = []
+    private(set) var isUpdatingCandidates = false
     private var renderedRange = 0..<0
     private(set) var expandButton = NSButton(title: "", target: nil, action: nil)
     private(set) var isExpanded = false
@@ -47,6 +48,16 @@ final class CandidateListView: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
+    }
+
+    /// Retain the published card without allowing its obsolete choices to commit.
+    /// Custom row labels keep their appearance when their button is disabled.
+    func holdForCandidateUpdate() {
+        guard !isUpdatingCandidates else { return }
+        isUpdatingCandidates = true
+        for row in rows { row.isEnabled = false }
+        expandButton.isEnabled = false
+        predictionButton.isEnabled = false
     }
 
     func render(_ selection: CandidateSelection, prediction: String? = nil, predictionStatus: String? = nil) {
@@ -104,6 +115,7 @@ final class CandidateListView: NSView {
             row.configure(candidate: presented[index], number: index % selection.visiblePageSize + 1,
                           selected: index == selection.selectedIndex, compact: true,
                           keyboardRow: selection.visibleRange.contains(index))
+            row.isEnabled = true
             let column = index % selection.visiblePageSize + 1
             if isExpanded {
                 row.setAccessibilityHelp(L10n.format("Row %ld, column %ld", index / selection.visiblePageSize + 1, column))
@@ -118,6 +130,7 @@ final class CandidateListView: NSView {
         var accessibilityViews = (rows as [NSView]) + [expandButton]
         if !predictionButton.isHidden { accessibilityViews.append(predictionButton) }
         setAccessibilityChildren(accessibilityViews)
+        isUpdatingCandidates = false
         needsLayout = true
         needsDisplay = true
     }
@@ -262,11 +275,11 @@ final class CandidateListView: NSView {
     }
 
     @objc private func selectRow(_ sender: CandidateRowButton) {
-        guard rows.contains(where: { $0 === sender }) else { return }
+        guard !isUpdatingCandidates, sender.isEnabled, rows.contains(where: { $0 === sender }) else { return }
         onSelect?(sender.candidateID)
     }
     @objc private func selectPrediction() {
-        if !predictionButton.isHidden, predictionButton.isEnabled { onSelectPrediction?() }
+        if !isUpdatingCandidates, !predictionButton.isHidden, predictionButton.isEnabled { onSelectPrediction?() }
     }
-    @objc private func toggleExpansion() { if expandButton.isEnabled { onToggleExpansion?() } }
+    @objc private func toggleExpansion() { if !isUpdatingCandidates, expandButton.isEnabled { onToggleExpansion?() } }
 }

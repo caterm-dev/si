@@ -178,7 +178,7 @@ final class RustConversion: @unchecked Sendable {
                     context: CandidateContext? = nil, precedingText: String? = nil,
                     precedingTextCache: PrecedingTextCache? = nil,
                     correctionMode: PinyinCorrectionMode? = nil, rerankingEnabled: Bool = false,
-                    useLargeModel: Bool = false) -> [InputCandidate] {
+                    useLargeModel: Bool = false, work: CandidateWork? = nil) -> [InputCandidate] {
         let mode = correctionMode ?? self.correctionMode
         var mask: UInt8 = 0
         if languages.contains(.simplifiedChinese) { mask |= 1 }
@@ -192,17 +192,17 @@ final class RustConversion: @unchecked Sendable {
         let hasPrecedingText = precedingText != nil
         var precedingText = precedingText ?? ""
         var emptyPrefix: UInt8 = 0
-        let result = withExtendedLifetime(precedingTextCache) {
+        let result = withExtendedLifetime((precedingTextCache, work)) {
             withRows(dictionary.entries, learned, paths) { phrases, tokens, paths in
                 bytes.withUnsafeBufferPointer { input in
                     precedingText.withUTF8 { preceding in
                         withUnsafePointer(to: &emptyPrefix) { empty in
-                            si_engine_candidates_with_context_cache(
+                            si_engine_candidates_with_work(
                                 engine, input.baseAddress, input.count,
                                 hasPrecedingText ? preceding.baseAddress ?? empty : nil, preceding.count,
                                 mask, preview, phrases.baseAddress, phrases.count,
                                 tokens.baseAddress, tokens.count, paths.baseAddress, paths.count,
-                                mode.rawValue, rerankingEnabled ? (useLargeModel ? 2 : 1) : 0, precedingTextCache?.handle)
+                                mode.rawValue, rerankingEnabled ? (useLargeModel ? 2 : 1) : 0, precedingTextCache?.handle, work?.handle)
                         }
                     }
                 }

@@ -6,9 +6,9 @@ These instructions apply to the entire repository. Follow more specific instruct
 
 SI is a macOS input method using Swift, AppKit, InputMethodKit, and SwiftUI. It is currently a development preview with maintained Chinese and English vocabularies, bounded Pinyin/mixed decoding, personal phrases, caret editing, and opt-in Personal Learning. Production vocabulary coverage and host-app compatibility remain unproven.
 
-- Expose one input source. Settings select a set of enabled languages; there is no active-language mode or language-switch shortcut. Shift and Caps Lock must not become language toggles.
+- Expose one input source. Chinese and English are always enabled together; Settings and the input menu have no language-enable controls, active-language mode or language-switch shortcut. Shift and Caps Lock must not become language toggles.
 - Query every enabled provider for a composition. Keep ambiguous matches from different languages available; ranking must not silently suppress another enabled language.
-- Preserve the exact original input as an explicit candidate for every nonempty composition, including unknown words, capitalization, identifiers, and input with all languages disabled. Empty input yields no candidates.
+- Preserve the exact original input as an explicit candidate for every nonempty composition, including unknown words, capitalization and identifiers. Core/library fixtures may still request explicit language subsets, including none. Empty input yields no candidates.
 - Keep candidate ordering deterministic. Candidate identity includes language, so identical text from different languages remains distinguishable. The input window may shortlist up to 27 merged results, preserving the exact original input. Chinese, English and mixed candidates qualify by score under the same presentation limits; do not reserve a language's first candidate or first complete word. The engine and Settings preview retain full results.
 - Do not present unchecked roadmap items, such as internal pair/sentence context, fuzzy decoding, or broad vocabulary coverage, as implemented features. Keep implemented capabilities and their limits distinct.
 
@@ -21,7 +21,7 @@ Read `README.md`, `CONTRIBUTING.md`, and the relevant sections of `docs/ARCHITEC
 | `mac/SI/Core/` | Shared candidate models, providers, merging, and composition state |
 | `mac/SI/InputMethod/` | InputMethodKit events, marked text, candidate presentation, and client commits |
 | `mac/SI/App/` | Application lifecycle, retained IMKServer, and Settings presentation |
-| `mac/SI/Settings/` | SwiftUI settings, enabled-language persistence, and candidate preview |
+| `mac/SI/Settings/` | SwiftUI settings, fixed bilingual configuration, and candidate preview |
 | `mac/SI/Storage/` | Actor-isolated private learning archive and revision-ordered writes |
 | `mac/Support/Info.plist` | Input-source registration and bundle metadata |
 | `mac/SI.xcodeproj/` | macOS app target and shared SI scheme |
@@ -37,7 +37,7 @@ Read `README.md`, `CONTRIBUTING.md`, and the relevant sections of `docs/ARCHITEC
 - The Swift package and Xcode app share the Swift core and Rust conversion bridge. Keep app conversion and engine tests on the shared implementation.
 - Keep the core independent of AppKit, SwiftUI, InputMethodKit, UserDefaults, and application lifecycle. Providers produce candidates; the engine merges them; `InputSession` owns composition state; the controller adapts host events.
 - Keep composition state per client session. Do not move buffers or candidate selection into process-wide shared state.
-- Persist language preferences through `LanguageSettings`. Do not scatter preference keys or preference reads throughout the core.
+- Keep the app's fixed bilingual language set in `LanguageSettings`; ignore retired language-enable preferences. Do not scatter preference keys or preference reads throughout the core.
 - Prefer small changes within these boundaries over new frameworks, generic infrastructure, or unrelated refactors.
 
 ## Rust engine architecture and app integration

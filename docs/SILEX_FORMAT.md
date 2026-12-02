@@ -89,13 +89,20 @@ that future format changes retain physical word placement. The current re-encode
 therefore does not require rebuilding grams: the paired checksum is over word
 identities rather than SILEX bytes.
 
-The editable `Lexicon` API still uses its existing in-memory arrays and pending
-edit maps. Opening v4 validates and reconstructs this representation, including
-byte-ordered exact/prefix iteration. Runtime engine lookup, segmentation and
-ranking are unchanged. The v4 arrays provide a basis for a future direct reader,
-but mmap, direct trie queries and lower application memory are **not implemented
-by this storage change**. Do not infer input latency or resident memory changes
-from the smaller file.
+The editable `Lexicon` API uses packed byte-key arrays and pending edit maps.
+Opening v4 validates and reconstructs byte-ordered exact/prefix iteration, but
+loaded primary readings remain u32 references into those shared lookup keys;
+no per-word duplicate reading byte pool is reconstructed. Appended words retain
+their own pending reading suffix. Key compaction remaps the loaded references
+before publishing a changed index, preserving primary/alias distinction.
+Loaded vectors are trimmed and reconstruction buffers reserve validated sizes.
+`words_by_text` streams the sorted word-ID directory while merging pending IDs;
+`text` borrows exact output bytes without decoding reading/count metadata.
+
+The engine builds compact ID-based lookup and written-text records over these
+resources. This is still an in-memory reader, not mmap or direct on-disk trie
+querying. File bytes, IDs, counts and ranking policy are unchanged. Runtime
+allocation reductions must be measured independently of file-size reductions.
 
 Saving and in-place repacking use the existing synced sibling temporary file and
 atomic rename. The CLI's in-place operation holds the normal sidecar writer lock

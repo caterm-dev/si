@@ -1,8 +1,11 @@
 mod correction;
 mod prefix;
 mod rows;
+mod table;
 
-pub(super) use correction::CorrectionBudget;
+use table::{Slice, Table};
+
+pub(super) use correction::{CorrectionBudget, CorrectionCache};
 
 use rows::{Query, Rows};
 use si_lexicon::WordId;
@@ -44,6 +47,8 @@ impl Lexeme<'_> {
 
 #[derive(Clone, Copy)]
 pub(super) struct Match<'a> {
+    // Opaque row identity is resolved through checked immutable tables only.
+    pub(super) row: Option<usize>,
     pub(super) end: usize,
     pub(super) word: Lexeme<'a>,
     pub(super) missing: usize,
@@ -56,6 +61,7 @@ pub(super) struct Match<'a> {
 impl Match<'_> {
     pub(super) fn verbatim(text: &str, end: usize) -> Match<'_> {
         Match {
+            row: None,
             end,
             word: Lexeme {
                 text,
@@ -100,8 +106,8 @@ impl Match<'_> {
 pub(super) struct Lookup<'a> {
     search_config: CandidateSearchConfig,
     correction_config: PinyinCorrectionConfig,
-    entries: [Vec<Entry<'a>>; 2],
-    abbreviated: HashMap<Vec<u8>, Vec<Entry<'a>>>,
+    entries: [Table<'a>; 2],
+    abbreviated: HashMap<Vec<u8>, Table<'a>>,
     correction_order: OnceLock<HashMap<Vec<u8>, correction::CorrectionRows>>,
     resident: Option<Arc<Lookup<'a>>>,
     layer: usize,
@@ -117,8 +123,87 @@ impl<'a> Lookup<'a> {
         app: Option<&'a Lexicon>,
         config: EngineConfig,
     ) -> Self {
+        if user.is_none() && app.is_none() {
+            return Self::base(base, config);
+        }
         let lexicons = [Some(base), user, app];
         Self::indexed(lexicons, lexicons, config, true)
+    }
+
+    fn base(base: &'a Lexicon, config: EngineConfig) -> Self {
+        let mut entries = [
+            Table::base(base, Language::Chinese),
+            Table::base(base, Language::English),
+        ];
+        let mut abbreviated = HashMap::new();
+        let mut aliases: HashMap<_, Vec<_>> = HashMap::new();
+        let mut keys = base.lookup_keys().peekable();
+        while let Some((key, id)) = keys.next() {
+            let Some(language) = Language::from_index(key.index) else {
+                continue;
+            };
+            let Ok(reading) = std::str::from_utf8(key.key) else {
+                continue;
+            };
+            let Some(spelling) = lookup_spelling(language, reading) else {
+                continue;
+            };
+            let mut offer = |id| {
+                let word = base.word(id).expect("lookup word");
+                let Some(primary) = word.reading.filter(|primary| primary.index == key.index)
+                else {
+                    return;
+                };
+                let row = Lexeme {
+                    text: word.text,
+                    ids: WordIds {
+                        base: Some(id),
+                        ..WordIds::default()
+                    },
+                    language,
+                    personal: None,
+                    verbatim: false,
+                    count: word.count,
+                };
+                if key.key != primary.key {
+                    aliases
+                        .entry(row.ids)
+                        .or_default()
+                        .push((language as usize, spelling.to_vec()));
+                }
+                if language == Language::Chinese && key.key == primary.key {
+                    add_abbreviations(&mut abbreviated, reading, row);
+                }
+                entries[language as usize].push_base(&spelling, reading, id);
+            };
+            offer(id);
+            while keys.peek().is_some_and(|(next, _)| *next == key) {
+                offer(keys.next().unwrap().1);
+            }
+        }
+        for lane in &mut entries {
+            lane.finish_base();
+        }
+        let abbreviated = abbreviated
+            .into_iter()
+            .map(|(key, mut rows)| {
+                rows.sort_unstable_by(abbreviation_order);
+                rows.truncate(ABBREVIATION_ROWS);
+                (key, Table::new(rows, Some(base), Language::Chinese))
+            })
+            .collect();
+        Self {
+            search_config: config.candidate_search,
+            correction_config: config.pinyin_correction,
+            entries,
+            abbreviated,
+            correction_order: OnceLock::new(),
+            resident: None,
+            layer: 0,
+            paired_ids: HashMap::new(),
+            aliases,
+            prefixes: Default::default(),
+        }
     }
 
     fn indexed(
@@ -222,6 +307,33 @@ impl<'a> Lookup<'a> {
             rows.truncate(ABBREVIATION_ROWS);
             rows.shrink_to_fit();
         }
+        let base = if sources[0].is_some() && lexicons[1].is_none() && lexicons[2].is_none() {
+            sources[0]
+        } else {
+            None
+        };
+        let entries = entries
+            .into_iter()
+            .enumerate()
+            .map(|(i, rows)| {
+                Table::new(
+                    rows,
+                    base,
+                    if i == 0 {
+                        Language::Chinese
+                    } else {
+                        Language::English
+                    },
+                )
+            })
+            .collect::<Vec<_>>()
+            .try_into()
+            .ok()
+            .unwrap();
+        let abbreviated = abbreviated
+            .into_iter()
+            .map(|(key, rows)| (key, Table::new(rows, base, Language::Chinese)))
+            .collect();
         Self {
             search_config: config.candidate_search,
             correction_config: config.pinyin_correction,
@@ -299,7 +411,7 @@ impl<'a> Lookup<'a> {
         }
         let mut affected = BTreeSet::new();
         for (language, entries) in lookup.entries.iter().enumerate() {
-            for row in entries {
+            for row in entries.iter() {
                 affected.insert((language, row.spelling.to_vec()));
                 // An observation must also hydrate IDs on inherited aliases that
                 // are absent from the changed resource's own lookup keys.
@@ -323,30 +435,37 @@ impl<'a> Lookup<'a> {
         for (language, spelling) in affected {
             let rows = Rows {
                 layers: resident.layers().map(|parent| {
-                    parent.map_or(&[][..], |parent| {
-                        let rows = &parent.entries[language];
-                        let start =
-                            rows.partition_point(|row| row.spelling.as_ref() < spelling.as_slice());
+                    parent.map_or(Slice::default(), |parent| {
+                        let rows = parent.entries[language].slice();
+                        let start = rows.partition(|key| key < spelling.as_slice());
                         let end = start
-                            + rows[start..].partition_point(|row| {
-                                row.spelling.as_ref() == spelling.as_slice()
-                            });
-                        &rows[start..end]
+                            + rows
+                                .sub(start..rows.len())
+                                .partition(|key| key == spelling.as_slice());
+                        rows.sub(start..end)
                     })
                 }),
             };
             rows.visit(|row| {
-                let mut row = row.clone();
+                let mut row = row.owned();
                 row.word = lookup.word(row.word);
                 copied[language].push(row);
             });
         }
         for (language, mut rows) in copied.into_iter().enumerate() {
-            rows.append(&mut lookup.entries[language]);
+            rows.extend(lookup.entries[language].iter().map(|row| row.owned()));
             rows.sort_by(entry_order);
             rows.dedup_by(|right, left| entry_order(left, right).is_eq());
             rows.shrink_to_fit();
-            lookup.entries[language] = rows;
+            lookup.entries[language] = Table::new(
+                rows,
+                None,
+                if language == 0 {
+                    Language::Chinese
+                } else {
+                    Language::English
+                },
+            );
         }
         // Construct replacements before borrowing the abbreviation map mutably.
         let abbreviations: Vec<_> = lookup
@@ -356,18 +475,18 @@ impl<'a> Lookup<'a> {
                 let mut combined: Vec<_> = resident
                     .abbreviations(key)
                     .into_iter()
-                    .flatten()
-                    .cloned()
+                    .flat_map(|rows| rows.iter())
+                    .map(|row| row.owned())
                     .collect();
                 for row in &mut combined {
                     row.word = lookup.word(row.word);
                 }
-                combined.extend(rows.iter().cloned());
+                combined.extend(rows.iter().map(|row| row.owned()));
                 combined.sort_by(abbreviation_order);
                 combined.dedup_by(|right, left| entry_order(left, right).is_eq());
                 combined.truncate(ABBREVIATION_ROWS);
                 combined.shrink_to_fit();
-                (key.clone(), combined)
+                (key.clone(), Table::new(combined, None, Language::Chinese))
             })
             .collect();
         lookup.abbreviated.extend(abbreviations);
@@ -401,8 +520,8 @@ impl<'a> Lookup<'a> {
         word
     }
 
-    fn abbreviations(&self, key: &[u8]) -> Option<&[Entry<'a>]> {
-        self.abbreviated.get(key).map(Vec::as_slice).or_else(|| {
+    fn abbreviations(&self, key: &[u8]) -> Option<Slice<'_, 'a>> {
+        self.abbreviated.get(key).map(Table::slice).or_else(|| {
             self.resident
                 .as_ref()
                 .and_then(|parent| parent.abbreviations(key))
@@ -413,7 +532,9 @@ impl<'a> Lookup<'a> {
         let layers = self.layers();
         let rows = Rows {
             layers: layers.map(|index| {
-                index.map_or(&[][..], |index| index.entries[language as usize].as_slice())
+                index.map_or(Slice::default(), |index| {
+                    index.entries[language as usize].slice()
+                })
             }),
         };
         let prefixes = Query {
@@ -471,6 +592,24 @@ impl<'a> Lookup<'a> {
                     .then_with(|| a.reading.cmp(b.reading))
             });
         }
+        let entries = entries
+            .into_iter()
+            .enumerate()
+            .map(|(i, rows)| {
+                Table::new(
+                    rows,
+                    None,
+                    if i == 0 {
+                        Language::Chinese
+                    } else {
+                        Language::English
+                    },
+                )
+            })
+            .collect::<Vec<_>>()
+            .try_into()
+            .ok()
+            .unwrap();
         Self {
             search_config: config.candidate_search,
             correction_config: config.pinyin_correction,
@@ -492,6 +631,49 @@ impl<'a> Lookup<'a> {
         input: &Input<'_>,
         start: usize,
         limit: usize,
+        emit: impl FnMut(Match<'a>),
+    ) {
+        self.visit_after(language, input, start, limit, 0, emit);
+    }
+
+    pub(super) fn restore(
+        &self,
+        saved: super::query::StoredMatch,
+        language: Language,
+        input: &Input<'_>,
+        start: usize,
+    ) -> Option<Match<'a>> {
+        let end = usize::from(saved.end);
+        let row = if saved.abbreviated {
+            self.abbreviations(&input.spelling(language)[start..end])?
+                .get_by_identity(saved.row)?
+        } else {
+            self.layers().into_iter().flatten().find_map(|layer| {
+                layer.entries[language as usize]
+                    .slice()
+                    .get_by_identity(saved.row)
+            })?
+        };
+        Some(Match {
+            row: Some(row.identity),
+            end,
+            word: self.word(row.word),
+            missing: usize::from(saved.missing),
+            reading: row.reading,
+            abbreviated: saved.abbreviated,
+            correction_cost: 0.0,
+            correction_kind: None,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn visit_after(
+        &self,
+        language: Language,
+        input: &Input<'_>,
+        start: usize,
+        limit: usize,
+        after: usize,
         mut emit: impl FnMut(Match<'a>),
     ) {
         let (mut rows, mut prefixes) = self.query(language);
@@ -520,49 +702,52 @@ impl<'a> Lookup<'a> {
             {
                 break;
             }
-            eligible.visit(|row| {
-                let missing = row.spelling.len() - length;
-                let permits_separators = if row.word.personal.is_some() {
-                    let required = row
-                        .reading
-                        .split('\'')
-                        .scan(0, |end, part| {
-                            *end += if english {
-                                part.len()
-                            } else {
-                                lookup_syllable(part).len()
-                            };
-                            Some(*end)
-                        })
-                        .filter(|&cut| cut < row.spelling.len() && cut <= length);
-                    required.eq(separators
-                        .clone()
-                        .filter(|&cut| cut < length || missing != 0))
-                } else if english {
-                    first_separator.is_none_or(|cut| cut == length && missing == 0)
-                } else {
-                    separators.peek().is_none()
-                        || matches_separators(row.reading, separators.clone())
-                };
-                if permits_separators
-                    && (missing <= self.search_config.completion_missing_letter_limit
-                        || row.word.personal.is_some())
-                {
-                    emit(Match {
-                        end,
-                        word: self.word(row.word),
-                        missing,
-                        reading: row.reading,
-                        abbreviated: false,
-                        correction_cost: 0.0,
-                        correction_kind: None,
-                    });
-                }
-            });
+            if end > after {
+                eligible.visit(|row| {
+                    let missing = row.spelling.len() - length;
+                    let permits_separators = if row.word.personal.is_some() {
+                        let required = row
+                            .reading
+                            .split('\'')
+                            .scan(0, |end, part| {
+                                *end += if english {
+                                    part.len()
+                                } else {
+                                    lookup_syllable(part).len()
+                                };
+                                Some(*end)
+                            })
+                            .filter(|&cut| cut < row.spelling.len() && cut <= length);
+                        required.eq(separators
+                            .clone()
+                            .filter(|&cut| cut < length || missing != 0))
+                    } else if english {
+                        first_separator.is_none_or(|cut| cut == length && missing == 0)
+                    } else {
+                        separators.peek().is_none()
+                            || matches_separators(row.reading, separators.clone())
+                    };
+                    if permits_separators
+                        && (missing <= self.search_config.completion_missing_letter_limit
+                            || row.word.personal.is_some())
+                    {
+                        emit(Match {
+                            row: Some(row.identity),
+                            end,
+                            word: self.word(row.word),
+                            missing,
+                            reading: row.reading,
+                            abbreviated: false,
+                            correction_cost: 0.0,
+                            correction_kind: None,
+                        });
+                    }
+                });
+            }
             rows = rows.remaining(length);
         }
         if language == Language::Chinese {
-            for end in (start + 2)..=limit.min(start + 7) {
+            for end in (start + 2).max(after + 1)..=limit.min(start + 7) {
                 let key = &input.spelling(language)[start..end];
                 if key.contains(&0) {
                     break;
@@ -571,12 +756,13 @@ impl<'a> Lookup<'a> {
                     continue;
                 };
                 let separators = input.separators(start, end);
-                for row in rows {
+                for row in rows.iter() {
                     if separators
                         .clone()
                         .all(|cut| cut == key.len() - 1 || cut == key.len())
                     {
                         emit(Match {
+                            row: Some(row.identity),
                             end,
                             word: self.word(row.word),
                             missing: 0,
@@ -733,6 +919,76 @@ fn lookup_syllable(syllable: &str) -> Cow<'_, str> {
 #[cfg(test)]
 mod snapshot_tests {
     use super::*;
+
+    #[test]
+    fn streamed_base_matches_general_index_for_aliases_unicode_and_personal_boundaries() {
+        let mut base = Lexicon::new();
+        for (index, key, text, count) in [
+            (0, "xi'an", "西安", 10),
+            (0, "xian", "先", 20),
+            (0, "lü'se", "绿色", 30),
+            (0, "lu:'se", "綠色", 40),
+            (0, "ni'hao", "你好", 50),
+            (0, "ni'hao", "拟好", 60),
+            (1, "Hello", "Hello", 70),
+            (1, "hello", "hello", 80),
+            (1, "e", "é", 90),
+            (1, "e", "e\u{301}", 100),
+        ] {
+            let id = base
+                .add_reading(si_lexicon::IndexId(index), key.as_bytes(), text, count)
+                .unwrap();
+            if text == "西安" {
+                base.add_key(si_lexicon::IndexId(0), b"si'an", id).unwrap();
+            }
+            if text == "Hello" {
+                base.add_key(si_lexicon::IndexId(0), b"ha'lo", id).unwrap();
+            }
+        }
+        let config = EngineConfig::default();
+        let fast = Lookup::new(&base, None, None, config);
+        let general = Lookup::indexed(
+            [Some(&base), None, None],
+            [Some(&base), None, None],
+            config,
+            true,
+        );
+        for lane in 0..2 {
+            let rows = |lookup: &Lookup<'_>| {
+                lookup.entries[lane]
+                    .iter()
+                    .map(|row| {
+                        (
+                            row.spelling.to_vec(),
+                            row.reading.to_owned(),
+                            row.word.text.to_owned(),
+                            row.word.ids,
+                            row.word.count,
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(rows(&fast), rows(&general));
+        }
+        for key in [b"nh".as_slice(), b"nih", b"xa"] {
+            let rows = |lookup: &Lookup<'_>| {
+                lookup
+                    .abbreviations(key)
+                    .into_iter()
+                    .flat_map(|rows| rows.iter())
+                    .map(|row| {
+                        (
+                            row.reading.to_owned(),
+                            row.word.text.to_owned(),
+                            row.word.ids,
+                            row.word.count,
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(rows(&fast), rows(&general));
+        }
+    }
 
     #[test]
     fn user_and_app_snapshots_share_one_base_and_only_store_affected_spellings() {

@@ -45,7 +45,7 @@ final class AppLearningSampler {
         settings.refreshPermission()
         let context = AppLearningContext.shared
         guard settings.canSample, !Task.isCancelled, context.hasClient,
-              let bundle = context.bundle, !LanguageSettings.shared.usesPassthrough(in: bundle),
+              let bundle = context.bundle, !ControlInputFocus.shared.usesDirectInput(in: bundle),
               let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == bundle,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier, !IsSecureEventInputEnabled(),
               let window = AICompletionScreenshot.frontWindow(pid: app.processIdentifier) else { return }
@@ -59,7 +59,7 @@ final class AppLearningSampler {
                 && AXIsProcessTrusted() && !IsSecureEventInputEnabled()
                 && context.hasClient && context.generation == epoch && context.bundle == bundle
                 && LanguageSettings.shared.configurationGeneration == languageGeneration
-                && !LanguageSettings.shared.usesPassthrough(in: bundle)
+                && !ControlInputFocus.shared.usesDirectInput(in: bundle)
                 && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
                 && NSWorkspace.shared.frontmostApplication?.launchDate == launch
                 && AICompletionScreenshot.frontWindow(pid: pid)?.id == window.id

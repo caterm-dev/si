@@ -18,7 +18,18 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 pub(crate) fn open(path: &Path) -> io::Result<Lexicon> {
     let file = File::open(path)?;
     let size = file.metadata()?.len();
-    decode(BufReader::new(file), size)
+    let mut lexicon = decode(BufReader::new(file), size)?;
+    lexicon.text.shrink_to_fit();
+    lexicon.ends.shrink_to_fit();
+    lexicon.counts.shrink_to_fit();
+    lexicon.shared_readings.shrink_to_fit();
+    lexicon.readings.shrink_to_fit();
+    lexicon.reading_bytes.shrink_to_fit();
+    lexicon.text_order.shrink_to_fit();
+    lexicon.index.records.shrink_to_fit();
+    lexicon.index.keys.shrink_to_fit();
+    lexicon.index.postings.shrink_to_fit();
+    Ok(lexicon)
 }
 
 fn decode(mut input: impl Read, size: u64) -> io::Result<Lexicon> {
