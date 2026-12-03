@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::conversion::context::FieldContext;
-use crate::conversion::scoring::StartSpan;
+use crate::conversion::scoring::{StartCounts, StartSpan};
 use crate::conversion::work::ConversionCache;
 
 // One MiB is reserved for shared lexical facts and opening-column effects.
@@ -26,7 +26,7 @@ pub(in crate::conversion) struct CachedSearch {
     settings: Settings,
     input: String,
     frontiers: Vec<Frontier>,
-    maxima: HashMap<StartSpan, u64>,
+    maxima: HashMap<StartSpan, StartCounts>,
     english_ends: Vec<usize>,
     chinese_starts: Vec<usize>,
     exact_starts: Vec<bool>,
@@ -204,7 +204,8 @@ impl<'a> Reuse<'a> {
                     t.len() + std::mem::size_of::<(usize, String, CandidateLanguage, f64, f64)>()
                 })
                 .sum::<usize>()
-            + scoring.start_maxima.capacity() * (std::mem::size_of::<(StartSpan, u64)>() + 16)
+            + scoring.start_maxima.capacity()
+                * (std::mem::size_of::<(StartSpan, StartCounts)>() + 16)
             + (english_ends.len() + chinese_starts.len()) * std::mem::size_of::<usize>()
             + exact_starts.len();
         if result.bytes >= MAX_RETAINED_BYTES {

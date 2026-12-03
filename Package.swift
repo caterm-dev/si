@@ -20,7 +20,7 @@ let package = Package(
                 linkerSettings: [.linkedLibrary("sqlite3")]),
         .target(name: "SIAppLearning", dependencies: ["SICore"], path: "mac/SI/App",
                 exclude: ["AppDelegate.swift", "SIApplication.swift", "AppUpdater.swift",
-                          "AppLearningContext.swift", "AppLearningSampler.swift"]),
+                          "AppLearningContext.swift", "AppLearningSampler.swift", "AXDataExport.swift"]),
         .target(name: "SIPresentation", dependencies: ["SICore", "SILocalization", "SIAppearance"], path: "mac/SI/InputMethod",
                 exclude: ["SIInputController.swift"]),
         .target(name: "SISettings", dependencies: ["SICore", "SIStorage", "SILocalization", "SIAppearance"], path: "mac/SI/Settings",

@@ -278,23 +278,25 @@ a sentence start on their own. Wrappers after a delimiter preserve the new
 start. Other symbols break adjacency without establishing sentence start.
 Periods inside ASCII words/numbers, including domains and decimals, are not
 sentence delimiters. Missing
-host text is distinct from a confirmed empty prefix. The longest countable
-candidate prefix beginning with `<s>` supplies its raw observation count `c`.
-The comparison uses `r = c/max(c_competitors)` for enabled dictionary paths
-consuming the same source span. This equals the ratio of their start
-probabilities because the global denominator cancels. The reward is
-`2*r*r*(3-2*r)` bits: the highest observed opening receives two bits, equal
-maxima tie, and unseen openings receive zero. Corpus-wide count scaling and
+host text is distinct from a confirmed empty prefix. Each supported candidate
+prefix beginning with `<s>` retains its order's raw observation count `c`.
+Each order uses `r = c/max(c_competitors)` for that same order from enabled
+dictionary paths consuming the same source span. This equals the ratio of
+their start probabilities because the global denominator cancels. Each reward
+is `2.5*r*r*(3-2*r)` bits by default; the strongest order reward wins, without
+adding rewards. Equal maxima tie, and openings unseen at every order receive zero.
+Corpus-wide count scaling and
 unrelated input spellings do not affect rewards. Exact, completion and
 corrected spelling paths compare separately; personal/verbatim paths are
 excluded. Maxima are prepared before lexical beam pruning by a request-local
 traversal bounded to 8,192 states and 65,536 transitions; exhaustion disables
 start rewards only for later unfinished spans, preserving completed-prefix
 maxima. This stage neither changes ordinary
-word frequencies nor introduces a penalty. A longer supported boundary gram
-replaces the shorter one's count rather than stacking rewards. Beyond the
-highest stored order, the opening-prefix count stays fixed; its reward uses
-the competitors at the current consumed span. Personal/verbatim
+word frequencies nor introduces a penalty. Missing or weaker trigrams do not
+erase stronger bigram rewards. Raw counts and competitor maxima stay separate
+for every supported order. Beyond the highest stored order, all opening-prefix
+counts stay fixed; each reward uses same-order competitors at the current
+consumed span. Personal/verbatim
 paths receive no field adjustment. Prefixes use their consumed words only;
 no sentence end is inferred from candidate completion. User ingestion remains
 unmarked.

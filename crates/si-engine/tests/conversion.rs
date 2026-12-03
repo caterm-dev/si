@@ -4130,8 +4130,7 @@ fn corrected_completion_preserves_atomic_alias_spans_and_literal_acceptance() ->
 }
 
 #[test]
-fn sentence_start_rewards_the_longest_countable_prefix_without_penalizing_unseen_paths()
--> io::Result<()> {
+fn sentence_start_keeps_lower_order_rewards_when_longer_openings_are_unseen() -> io::Result<()> {
     let directory = Scratch::new()?;
     let resources = sentence_start_resources(&directory)?;
     let engine = CandidateEngine::new(&resources, None);
@@ -4157,12 +4156,13 @@ fn sentence_start_rewards_the_longest_countable_prefix_without_penalizing_unseen
         {
             let plain = find(&baseline, text, CandidateLanguage::Chinese, 7);
             let candidate = find(&start, text, CandidateLanguage::Chinese, 7);
-            let x = (whole_count / 24.0_f64).min(1.0);
-            let expected = 2.0 * x * x * (3.0 - 2.0 * x);
+            let reward = |x: f64| 2.5 * x * x * (3.0 - 2.0 * x);
+            let expected =
+                reward((whole_count / 24.0_f64).min(1.0)).max(reward(first_count / 96.0_f64));
             assert!((candidate.context_adjustment - expected).abs() < 1e-12);
             assert_eq!(candidate.score_bits, plain.score_bits);
-            assert!((0.0..=2.0).contains(&candidate.context_adjustment));
-            assert_eq!(candidate.context_adjustment > 0.0, text == "把我们");
+            assert!((0.0..=2.5).contains(&candidate.context_adjustment));
+            assert!(candidate.context_adjustment > 0.0);
             let short = engine.convert_with_context(
                 "ba",
                 CHINESE,
@@ -4177,7 +4177,7 @@ fn sentence_start_rewards_the_longest_countable_prefix_without_penalizing_unseen
                 find(&short, first, CandidateLanguage::Chinese, 2).context_adjustment
             );
             let x = (first_count / 96.0_f64).min(1.0);
-            let first_reward = 2.0 * x * x * (3.0 - 2.0 * x);
+            let first_reward = 2.5 * x * x * (3.0 - 2.0 * x);
             assert!((prefix.context_adjustment - first_reward).abs() < 1e-12);
         }
         let longer = engine.convert_with_context(
@@ -4193,6 +4193,73 @@ fn sentence_start_rewards_the_longest_countable_prefix_without_penalizing_unseen
             find(&start, "把我们", CandidateLanguage::Chinese, 7).context_adjustment
         );
         assert_literal(start.last().unwrap(), "bawomen");
+    }
+    Ok(())
+}
+
+#[test]
+fn sentence_start_takes_the_strongest_order_reward_with_separate_competitor_maxima()
+-> io::Result<()> {
+    // A large bigram count must not drown out a stronger relative trigram,
+    // and a weak or missing trigram must not erase a stronger bigram.
+    for trigram_count in [0, 2] {
+        let directory = Scratch::new()?;
+        let mut lexicon = Lexicon::new();
+        let good = add(&mut lexicon, ZH, "ba", "把", 100);
+        let other = add(&mut lexicon, ZH, "ba", "吧", 100);
+        let anchor = add(&mut lexicon, ZH, "ba", "爸", 1);
+        let before = add(&mut lexicon, ZH, "zhi'qian", "之前", 100);
+        let settings = add(&mut lexicon, ZH, "she'zhi", "设置", 100);
+        let marker = lexicon.add_word("<s>", 0).unwrap();
+        let mut grams = GramBuilder::new();
+        for (ids, count) in [
+            (vec![marker, good], 100),
+            (vec![marker, other], 50),
+            (vec![marker, anchor], 200),
+            (vec![marker, good, before], trigram_count),
+            (vec![marker, other, before], 10),
+            (vec![good, before], 100),
+            (vec![other, before], 100),
+            (vec![anchor, before], 100),
+            (vec![before, settings], 100),
+        ] {
+            grams.add(&ids, count).unwrap();
+        }
+        let resources = directory.resources(&mut lexicon, Some(grams))?;
+        for preview in [false, true] {
+            for correction in [false, true] {
+                let engine =
+                    CandidateEngine::new(&resources, None).with_pinyin_correction(correction);
+                for (input, suffix) in [
+                    ("bazhiqian", "之前"),
+                    ("bazhiqianshezhi", "之前设置"),
+                    ("ba'zhi'qian'she'zhi", "之前设置"),
+                ] {
+                    let rows = engine.convert_with_context(
+                        input,
+                        CHINESE,
+                        preview,
+                        &[],
+                        ConversionPreferences::default(),
+                        "",
+                    );
+                    for (first, expected) in [("把", 1.25), ("吧", 2.5), ("爸", 2.5)] {
+                        assert_eq!(
+                            find(
+                                &rows,
+                                &format!("{first}{suffix}"),
+                                CandidateLanguage::Chinese,
+                                input.len(),
+                            )
+                            .context_adjustment,
+                            expected,
+                            "{input}: {first}, trigram count {trigram_count}"
+                        );
+                    }
+                    assert_literal(rows.last().unwrap(), input);
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -4402,8 +4469,10 @@ fn sentence_start_high_order_winner_survives_dense_terminal_completion_pruning()
             (add(&mut lexicon, ZH, "wen", &text, count), text, count)
         })
         .collect();
+    let anchor = add(&mut lexicon, ZH, "ba", "爸", 1);
     let marker = lexicon.add_word("<s>", 0).unwrap();
     let mut grams = GramBuilder::new();
+    grams.add(&[marker, anchor], 10_000).unwrap();
     grams.add(&[marker, good], 50).unwrap();
     grams.add(&[marker, bad], 50).unwrap();
     for (tail, _, count) in &tails {
@@ -4436,7 +4505,7 @@ fn sentence_start_high_order_winner_survives_dense_terminal_completion_pruning()
             exact[0].context_adjustment,
             completion[0].context_adjustment
         );
-        assert_eq!(exact[0].context_adjustment, 2.0);
+        assert_eq!(exact[0].context_adjustment, 2.5);
     }
     Ok(())
 }
@@ -4471,7 +4540,7 @@ fn sentence_start_uses_base_boundaries_with_an_unmarked_user_model() -> io::Resu
     for text in ["把我们", "吧我们"] {
         let base = find(&base, text, CandidateLanguage::Chinese, 7);
         let candidate = find(&with_user, text, CandidateLanguage::Chinese, 7);
-        assert!(candidate.context_adjustment.abs() <= 2.0);
+        assert!(candidate.context_adjustment.abs() <= 2.5);
         assert!(
             candidate.score_bits.unwrap() + candidate.context_adjustment
                 >= base.score_bits.unwrap() + base.context_adjustment - 1e-12
@@ -4487,12 +4556,12 @@ fn sentence_start_reward_uses_competing_probability_and_is_invariant_to_corpus_s
         for scale in [1, 7] {
             for (count, expected) in [
                 (0, 0.0),
-                (1, 0.000596),
-                (25, 0.3125),
-                (50, 1.0),
-                (75, 1.6875),
-                (100, 2.0),
-                (200, 2.0),
+                (1, 0.000745),
+                (25, 0.390625),
+                (50, 1.25),
+                (75, 2.109375),
+                (100, 2.5),
+                (200, 2.5),
             ] {
                 let directory = Scratch::new()?;
                 let mut lexicon = Lexicon::new();
@@ -4519,7 +4588,7 @@ fn sentence_start_reward_uses_competing_probability_and_is_invariant_to_corpus_s
                 if count == 100 {
                     assert_eq!(
                         find(&rows, "吧", CandidateLanguage::Chinese, 2).context_adjustment,
-                        2.0
+                        2.5
                     );
                 }
                 let baseline = engine.candidates("ba", CHINESE);
@@ -4670,45 +4739,45 @@ fn relative_sentence_start_probabilities_compare_enabled_languages_and_matching_
         assert_eq!(rows[0].text, "把");
         assert_eq!(
             find(&rows, "把", CandidateLanguage::Chinese, 2).context_adjustment,
-            2.0
+            2.5
         );
         assert!(
-            (find(&rows, "吧", CandidateLanguage::Chinese, 2).context_adjustment - 0.000596).abs()
+            (find(&rows, "吧", CandidateLanguage::Chinese, 2).context_adjustment - 0.000745).abs()
                 < 1e-12
         );
         assert_eq!(
             find(&rows, "ba", CandidateLanguage::English, 2).context_adjustment,
-            1.0
+            1.25
         );
         assert_eq!(
             find(&convert("ba", ENGLISH), "ba", CandidateLanguage::English, 2).context_adjustment,
-            2.0
+            2.5
         );
         // High-count completions and unrelated spellings cannot dilute exact openings.
         assert_eq!(
             find(&rows, "包", CandidateLanguage::Chinese, 2).context_adjustment,
-            2.0
+            2.5
         );
         let longer = convert("bawomen", BILINGUAL);
         assert_eq!(
             find(&longer, "把", CandidateLanguage::Chinese, 2).context_adjustment,
-            2.0
+            2.5
         );
         assert_eq!(
             find(&longer, "把我们", CandidateLanguage::Chinese, 7).context_adjustment,
-            2.0
+            2.5
         );
         assert_eq!(
             find(&longer, "巴沃门", CandidateLanguage::Chinese, 7).context_adjustment,
-            1.0
+            1.25
         );
         assert_eq!(
             find(&longer, "把 women", CandidateLanguage::Mixed, 7).context_adjustment,
-            1.0
+            2.5
         );
         assert_eq!(
             find(&longer, "吧我们", CandidateLanguage::Chinese, 7).context_adjustment,
-            0.0
+            0.000745
         );
         assert_literal(rows.last().unwrap(), "ba");
         assert_eq!(rows, convert("ba", BILINGUAL));
@@ -4724,7 +4793,7 @@ fn relative_sentence_start_probabilities_compare_enabled_languages_and_matching_
             );
         assert_eq!(
             find(&corrected, "把", CandidateLanguage::Chinese, 2).context_adjustment,
-            2.0
+            2.5
         );
     }
     Ok(())
@@ -4763,12 +4832,63 @@ fn relative_sentence_start_winner_is_found_before_dense_lexical_beam_pruning() -
             "",
         );
         assert_eq!(rows[0].text, expected);
-        assert_eq!(rows[0].context_adjustment, 2.0);
+        assert_eq!(rows[0].context_adjustment, 2.5);
         assert!(
             rows.iter()
                 .filter(|row| row.score_bits.is_some())
-                .all(|row| (0.0..=2.0).contains(&row.context_adjustment))
+                .all(|row| (0.0..=2.5).contains(&row.context_adjustment))
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn sentence_start_retains_lower_order_evidence_through_dense_unseen_continuations() -> io::Result<()>
+{
+    let directory = Scratch::new()?;
+    let mut lexicon = Lexicon::new();
+    let openings: Vec<_> = (0..80)
+        .map(|offset| {
+            let text = char::from_u32(0x4e00 + offset).unwrap().to_string();
+            let count = if offset == 79 { 1_000 } else { 100 };
+            (add(&mut lexicon, ZH, "ba", &text, count), text)
+        })
+        .collect();
+    let tails: Vec<_> = (0..900)
+        .map(|offset| {
+            let text = char::from_u32(0x6000 + offset).unwrap().to_string();
+            add(&mut lexicon, ZH, "wen", &text, 100)
+        })
+        .collect();
+    let marker = lexicon.add_word("<s>", 0).unwrap();
+    let mut grams = GramBuilder::new();
+    for (index, (word, _)) in openings.iter().enumerate() {
+        grams.add(&[marker, *word], index as u64 + 1).unwrap();
+    }
+    // Enable trigrams, but leave the strongest bigram's continuations unseen.
+    grams.add(&[marker, openings[0].0, tails[0]], 1).unwrap();
+    let resources = directory.resources(&mut lexicon, Some(grams))?;
+    let engine = CandidateEngine::new(&resources, None);
+    for preview in [false, true] {
+        for input in ["bawen", "bawenba", "bawenwen"] {
+            let rows = engine.convert_with_context(
+                input,
+                CHINESE,
+                preview,
+                &[],
+                ConversionPreferences::default(),
+                "",
+            );
+            let winner = rows
+                .iter()
+                .find(|row| {
+                    row.consumed_bytes == input.len()
+                        && row.text.starts_with(&openings.last().unwrap().1)
+                })
+                .expect("strong opening survives dense continuations");
+            assert_eq!(winner.context_adjustment, 2.5);
+            assert_literal(rows.last().unwrap(), input);
+        }
     }
     Ok(())
 }
@@ -4815,7 +4935,7 @@ fn relative_sentence_start_budget_exhaustion_keeps_completed_prefixes_and_neutra
             .filter(|row| row.consumed_bytes == 4)
             .all(|row| row.context_adjustment == 0.0)
     );
-    assert!(rows.iter().any(|row| row.context_adjustment == 2.0));
+    assert!(rows.iter().any(|row| row.context_adjustment == 2.5));
     assert_literal(rows.last().unwrap(), "baba");
     // A retained preparation must fall back before a current traversal cutoff;
     // prior complete columns cannot turn an unfinished maximum into evidence.
@@ -4873,15 +4993,15 @@ fn relative_sentence_start_uses_current_span_competitors_after_the_opening_count
         );
         assert_eq!(
             find(&rows, "把", CandidateLanguage::Chinese, 2).context_adjustment,
-            2.0
+            2.5
         );
         assert_eq!(
             find(&rows, "巴沃", CandidateLanguage::Chinese, 4).context_adjustment,
-            2.0
+            2.5
         );
         assert_eq!(
             find(&rows, "把我", CandidateLanguage::Chinese, 4).context_adjustment,
-            1.0
+            1.25
         );
     }
     Ok(())
@@ -4915,11 +5035,11 @@ fn relative_sentence_start_preserves_umlaut_aliases_and_explicit_source_separato
             );
             assert_eq!(
                 find(&rows, "绿我们", CandidateLanguage::Chinese, input.len()).context_adjustment,
-                2.0
+                2.5
             );
             assert_eq!(
                 find(&rows, "旅我们", CandidateLanguage::Chinese, input.len()).context_adjustment,
-                1.0
+                1.25
             );
             assert_literal(rows.last().unwrap(), input);
         }

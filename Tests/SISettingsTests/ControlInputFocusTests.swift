@@ -66,8 +66,49 @@ private final class ControlInputFocusFixture {
 
 @MainActor
 struct ControlInputFocusTests {
-    private let keyA = "v1:" + String(repeating: "a", count: 64)
-    private let keyB = "v1:" + String(repeating: "b", count: 64)
+    private let keyA = "v4:" + String(repeating: "a", count: 64)
+    private let keyB = "v4:" + String(repeating: "b", count: 64)
+
+    @Test func browserNavigationWithAReusedHostDoesNotCarryWebsiteChoices() async throws {
+        let suite = "SI.BrowserFocusTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let f = ControlInputFocusFixture(defaults: defaults)
+        let bundle = "com.apple.Safari"
+        f.application = .init(pid: 42, launch: Date(timeIntervalSince1970: 1), bundle: bundle)
+        let path: [ControlInputIdentity.Node] = [
+            .init(role: "AXTextArea", domIdentifier: "composer"),
+            .init(role: "AXWebArea"), .init(role: "AXWindow")
+        ]
+        let a = try #require(ControlInputIdentity(application: bundle, path: path,
+                                                 webAreaOrigins: ["https://example.com"]).persistentKey)
+        let b = try #require(ControlInputIdentity(application: bundle, path: path,
+                                                 webAreaOrigins: ["https://other.example"]).persistentKey)
+        f.settings.setControlPassthrough(true, key: a)
+        let instance = UUID()
+        f.focus.bind(client: f.client, application: bundle) { [weak f] in f?.changes.append($0) }
+        await f.waitForRead(1)
+        await f.gate.finish(0, .init(instance: instance, key: a))
+        await f.waitForChange(1)
+        #expect(f.focus.usesDirectInput(in: bundle))
+        f.focus.focusMayHaveChanged()
+        await f.waitForRead(2)
+        await f.gate.finish(1, .init(instance: instance, key: b))
+        await f.waitForChange(2)
+        #expect(!f.focus.usesDirectInput(in: bundle))
+        #expect(f.changes.last == true)
+        f.focus.focusMayHaveChanged()
+        await f.waitForRead(3)
+        await f.gate.finish(2, nil) // Unreadable/unsupported origin must not inherit a website rule.
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(!f.focus.usesDirectInput(in: bundle))
+        f.focus.focusMayHaveChanged()
+        await f.waitForRead(4)
+        await f.gate.finish(3, .init(instance: instance, key: a))
+        await f.waitForChange(3)
+        #expect(f.focus.usesDirectInput(in: bundle))
+        await f.focus.stop()
+    }
 
     @Test func shortcutsRememberOnlyTheFocusedAreaAndAppRulesWin() async throws {
         let suite = "SI.ControlFocusTests.\(UUID())"
@@ -134,6 +175,42 @@ struct ControlInputFocusTests {
             #expect(f.settings.controlInputKeys.isEmpty)
             #expect(!f.focus.usesDirectInput(in: "org.example.editor"))
         }
+    }
+
+    @Test func scopedChoiceChangesEvenWhenHostInstanceIsReused() async throws {
+        let suite = "SI.ControlScopeTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let f = ControlInputFocusFixture(defaults: defaults)
+        let instance = UUID()
+        func scoped(_ title: String) throws -> String {
+            try #require(ControlInputIdentity(application: "org.example.reusedHost", path: [
+                .init(role: "AXTextArea", siblingIndex: 0, title: title),
+                .init(role: "AXWindow", subrole: "AXStandardWindow", title: "Synthetic App")
+            ]).persistentKey)
+        }
+        let a = try scoped("Synthetic A")
+        let b = try scoped("Synthetic B")
+        f.settings.setControlPassthrough(true, key: a)
+        f.bind()
+        await f.waitForRead(1)
+        await f.gate.finish(0, .init(instance: instance, key: a))
+        await f.waitForChange(1)
+        #expect(f.focus.usesDirectInput(in: "org.example.editor"))
+        f.focus.focusMayHaveChanged()
+        await f.waitForRead(2)
+        await f.gate.finish(1, .init(instance: instance, key: b))
+        await f.waitForChange(2)
+        #expect(f.changes.last == true)
+        #expect(!f.focus.usesDirectInput(in: "org.example.editor"))
+        f.focus.focusMayHaveChanged()
+        await f.waitForRead(3)
+        await f.gate.finish(2, .init(instance: instance, key: a))
+        await f.waitForChange(3)
+        #expect(f.focus.usesDirectInput(in: "org.example.editor"))
+        #expect(f.settings.controlInputKeys == [a])
+        #expect(LanguageSettings(defaults: defaults).usesControlPassthrough(key: a))
+        await f.focus.stop()
     }
 
     @Test func obsoleteClientResultCannotApplyToNewClientAndUnknownIDsStayTransient() async throws {

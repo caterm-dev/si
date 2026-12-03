@@ -438,3 +438,13 @@
 "Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. Application rules apply to every input area and take priority over remembered choices." = "Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. Application rules apply to every input area and take priority over remembered choices.";
 "Clear Remembered Input Areas?" = "Clear Remembered Input Areas?";
 "This removes all remembered input-area choices. Application-wide Direct Input rules are kept." = "This removes all remembered input-area choices. Application-wide Direct Input rules are kept.";
+
+// Debug-only AX export
+"Export Current App AX Data…" = "Export Current App AX Data…";
+"AX Export Failed" = "AX Export Failed";
+"No foreground application is available for AX export." = "No foreground application is available for AX export.";
+"Allow SI in macOS Accessibility settings before exporting AX data." = "Allow SI in macOS Accessibility settings before exporting AX data.";
+"AX export is unavailable during secure input." = "AX export is unavailable during secure input.";
+"The foreground application changed. Return to the app and export again." = "The foreground application changed. Return to the app and export again.";
+"The application did not expose a readable AX tree." = "The application did not expose a readable AX tree.";
+"The AX export exceeded the file size limit. No file was saved." = "The AX export exceeded the file size limit. No file was saved.";

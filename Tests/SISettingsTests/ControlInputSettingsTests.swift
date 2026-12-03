@@ -9,7 +9,7 @@ struct ControlInputSettingsTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = LanguageSettings(defaults: defaults)
-        let key = "v1:" + String(repeating: "a", count: 64)
+        let key = "v4:" + String(repeating: "a", count: 64)
         #expect(!settings.rememberControlInput)
         settings.setPassthrough(true, for: "org.example.terminal")
         settings.setControlPassthrough(true, key: key)
@@ -40,7 +40,7 @@ struct ControlInputSettingsTests {
         let suite = "SI.ControlInputCapacityTests.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        func key(_ i: Int) -> String { "v1:" + String(format: "%064x", i) }
+        func key(_ i: Int) -> String { "v4:" + String(format: "%064x", i) }
         defaults.set(["invalid", key(0), key(0)], forKey: LanguageSettings.controlInputKeysKey)
         let settings = LanguageSettings(defaults: defaults)
         #expect(settings.controlInputKeys == [key(0)])

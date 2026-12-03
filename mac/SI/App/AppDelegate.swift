@@ -47,6 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        #if DEBUG
+        AXDataExport.shared.cancel()
+        #endif
         Task {
             await ControlInputFocus.shared.stop()
             await AppLearningSampler.shared.shutdown()

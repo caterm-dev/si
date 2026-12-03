@@ -626,6 +626,13 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let menu = NSMenu(title: "SI")
         menu.autoenablesItems = false
         menu.addItem(withTitle: state.settingsTitle, action: #selector(showPreferences(_:)), keyEquivalent: "")
+        #if DEBUG
+        let exportState = MainActor.assumeIsolated {
+            (title: L10n.text("Export Current App AX Data…"), enabled: !AXDataExport.shared.isExporting)
+        }
+        let export = menu.addItem(withTitle: exportState.title, action: #selector(exportAXData(_:)), keyEquivalent: "")
+        export.isEnabled = exportState.enabled
+        #endif
         // IMK dispatches menu selectors here via doCommandBySelector:commandDictionary:.
         let item = menu.addItem(withTitle: state.updatesTitle, action: #selector(checkForUpdates(_:)), keyEquivalent: "")
         item.isEnabled = state.canCheckForUpdates
@@ -638,6 +645,13 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             (NSApplication.shared.delegate as? AppDelegate)?.updater.checkForUpdates()
         }
     }
+
+    #if DEBUG
+    @objc nonisolated private func exportAXData(_ sender: Any!) {
+        // Same IMK main-thread menu callback boundary as showPreferences; AX reads run on a worker actor.
+        MainActor.assumeIsolated { AXDataExport.shared.exportCurrentApplication() }
+    }
+    #endif
 
     nonisolated override func showPreferences(_ sender: Any!) {
         MainActor.assumeIsolated {

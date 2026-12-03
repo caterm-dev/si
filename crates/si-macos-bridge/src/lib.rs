@@ -1150,7 +1150,7 @@ mod context_tests {
         assert_eq!(unknown, candidates(Some(&[0xff])));
         let start = candidates(Some(b""));
         assert_eq!(start[0].text, "把我们");
-        assert!(start[0].context_adjustment > 0.0 && start[0].context_adjustment <= 2.0);
+        assert!(start[0].context_adjustment > 0.0 && start[0].context_adjustment <= 2.5);
         let bad = start.iter().find(|row| row.text == "吧我们").unwrap();
         assert!(
             bad.context_adjustment > 0.0 && bad.context_adjustment < start[0].context_adjustment

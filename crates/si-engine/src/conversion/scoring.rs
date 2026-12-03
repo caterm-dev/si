@@ -198,8 +198,8 @@ impl<'a> Scoring<'a> {
                 .grams
                 .and_then(|grams| grams.sizes().iter().rposition(|&size| size != 0))
                 .map_or(0, |order| order + 1),
-            count: 0,
-            maximum: 0,
+            counts: StartCounts::default(),
+            maxima: StartCounts::default(),
         });
         History {
             start,
@@ -391,8 +391,32 @@ impl HistoryIds {
 pub(super) struct StartHistory {
     history: HistoryIds,
     pub(super) remaining: usize,
-    pub(super) count: u64,
-    maximum: u64,
+    pub(super) counts: StartCounts,
+    maxima: StartCounts,
+}
+
+/// Keep boundary orders separate: their competitor maxima need not be equal.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub(super) struct StartCounts([u64; HISTORY_WORDS]);
+
+impl StartCounts {
+    pub(super) fn include(&mut self, other: Self) {
+        for (maximum, count) in self.0.iter_mut().zip(other.0) {
+            *maximum = (*maximum).max(count);
+        }
+    }
+
+    pub(super) fn is_empty(self) -> bool {
+        self.0.iter().all(|&count| count == 0)
+    }
+
+    fn reward(self, maxima: Self, limit: f64) -> f64 {
+        self.0
+            .into_iter()
+            .zip(maxima.0)
+            .map(|(count, maximum)| start_reward(count, maximum, limit))
+            .fold(0.0, f64::max)
+    }
 }
 
 /// Complete spelling matches compete independently of unfinished completions
@@ -437,8 +461,8 @@ impl History {
 
     pub(super) fn start_adjustment(self, reward_limit: f64) -> Option<Scores> {
         self.start.map(|start| Scores {
-            base: start_reward(start.count, start.maximum, reward_limit),
-            personalized: start_reward(start.count, start.maximum, reward_limit),
+            base: start.counts.reward(start.maxima, reward_limit),
+            personalized: start.counts.reward(start.maxima, reward_limit),
         })
     }
 
@@ -493,7 +517,7 @@ pub(super) struct CompletionBounds {
 pub(super) struct ScoreSession<'model, 'data> {
     model: &'model Scoring<'data>,
     pub(super) field: Arc<FieldContext>,
-    pub(super) start_maxima: HashMap<StartSpan, u64>,
+    pub(super) start_maxima: HashMap<StartSpan, StartCounts>,
     contexts: ContextCaches<'data>,
 }
 
@@ -502,7 +526,7 @@ impl ScoreSession<'_, '_> {
         self.field.start.start
     }
 
-    pub(super) fn set_start_maxima(&mut self, maxima: HashMap<StartSpan, u64>) {
+    pub(super) fn set_start_maxima(&mut self, maxima: HashMap<StartSpan, StartCounts>) {
         self.start_maxima = maxima;
     }
 
@@ -511,12 +535,12 @@ impl ScoreSession<'_, '_> {
         mut start: StartHistory,
         word: Option<WordId>,
     ) -> StartHistory {
-        start.maximum = 0;
+        start.maxima = StartCounts::default();
         if start.remaining > 0 {
             let key = context_keys(start.history)
                 .last()
                 .expect("start marker history");
-            start.count = self
+            start.counts.0[start.history.len - 1] = self
                 .model
                 .base
                 .grams
@@ -539,9 +563,8 @@ impl ScoreSession<'_, '_> {
         start
     }
 
-    /// At the highest order, an unobserved continuation stays neutral forever.
-    /// Intersect the sparse gram row with lexical matches instead of multiplying
-    /// every homophone by every possible next word.
+    /// Enumerate observed highest-order continuations separately from the
+    /// lower-order evidence carried through equivalent lexical continuations.
     pub(super) fn final_start_words(
         &mut self,
         start: StartHistory,
@@ -784,7 +807,7 @@ impl ScoreSession<'_, '_> {
         let mut next = self.model.extend_history(previous, language, word.ids);
         if let Some(start) = next.start.as_mut() {
             *start = self.advance_start(*start, word.ids.base);
-            start.maximum = self
+            start.maxima = self
                 .start_maxima
                 .get(&StartSpan {
                     end,
@@ -792,7 +815,7 @@ impl ScoreSession<'_, '_> {
                     corrected,
                 })
                 .copied()
-                .unwrap_or(0);
+                .unwrap_or_default();
         }
         (
             next,
@@ -1061,8 +1084,9 @@ fn prepare_context<'cache, 'data>(
 #[cfg(test)]
 mod tests {
     use super::{
-        BaseGram, Corpus, History, HistoryIds, Scores, StartHistory, best_base_gram_probabilities,
-        boost_user_gram, boost_user_unigram, probability_bits, reward_base_gram, start_reward,
+        BaseGram, Corpus, History, HistoryIds, Scores, StartCounts, StartHistory,
+        best_base_gram_probabilities, boost_user_gram, boost_user_unigram, probability_bits,
+        reward_base_gram, start_reward,
     };
     use crate::resources::EngineConfig;
     use si_gram::GramBuilder;
@@ -1221,12 +1245,12 @@ mod tests {
             start: Some(StartHistory {
                 history: HistoryIds::default(),
                 remaining: 1,
-                count: 50,
-                maximum: 100,
+                counts: StartCounts([50, 0, 0, 0]),
+                maxima: StartCounts([100, 0, 0, 0]),
             }),
             ..History::default()
         };
-        for limit in [0.0, 2.0, 8.0] {
+        for limit in [0.0, 2.5, 8.0] {
             assert_eq!(history.start_adjustment(limit).unwrap().base, limit / 2.0);
             assert_eq!(history.context_upper(Scores::default(), limit).base, limit);
             assert_eq!(start_reward(100, 100, limit), limit);

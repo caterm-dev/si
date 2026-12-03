@@ -1,8 +1,10 @@
 import CryptoKit
 import Foundation
 
-/// Transient AX metadata only. Values, selected text, titles and coordinates are not identity inputs.
+/// Transient focus-to-window metadata, dispatched to generic or shared browser identity policy.
 struct ControlInputIdentity: Sendable {
+    static let maximumPathNodes = 128
+    static let maximumTitles = 32
     struct Node: Codable, Equatable, Sendable {
         let role: String
         var subrole = ""
@@ -10,59 +12,61 @@ struct ControlInputIdentity: Sendable {
         var domIdentifier = ""
         var classes: [String] = []
         var siblingIndex: Int?
+        var title = ""
     }
 
     let application: String
-    var websiteOrigin: String?
     /// Focused control first, followed by its ancestors and a window-role boundary.
     let path: [Node]
+    /// Browser-only origins, in focused-to-window AXWebArea order. Never contains URL paths or queries.
+    var webAreaOrigins: [String?] = []
 
     var persistentKey: String? {
         guard !application.isEmpty, let control = path.first,
               ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(control.role),
-              !path.contains(where: { $0.subrole == "AXSecureTextField" })
+              path.last?.role == "AXWindow", path.count <= Self.maximumPathNodes,
+              !path.contains(where: { $0.subrole == "AXSecureTextField" || $0.title.utf8.count > 1_024 })
         else { return nil }
-        let anchored = path.contains { !$0.identifier.isEmpty || !$0.domIdentifier.isEmpty || !$0.classes.isEmpty }
-        let completeStructure = path.count >= 2 && path.last?.role == "AXWindow"
-            && path.dropLast().allSatisfy { $0.siblingIndex != nil || !$0.identifier.isEmpty || !$0.domIdentifier.isEmpty }
-        guard anchored || completeStructure else { return nil }
+        if BrowserControlInputIdentity.applies(to: application) {
+            return BrowserControlInputIdentity.persistentKey(application: application, path: path, origins: webAreaOrigins)
+        }
+        struct Anchor: Encodable {
+            let role: String
+            let identifier: String
+            let domIdentifier: String
+        }
+        let scope = path.dropFirst().first { !$0.identifier.isEmpty || !$0.domIdentifier.isEmpty }
+            .map { Anchor(role: $0.role, identifier: $0.identifier, domIdentifier: $0.domIdentifier) }
+        let titles = path.reversed().map(\.title).filter { !$0.isEmpty }
+        guard titles.count <= Self.maximumTitles,
+              !control.identifier.isEmpty || !control.domIdentifier.isEmpty || !control.classes.isEmpty
+                || control.siblingIndex != nil || scope != nil || !titles.isEmpty else { return nil }
         // A versioned, length-delimited encoding avoids ambiguous concatenation and Swift's random Hasher seed.
         struct Payload: Encodable {
             let version: Int
             let application: String
-            let origin: String?
-            let path: [Node]
+            let control: Node
+            let scope: Anchor?
+            let titles: [String]
         }
-        let normalized = path.map { node in
-            var node = node
-            node.classes = Array(Set(node.classes)).sorted()
-            // Stable identifiers take precedence over layout positions.
-            if !node.identifier.isEmpty || !node.domIdentifier.isEmpty {
-                node.siblingIndex = nil
-                node.classes = []
-            }
-            return node
+        var normalized = control
+        normalized.title = "" // Titles have their own ordered, length-delimited sequence.
+        normalized.classes = Array(Set(control.classes)).sorted()
+        if !control.identifier.isEmpty || !control.domIdentifier.isEmpty {
+            normalized.siblingIndex = nil
+            normalized.classes = []
+        } else if !control.classes.isEmpty {
+            normalized.siblingIndex = nil
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(Payload(version: 1, application: application,
-                                                     origin: websiteOrigin, path: normalized)) else { return nil }
-        return "v1:" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard let data = try? encoder.encode(Payload(version: 4, application: application,
+                                                     control: normalized, scope: scope, titles: titles)) else { return nil }
+        return "v4:" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     static func isValidKey(_ key: String) -> Bool {
-        key.hasPrefix("v1:") && key.utf8.count == 67
+        ["v1:", "v2:", "v3:", "v4:", "v5:"].contains(where: key.hasPrefix) && key.utf8.count == 67
             && key.dropFirst(3).utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
-    }
-
-    static func origin(of url: URL) -> String? {
-        guard let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
-              let host = url.host?.lowercased(), !host.isEmpty else { return nil }
-        var parts = URLComponents()
-        parts.scheme = scheme
-        parts.host = host
-        parts.port = url.port
-        if (scheme == "https" && parts.port == 443) || (scheme == "http" && parts.port == 80) { parts.port = nil }
-        return parts.string
     }
 }

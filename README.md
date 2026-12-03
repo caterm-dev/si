@@ -174,13 +174,17 @@ sentence boundaries. Set `preceding_text_utf16_limit` under `[field_context]` in
 compile-time limit. The Rust engine uses word grams from the fragment after
 the last explicit sentence/fragment delimiter to help rank candidates. A
 confirmed empty prefix or a boundary followed only by whitespace starts a new
-fragment and uses base `<s>` statistics. Openings compete with enabled
-language candidates consuming the same source span. Let `r` be the opening's
-probability divided by the highest probability among its competitors; the
-shared global denominator cancels, so counts can be compared directly.
-The reward is `2*r*r*(3-2*r)` bits: two bits for the strongest observed
-opening, smoothly decreasing to zero for an unseen opening, without subtracting
-from the ordinary score. Exact matches, completions and corrected spellings
+fragment and uses base `<s>` statistics. Each supported boundary order competes
+with the same order from enabled language candidates consuming the same source
+span. Let `r` be the opening's probability divided by the highest probability
+among those competitors; the shared global denominator cancels, so counts can
+be compared directly. Each order's reward is `2.5*r*r*(3-2*r)` bits.
+The engine takes the strongest reward without adding orders together; a missing
+or weaker trigram cannot erase a stronger bigram. The maximum is 2.5 bits,
+and an opening unseen at every order receives zero, without subtracting from
+the ordinary score. Set the limit under `[statistical_scoring]` in
+`config/si.conf`, then rebuild and reinstall to apply it. Exact matches,
+completions and corrected spellings
 use separate comparison groups so unfinished suffixes cannot change an exact
 prefix's reward. This context stays in memory. Unavailable host text does not
 imply sentence start; conversion uses the composition and local resources as
@@ -339,7 +343,11 @@ Rules use the InputMethodKit client's application identity, not the foreground p
 
 **Remember Direct Input by Input Area** is independently off by default under **Direct Input**. Grant Accessibility through the explicit Settings action, then enable the switch to make the shortcut remember the focused input area instead of changing the app rule. Returning to that area restores its saved choice. Whole-app Direct Input rules always take priority; remove that app rule in the manager before using conversion or area-specific choices there.
 
-SI derives a versioned SHA-256 identity from the app bundle ID, control/ancestor identifiers, roles, DOM classes when available and bounded sibling positions when identifiers are absent. A complete structural path can identify an unlabelled field; browser controls also require an available HTTP(S) website origin, excluding paths and queries. It reads neither field contents nor window titles. Raw AX objects are temporary; only identity digests for Direct Input choices are saved in local preferences. Turning Direct Input off removes that area’s saved override. At most 1,000 overrides are retained, replacing the least recently saved choice at capacity; **Clear Remembered Input Areas…** deletes them without changing app rules or other data consent. Disabling memory keeps saved choices but stops using them and restores the app-wide shortcut.
+SI derives a `v4:` SHA-256 identity from the app bundle ID, the focused control’s role/identifier (or DOM classes/position fallback), the nearest ancestor with an explicit AX/DOM identifier, and the ordered nonempty `AXTitle` values from window to focus. The title array preserves string boundaries rather than concatenating ambiguously. Empty, unlabelled layout wrappers do not contribute roles, classes or indices to the key; adding or restyling them leaves the effective identity unchanged. A positional fallback for an unlabelled input remains sensitive to that input’s sibling placement. The reader can walk up to 128 parent nodes while retaining at most 32 nonempty titles of up to 1,024 UTF-8 bytes each. This supports deep Electron paths without retaining every layout layer in the key. Non-browser apps retain this generic rule. Recognized browsers use the shared browser policy below. Field values, selected text, sibling titles and descendant text are not read. Raw metadata stays transient and only identity digests are saved. Turning Direct Input off removes the area’s override. At most 1,000 overrides are retained, replacing the least recently saved choice at capacity; **Clear Remembered Input Areas…** deletes them without changing app rules or other consent. Disabling memory keeps saved choices but stops using them and restores the app-wide shortcut.
+
+Path titles and parent links are revalidated on every eligible background check even when the AX host/window objects stay the same. Unsupported/absent titles contribute no title; real read failures skip the result. Equal title/control metadata can still share a choice, and changing a nonempty title or named scope selects a different identity. The rule does not guarantee a permanent session/conversation identity. Old `v1:`/`v2:`/`v3:` keys remain clearable and bounded but are not matched or automatically migrated: re-enable Direct Input in each desired input area after updating. Application-wide rules are unchanged. The generic policy remains unchanged for other apps.
+
+Recognized Safari, Chrome/Chromium, Edge, Brave, Firefox, Arc, Vivaldi and Opera bundle identifiers use one shared browser policy with `v5:` keys. Choices remain separate for each browser. Page fields are scoped to their HTTP(S) origin (scheme, hostname and nondefault port) and focused-control metadata; URL paths, queries, credentials, fragments and page/window titles do not enter the key. Subdomains remain separate. The nearest named ancestor within the web area scopes the control; fields without an explicit ID require a bounded positional path through that anchor or web-area boundary, even when DOM classes are available. Nested web areas include each exposed frame origin and the embedding page origin; any unavailable/non-HTTP(S) origin skips recognition. Address/search bars with an exposed toolbar ancestor use browser-local control identities independent of the active website. A browser field with neither a web area nor a toolbar ancestor skips recognition rather than acquire a website-independent rule. Browser metadata and origins are captured afresh and revalidated on every background read, even when AX objects are reused. Raw URLs remain transient and only origin contributions to identity digests persist. Existing browser `v4:` choices are not reused or migrated; toggle each desired area again. This is metadata-based matching, not automatic classification of fields by purpose. Browser AX availability, navigation timing and native compatibility still require manual verification.
 
 Incomplete or unsupported identities can be toggled only for the current focused instance; unreadable/protected fields are skipped. Layout changes can invalidate structural identities, and structurally identical areas can share a choice. AX notifications and a 500-ms fallback poll run independently of key handling, with bounded background reads. Focus/client changes, permission loss, clear and disable reject obsolete reads and pending shortcut writes. Focus restoration is asynchronous, so the first key immediately after a focus change may arrive before recognition. Native coverage, pending-composition behavior and Settings accessibility still require the manual checks below. Native host behavior still requires the [direct-input manual checks](docs/TESTING.md#direct-input-by-application).
 
@@ -358,6 +366,12 @@ Codex CLI and Claude Code receive SI's `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` 
 **SI Settings → Permissions** shows the current status for Accessibility and Screen Recording. Click **Open Settings…** on the row for the permission you want to grant. Each button opens its Privacy & Security pane and shows a floating panel. Drag SI from the panel into the system list, then enable the permission. You can also click **+** in the system list, press **Shift-Command-G**, go to `~/Library/Input Methods/` and select the installed `SI.app`. After granting permission, refresh the status in SI Settings. If macOS asks for a restart, restart the installed SI.
 
 Screen Recording is used for independently enabled, manually triggered AI completion. Granting system permission by itself leaves ordinary conversion, enabled languages, Personal Learning and Input History unchanged. Accessibility is used only by independently enabled features such as App Learning and input-area Direct Input memory; its authorization remains a separate Settings action. Input Monitoring and global event taps are not used. Native permission dialogs still require [manual verification](docs/TESTING.md#experimental-permissions).
+
+### Debug AX export
+
+Debug builds restore **Export Current App AX Data…** in the macOS SI input-source menu. Keep the target app and input area focused, open the SI menu and choose this action. SI exports one local JSON file and reveals it in Finder. Repeat in another session to compare the two files. The menu item and exporter are compiled out of Release builds; use `./scripts/build.sh` to build Debug and, only when installation is intended, `./scripts/install.sh Debug`. Do not run built and installed SI copies together.
+
+The export requires existing Accessibility permission and never requests it automatically. It records the app’s exposed AX attributes, references, action names and parameterized-attribute names; parameterized attributes and actions are not invoked. The data can include visible or editable text, titles, paths and URLs. Secure/protected or unreadable-protection elements are redacted. Inspect the file before sharing it. Node IDs and `elementHash` are local diagnostic references, not persistent session IDs. Files stay in the owner-only `~/Library/Application Support/SI/AXExports/` directory until you delete them. Export is manually triggered, independent of learning/history/AI consent, and never uploads data.
 
 ## App Learning
 

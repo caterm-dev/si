@@ -7,7 +7,7 @@ use std::hash::BuildHasherDefault;
 use super::input::Input;
 use super::lookup::{CorrectionBudget, Lookup, Match};
 use super::query::RequestLookup;
-use super::scoring::{ScoreSession, StartHistory, StartSpan};
+use super::scoring::{ScoreSession, StartCounts, StartHistory, StartSpan};
 use super::{EnabledLanguages, Language, MAX_OUTPUT_BYTES};
 
 const MAX_STATES: usize = 8_192;
@@ -47,6 +47,30 @@ impl EdgeKey {
     }
 }
 
+/// After the final boundary order, lexical word IDs no longer affect opening
+/// counts. One shortest output per equivalent continuation preserves reachability
+/// and all per-order maxima without expanding every homophone. Observed final
+/// grams are still visited independently to retain their own counts.
+fn continuation_indices(edges: &[Match<'_>]) -> Vec<usize> {
+    let mut groups = HashMap::new();
+    for (index, edge) in edges.iter().enumerate() {
+        let key = (
+            edge.end,
+            edge.missing > 0,
+            edge.word.language,
+            edge.correction_cost > 0.0,
+            edge.is_abbreviated(),
+        );
+        let best = groups.entry(key).or_insert(index);
+        if edge.word.text.len() < edges[*best].word.text.len() {
+            *best = index;
+        }
+    }
+    let mut indices: Vec<_> = groups.into_values().collect();
+    indices.sort_unstable();
+    indices
+}
+
 /// A completed column is a commutative max/min transfer function. Reuse is
 /// allowed only when every incoming state and ordered lexical edge is equal,
 /// and applying it cannot encounter either traversal cutoff.
@@ -55,7 +79,7 @@ pub(super) struct ColumnEffect {
     edges: Vec<EdgeKey>,
     next: Vec<((usize, State), usize)>,
     next_index: HashMap<(usize, State), usize, BuildHasherDefault<IdHasher>>,
-    maxima: HashMap<StartSpan, u64>,
+    maxima: HashMap<StartSpan, StartCounts>,
     transitions: usize,
 }
 
@@ -99,7 +123,7 @@ impl ColumnEffect {
         edges: &[Match<'_>],
         limit: usize,
         states: &mut [HashMap<State, usize>],
-        maxima: &mut HashMap<StartSpan, u64>,
+        maxima: &mut HashMap<StartSpan, StartCounts>,
         state_count: &mut usize,
         transitions: &mut usize,
     ) -> bool {
@@ -136,10 +160,7 @@ impl ColumnEffect {
                 .or_insert(bytes);
         }
         for (&span, &count) in &self.maxima {
-            maxima
-                .entry(span)
-                .and_modify(|old| *old = (*old).max(count))
-                .or_insert(count);
+            maxima.entry(span).or_default().include(count);
         }
         true
     }
@@ -149,12 +170,13 @@ impl ColumnEffect {
             + self.edges.capacity() * std::mem::size_of::<EdgeKey>()
             + self.next.capacity() * std::mem::size_of::<((usize, State), usize)>()
             + self.next_index.capacity() * (std::mem::size_of::<((usize, State), usize)>() + 16)
-            + self.maxima.capacity() * (std::mem::size_of::<(StartSpan, u64)>() + 16)
+            + self.maxima.capacity() * (std::mem::size_of::<(StartSpan, StartCounts)>() + 16)
     }
 }
 
 /// Compare enabled dictionary paths over the same consumed source span. The
-/// shared global probability denominator cancels, leaving count / maximum count.
+/// shared global probability denominator cancels within each boundary order,
+/// leaving count / maximum count. Retain each order independently.
 /// If the bounded traversal cannot finish, disable opening rewards for the
 /// unfinished spans instead of using a partial maximum. Earlier completed
 /// spans remain valid even when a pending suffix exceeds the traversal budget.
@@ -166,7 +188,7 @@ pub(super) fn prepare<'data>(
     personal: &Lookup<'_>,
     scoring: &mut ScoreSession<'_, '_>,
     mut correction: bool,
-) -> HashMap<StartSpan, u64> {
+) -> HashMap<StartSpan, StartCounts> {
     let Some(opening) = scoring.initial_start() else {
         return HashMap::new();
     };
@@ -206,7 +228,7 @@ pub(super) fn prepare<'data>(
         },
         0,
     );
-    let mut maxima = HashMap::<StartSpan, u64>::new();
+    let mut maxima = HashMap::<StartSpan, StartCounts>::new();
     let mut state_count = 1;
     let mut transitions = 0;
     let mut cutoff = None;
@@ -277,6 +299,7 @@ pub(super) fn prepare<'data>(
                 by_word.entry(id).or_insert_with(Vec::new).push(index);
             }
         }
+        let continuations = continuation_indices(&edges);
         for (state, bytes) in incoming {
             if lookup.is_cancelled() {
                 return HashMap::new();
@@ -285,9 +308,14 @@ pub(super) fn prepare<'data>(
                 Some(words) => words
                     .flat_map(|id| by_word.get(&id).into_iter().flatten().copied())
                     .collect(),
+                None if state.opening.remaining == 0 => continuations.clone(),
                 None => (0..edges.len()).collect(),
             };
+            if state.opening.remaining == 1 && !state.opening.counts.is_empty() {
+                indices.extend_from_slice(&continuations);
+            }
             indices.sort_unstable();
+            indices.dedup();
             for index in indices {
                 let edge = &edges[index];
                 transitions += 1;
@@ -325,17 +353,14 @@ pub(super) fn prepare<'data>(
                     capture
                         .maxima
                         .entry(span)
-                        .and_modify(|value| *value = (*value).max(opening.count))
-                        .or_insert(opening.count);
+                        .or_default()
+                        .include(opening.counts);
                 }
-                maxima
-                    .entry(span)
-                    .and_modify(|value| *value = (*value).max(opening.count))
-                    .or_insert(opening.count);
+                maxima.entry(span).or_default().include(opening.counts);
                 if edge.end >= limit
                     || edge.missing > 0
                     || bytes > MAX_OUTPUT_BYTES
-                    || (opening.remaining == 0 && opening.count == 0)
+                    || (opening.remaining == 0 && opening.counts.is_empty())
                 {
                     continue;
                 }
