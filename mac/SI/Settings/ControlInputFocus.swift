@@ -40,7 +40,25 @@ final class ControlInputFocus {
     private var lastInstance: UUID?
     private var lastKey: String?
     private var temporaryDirectInput = false
-    private var pendingToggle = false
+    private enum PendingMode {
+        case toggle
+        case set(Bool)
+
+        var toggled: Self? {
+            switch self {
+            case .toggle: nil
+            case .set(let value): .set(!value)
+            }
+        }
+
+        func resolve(current: Bool) -> Bool {
+            switch self {
+            case .toggle: !current
+            case .set(let value): value
+            }
+        }
+    }
+    private var pendingMode: PendingMode?
     private var needsIdentityRead = true
     private var revision: UInt64 = 0
     private var onChange: ((Bool) -> Void)?
@@ -107,8 +125,16 @@ final class ControlInputFocus {
 
     /// Resolve focus again rather than saving a shortcut against a potentially stale cached control.
     func toggle() {
-        guard settings.rememberControlInput, !settings.usesPassthrough(in: bundle) else { return }
-        pendingToggle.toggle()
+        guard settings.rememberControlInput else { return }
+        if let bundle, settings.usesPassthrough(in: bundle) {
+            // Application rules are editable mode choices, never a shortcut lock.
+            settings.setPassthrough(false, for: bundle)
+            pendingMode = .set(false)
+        } else if let pendingMode {
+            self.pendingMode = pendingMode.toggled
+        } else {
+            pendingMode = .toggle
+        }
         refresh(toggle: true)
     }
 
@@ -135,7 +161,7 @@ final class ControlInputFocus {
         snapshotApplication = nil
         reading?.cancel()
         reading = nil
-        pendingToggle = false
+        pendingMode = nil
         needsIdentityRead = true
         settings.controlInputContextDidChange()
     }
@@ -149,7 +175,7 @@ final class ControlInputFocus {
                 onChange?(false)
                 Task { await environment.stop() }
             }
-            pendingToggle = false
+            pendingMode = nil
             return
         }
         if toggle {
@@ -160,7 +186,8 @@ final class ControlInputFocus {
         guard reading == nil else { return }
         let version = revision
         let memoryGeneration = settings.controlInputGeneration
-        let shouldToggle = pendingToggle
+        let requestedMode = pendingMode
+        let modeGeneration = settings.configurationGeneration
         let refreshIdentity = toggle || needsIdentityRead
         let clientID = client.map(ObjectIdentifier.init)
         let read = environment.read
@@ -169,15 +196,16 @@ final class ControlInputFocus {
             defer {
                 if let self, version == self.revision {
                     self.reading = nil
-                    self.pendingToggle = false
+                    self.pendingMode = nil
                 }
             }
             guard let self, !Task.isCancelled, version == revision,
                   settings.rememberControlInput, settings.controlInputGeneration == memoryGeneration, environment.allowed(),
                   self.client.map(ObjectIdentifier.init) == clientID, self.bundle == bundle,
                   environment.application() == app else { return }
+            if requestedMode != nil, settings.configurationGeneration != modeGeneration { return }
             reading = nil
-            pendingToggle = false
+            pendingMode = nil
             let changed = result.map { next in
                 lastInstance != nil && (lastInstance != next.instance
                     || (lastKey != nil && next.key != nil && lastKey != next.key))
@@ -192,11 +220,11 @@ final class ControlInputFocus {
                 lastInstance = result.instance
                 lastKey = result.key
             }
-            if shouldToggle, let result {
+            if let requestedMode, let result {
                 if let key = result.key {
-                    settings.setControlPassthrough(!settings.usesControlPassthrough(key: key), key: key)
+                    settings.setControlPassthrough(requestedMode.resolve(current: settings.usesControlPassthrough(key: key)), key: key)
                 } else {
-                    temporaryDirectInput.toggle()
+                    temporaryDirectInput = requestedMode.resolve(current: temporaryDirectInput)
                 }
             }
             snapshotMemoryGeneration = settings.controlInputGeneration

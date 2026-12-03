@@ -14,7 +14,7 @@ public enum PunctuationBehavior: String, CaseIterable, Identifiable, Sendable {
     public var explanation: String {
         switch self {
         case .smart:
-            "Optional: common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use Chinese punctuation. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed."
+            "Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use Chinese punctuation. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed."
         case .asTyped:
             "Keep punctuation and symbols editable without confirming a candidate. Continue typing domains, email addresses and code. Tab commits the original spelling and passes through."
         case .confirmCandidate:

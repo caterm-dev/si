@@ -19,7 +19,7 @@
 "Personal Learning data could not be opened. Clear personal learning data to start again." = "无法打开个人学习数据。请清空个人学习数据后重试。";
 "Personal Learning changes could not be saved. They remain in memory; retry saving before quitting." = "无法保存个人学习更改。更改仍保留在内存中，请在退出前重试保存。";
 "Application" = "应用";
-"Applications using direct input: %ld" = "直接输入的应用数：%ld";
+"Applications using English mode: %ld" = "英文模式的应用数：%ld";
 "As Typed" = "原样输入";
 "Cancel" = "取消";
 "Candidate language" = "候选语言";
@@ -47,8 +47,8 @@
 "Deletes the legacy learning archive on this Mac. Current Personal Learning data and explicit personal phrases are kept." = "删除本机旧版学习文件，保留当前的个人学习数据和手动添加的个人短语。";
 "Deleting old shared data…" = "正在删除旧版共享数据…";
 "Development Preview" = "开发预览版";
-"Direct Input by Application" = "按应用直接输入";
-"Direct input for %@, %@" = "为 %@（%@）启用直接输入";
+"English Mode by Application" = "按应用配置英文模式";
+"English mode for %@, %@" = "为 %@（%@）启用英文模式";
 "Done" = "完成";
 "Edit" = "编辑";
 "Edit Personal Phrase" = "编辑个人短语";
@@ -71,7 +71,7 @@
 "Keep punctuation and symbols editable without confirming a candidate. Continue typing domains, email addresses and code. Tab commits the original spelling and passes through." = "标点和符号保持可编辑，不会确认候选。可以继续输入域名、电子邮箱地址和代码。Tab 键会提交原始拼写，并继续传递给应用。";
 "Lists apps in standard Applications folders and running apps. Use Add Application for apps stored elsewhere. Enabled rules remain available after an app is removed." = "列出标准“应用程序”文件夹中的应用及正在运行的应用。其他位置的应用可通过“添加应用”选择。应用移除后，已启用的规则仍会保留。";
 "Manage Learning Data…" = "管理学习数据…";
-"Manage Direct Input…" = "管理直接输入…";
+"Configure Applications…" = "配置应用…";
 "Manage Personal Phrases…" = "管理个人短语…";
 "Next page" = "下一页";
 "No Matching Applications" = "没有匹配的应用";
@@ -83,10 +83,10 @@
 "Opening learning data…" = "正在打开学习数据…";
 "Opening personal phrases…" = "正在打开个人短语…";
 "Optional: common punctuation and Tab confirm a whole Chinese or mixed candidate and keep punctuation unchanged. ASCII periods and non-confirming symbols stay editable in the composition. English words and partial personal codes are not confirmed unless actively selected." = "可选：常用标点和 Tab 键会确认完整的中文或混合候选，并保留标点原样。英文句点和不触发确认的符号仍可编辑。英文词语和未输完的个人输入码只有在主动选择后才会被确认。";
-"Optional: common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use Chinese punctuation. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "可选：常用标点和 Tab 键会确认完整的中文或混合候选。中文结尾使用中文标点。英文句点和不触发确认的符号仍可编辑。未主动选择的英文补全和未输完的个人输入码不会被确认。";
+"Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use Chinese punctuation. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "常用标点和 Tab 键会确认完整的中文或混合候选。中文结尾使用中文标点。英文句点和不触发确认的符号仍可编辑。未主动选择的英文补全和未输完的个人输入码不会被确认。";
 "Page %ld of %ld" = "第 %ld 页，共 %ld 页";
 "Row %ld, column %ld" = "第 %ld 行，第 %ld 列";
-"Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. All apps use normal SI input by default. Direct input also stops SI vocabulary learning for that app; saved data is kept." = "将按键直接传递给所选应用（例如终端），不显示候选或自动转换。所有应用默认使用正常 SI 输入。直接输入也会停止该应用的词汇学习；已保存的数据会保留。";
+"Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. All apps use normal SI input by default. English mode also stops SI vocabulary learning for that app; saved data is kept." = "将按键直接传递给所选应用（例如终端），不显示候选或自动转换。所有应用默认使用正常 SI 输入。英文模式也会停止该应用的词汇学习；已保存的数据会保留。";
 "Personal" = "个人短语";
 "Personal Phrases" = "个人短语";
 "Personal phrases: %ld" = "个人短语：%ld 条";
@@ -99,7 +99,6 @@
 "Prefer this phrase for its full code" = "输入完整输入码时优先显示此短语";
 "Preferred" = "优先显示";
 "Previous page" = "上一页";
-"Punctuation candidates are off by default. Enable them to choose English or Chinese symbols with language badges. When off, punctuation outside composition passes through unchanged." = "标点候选默认关闭。启用后，可以选择带语言标记的中英文标点。关闭时，未在组词状态下输入的标点会原样传递给应用。";
 "Punctuation during composition" = "输入时的标点行为";
 "Refresh" = "刷新";
 "Retry Saving" = "重试保存";
@@ -117,7 +116,6 @@
 "Search applications" = "搜索应用";
 "Search phrases or input codes" = "搜索短语或输入码";
 "Selected" = "已选中";
-"Show punctuation candidates" = "显示标点候选";
 "Smart Chinese Punctuation" = "智能中文标点";
 "Software Updates" = "软件更新";
 "Space selects a candidate. Return keeps the original text. Escape cancels. Left and Right edit the composition; Up, Down, page keys, and number keys navigate candidates." = "空格键选择候选，回车键保留原文，Escape 键取消输入。左右方向键编辑组词；上下方向键、翻页键和数字键用于选择候选。";
@@ -130,7 +128,7 @@
 "This removes your saved phrases on this Mac. Exported copies and learning preferences are kept." = "删除本机已保存的短语。导出的副本和学习偏好会保留。";
 "Times used: %ld" = "使用次数：%ld";
 "Try another search or add an application." = "请更换搜索内容，或添加应用。";
-"Turn on direct input for apps where you want keys to pass through unchanged. This applies to the entire app, including every browser tab or editor pane." = "为需要原样接收按键的应用启用直接输入。设置适用于整个应用，包括所有浏览器标签页或编辑器窗格。";
+"Turn on English mode for apps where you want keys to pass through unchanged. This applies to the entire app, including every browser tab or editor pane." = "为需要原样接收按键的应用启用英文模式。设置适用于整个应用，包括所有浏览器标签页或编辑器窗格。";
 "Typed text" = "原样文本";
 "Typing" = "输入设置";
 "Unknown" = "未知";
@@ -159,7 +157,7 @@
 "Pending history records: %ld" = "待保存的历史记录：%ld 条";
 "Retry Saving History" = "重试保存历史";
 "Reopen History" = "重新打开历史";
-"Off by default and independent of Personal Learning. History can contain private text, including original English input and personal phrases. Secure input and direct-input apps are excluded. Text typed outside SI is not captured. Stored history is not encrypted; other software running as you and backups may access it." = "默认关闭，独立于个人学习。历史可能包含私人文字，包括原样输入的英文和个人短语。安全输入期间和直通应用中不记录，也不采集绕过 SI 输入的内容。历史文件不加密，以你身份运行的其他软件及备份可能访问它。";
+"Off by default and independent of Personal Learning. History can contain private text, including original English input and personal phrases. Secure input and apps in English mode are excluded. Text typed outside SI is not captured. Stored history is not encrypted; other software running as you and backups may access it." = "默认关闭，独立于个人学习。历史可能包含私人文字，包括原样输入的英文和个人短语。安全输入期间和英文模式下不记录，也不采集绕过 SI 输入的内容。历史文件不加密，以你身份运行的其他软件及备份可能访问它。";
 "Clear all input history?" = "清空所有输入历史？";
 "Clear Input History" = "清空输入历史";
 "Permanently deletes saved input history and pending unsaved history. Personal Learning and personal phrases are kept." = "永久删除已保存的输入历史及尚未保存的历史。保留个人学习数据和个人短语。";
@@ -208,11 +206,10 @@
 "Input" = "输入";
 "Personal Data" = "个人数据";
 "System" = "系统";
-"Direct Input" = "直接输入";
+"English Mode" = "英文模式";
 "Permissions" = "权限";
 "About SI" = "关于 SI";
 "Composition" = "组字";
-"Offer English or Chinese symbols for common punctuation keys." = "为常用标点键提供英文或中文符号候选。";
 "Applications" = "应用";
 "Dictionary" = "词典";
 "Learning" = "学习";
@@ -310,13 +307,13 @@
 "The input window is visible but macOS did not list it as capturable." = "输入窗口可见，但 macOS 未将其列入可捕获窗口列表。";
 "Window capture failed (%@, error %ld)." = "窗口截图失败（%@，错误 %ld）。";
 
-// Direct input shortcut
-"Toggle Direct Input Shortcut" = "切换直接输入快捷键";
+// English mode shortcut
+"English Mode Shortcut" = "英文模式快捷键";
 "Record Shortcut…" = "录制快捷键…";
 "Reset Shortcut" = "重置快捷键";
-"While SI is selected, toggle direct input for the current app. The rule is saved for the entire app." = "选用 SI 时，切换当前应用的直接输入状态。规则会保存并应用于整个应用。";
-"Record Direct Input Shortcut" = "录制直接输入快捷键";
-"Press a letter, number or punctuation key with Control, Option or Command. Escape cancels." = "按住 Control、Option 或 Command，再按字母、数字或标点键。按 Escape 取消。";
+"While SI is selected, the shortcut toggles English mode for the current app and saves the choice for the entire app." = "选用 SI 时，快捷键切换当前应用的英文模式，并为整个应用保存选择。";
+"Record English Mode Shortcut" = "录制英文模式快捷键";
+"Tap Control, Option, Command or Shift, or press a letter, number or punctuation key with Control, Option or Command. Escape cancels." = "单独轻点 Control、Option、Command 或 Shift，或按住 Control、Option 或 Command，再按字母、数字或标点键。按 Escape 取消。";
 
 // Personal phrases and local learning
 "Retry Sentence Learning" = "重试整句学习";
@@ -425,19 +422,22 @@
 "App data changed. Refresh before deleting an entry." = "应用数据已更改。请先刷新，再删除条目。";
 "The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings." = "无法删除条目。请刷新以检查已保存的数据。应用学习已暂停，请在设置中点击“重试应用学习”。";
 
-// Input-area Direct Input memory
+// English mode and automatic input-area memory
+"Tap and release the modifier key on its own. Long holds, key combinations and mouse actions do not switch modes." = "单独轻点并松开修饰键即可切换。长按、组合键和配合鼠标的操作不会切换模式。";
+"About Automatic Memory" = "自动记忆说明";
+"Type English directly without candidates or automatic conversion." = "直接输入英文，不显示候选或自动转换。";
 "Input Areas" = "输入区域";
-"Remember Direct Input by Input Area" = "记住各输入区域的直接输入选择";
-"Remember your shortcut choice for each input area and restore it when you return. Requires Accessibility permission." = "记住你用快捷键为各输入区域选择的状态，再次进入时自动恢复。需要辅助功能权限。";
+"Automatically Remember English Mode" = "自动记忆";
+"Remember your English mode choice for each input area and restore it when you return. Requires Accessibility permission." = "记住各输入区域的英文模式选择，再次使用时自动恢复。需要辅助功能权限。";
 "SI identifies input areas using application and control metadata, without reading their contents. Areas without a usable identity are remembered only while focused. Application-wide rules take priority." = "SI 使用应用与控件元数据识别输入区域，不读取输入内容。无法识别的区域仅在本次聚焦期间记住选择。整个应用的规则优先。";
 "Allow Accessibility to remember input areas. SI does not request permission while typing." = "请允许辅助功能权限以记住输入区域。SI 不会在打字时请求权限。";
 "Remembered input areas: %ld" = "已记住的输入区域：%ld";
 "Clear Remembered Input Areas…" = "清除输入区域记忆…";
 "Up to 1,000 input areas are remembered on this Mac; the oldest saved choice is replaced at capacity. Turning this switch off keeps saved choices and restores the application-wide shortcut." = "本机最多记住 1,000 个输入区域，达到上限时替换最早保存的选择。关闭开关会保留记忆，快捷键恢复为切换整个应用。";
-"While SI is selected, the shortcut toggles Direct Input for the focused input area. For apps forced to Direct Input, change the application rule first." = "选用 SI 时，快捷键切换当前输入区域的直接输入状态。若整个应用已设为直接输入，请先修改应用规则。";
-"Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. Application rules apply to every input area and take priority over remembered choices." = "将按键直接传递给终端等选定应用，不显示候选或自动转换。应用规则覆盖全部输入区域，优先于区域记忆。";
+"While SI is selected, the shortcut toggles English mode for the focused input area. If the app is set to English mode, the shortcut also turns off that application rule." = "选用 SI 时，快捷键切换当前输入区域的英文模式。若整个应用已设为英文模式，快捷键也会关闭该应用规则。";
+"Use English mode throughout selected apps, including every browser tab or editor pane. Application rules take priority over automatically remembered choices." = "在所选应用中始终使用英文模式，适用于所有浏览器标签页或编辑器窗格。应用配置优先于自动记忆。";
 "Clear Remembered Input Areas?" = "清除输入区域记忆？";
-"This removes all remembered input-area choices. Application-wide Direct Input rules are kept." = "这会移除所有输入区域的记忆，保留整个应用的直接输入规则。";
+"This removes all remembered input-area choices. Application-wide English Mode rules are kept." = "这会移除所有输入区域的记忆，保留整个应用的英文模式规则。";
 
 // Debug-only AX export
 "Export Current App AX Data…" = "导出当前应用 AX 数据…";

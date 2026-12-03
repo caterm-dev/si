@@ -19,7 +19,7 @@
 "Personal Learning data could not be opened. Clear personal learning data to start again." = "Personal Learning data could not be opened. Clear personal learning data to start again.";
 "Personal Learning changes could not be saved. They remain in memory; retry saving before quitting." = "Personal Learning changes could not be saved. They remain in memory; retry saving before quitting.";
 "Application" = "Application";
-"Applications using direct input: %ld" = "Applications using direct input: %ld";
+"Applications using English mode: %ld" = "Applications using English mode: %ld";
 "As Typed" = "As Typed";
 "Cancel" = "Cancel";
 "Candidate language" = "Candidate language";
@@ -47,8 +47,8 @@
 "Deletes the legacy learning archive on this Mac. Current Personal Learning data and explicit personal phrases are kept." = "Deletes the legacy learning archive on this Mac. Current Personal Learning data and explicit personal phrases are kept.";
 "Deleting old shared data…" = "Deleting old shared data…";
 "Development Preview" = "Development Preview";
-"Direct Input by Application" = "Direct Input by Application";
-"Direct input for %@, %@" = "Direct input for %@, %@";
+"English Mode by Application" = "English Mode by Application";
+"English mode for %@, %@" = "English mode for %@, %@";
 "Done" = "Done";
 "Edit" = "Edit";
 "Edit Personal Phrase" = "Edit Personal Phrase";
@@ -71,7 +71,7 @@
 "Keep punctuation and symbols editable without confirming a candidate. Continue typing domains, email addresses and code. Tab commits the original spelling and passes through." = "Keep punctuation and symbols editable without confirming a candidate. Continue typing domains, email addresses and code. Tab commits the original spelling and passes through.";
 "Lists apps in standard Applications folders and running apps. Use Add Application for apps stored elsewhere. Enabled rules remain available after an app is removed." = "Lists apps in standard Applications folders and running apps. Use Add Application for apps stored elsewhere. Enabled rules remain available after an app is removed.";
 "Manage Learning Data…" = "Manage Learning Data…";
-"Manage Direct Input…" = "Manage Direct Input…";
+"Configure Applications…" = "Configure Applications…";
 "Manage Personal Phrases…" = "Manage Personal Phrases…";
 "Next page" = "Next page";
 "No Matching Applications" = "No Matching Applications";
@@ -83,10 +83,10 @@
 "Opening learning data…" = "Opening learning data…";
 "Opening personal phrases…" = "Opening personal phrases…";
 "Optional: common punctuation and Tab confirm a whole Chinese or mixed candidate and keep punctuation unchanged. ASCII periods and non-confirming symbols stay editable in the composition. English words and partial personal codes are not confirmed unless actively selected." = "Optional: common punctuation and Tab confirm a whole Chinese or mixed candidate and keep punctuation unchanged. ASCII periods and non-confirming symbols stay editable in the composition. English words and partial personal codes are not confirmed unless actively selected.";
-"Optional: common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use Chinese punctuation. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "Optional: common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use Chinese punctuation. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed.";
+"Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use Chinese punctuation. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use Chinese punctuation. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed.";
 "Page %ld of %ld" = "Page %ld of %ld";
 "Row %ld, column %ld" = "Row %ld, column %ld";
-"Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. All apps use normal SI input by default. Direct input also stops SI vocabulary learning for that app; saved data is kept." = "Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. All apps use normal SI input by default. Direct input also stops SI vocabulary learning for that app; saved data is kept.";
+"Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. All apps use normal SI input by default. English mode also stops SI vocabulary learning for that app; saved data is kept." = "Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. All apps use normal SI input by default. English mode also stops SI vocabulary learning for that app; saved data is kept.";
 "Personal" = "Personal";
 "Personal Phrases" = "Personal Phrases";
 "Personal phrases: %ld" = "Personal phrases: %ld";
@@ -99,7 +99,6 @@
 "Prefer this phrase for its full code" = "Prefer this phrase for its full code";
 "Preferred" = "Preferred";
 "Previous page" = "Previous page";
-"Punctuation candidates are off by default. Enable them to choose English or Chinese symbols with language badges. When off, punctuation outside composition passes through unchanged." = "Punctuation candidates are off by default. Enable them to choose English or Chinese symbols with language badges. When off, punctuation outside composition passes through unchanged.";
 "Punctuation during composition" = "Punctuation during composition";
 "Refresh" = "Refresh";
 "Retry Saving" = "Retry Saving";
@@ -117,7 +116,6 @@
 "Search applications" = "Search applications";
 "Search phrases or input codes" = "Search phrases or input codes";
 "Selected" = "Selected";
-"Show punctuation candidates" = "Show punctuation candidates";
 "Smart Chinese Punctuation" = "Smart Chinese Punctuation";
 "Software Updates" = "Software Updates";
 "Space selects a candidate. Return keeps the original text. Escape cancels. Left and Right edit the composition; Up, Down, page keys, and number keys navigate candidates." = "Space selects a candidate. Return keeps the original text. Escape cancels. Left and Right edit the composition; Up, Down, page keys, and number keys navigate candidates.";
@@ -130,7 +128,7 @@
 "This removes your saved phrases on this Mac. Exported copies and learning preferences are kept." = "This removes your saved phrases on this Mac. Exported copies and learning preferences are kept.";
 "Times used: %ld" = "Times used: %ld";
 "Try another search or add an application." = "Try another search or add an application.";
-"Turn on direct input for apps where you want keys to pass through unchanged. This applies to the entire app, including every browser tab or editor pane." = "Turn on direct input for apps where you want keys to pass through unchanged. This applies to the entire app, including every browser tab or editor pane.";
+"Turn on English mode for apps where you want keys to pass through unchanged. This applies to the entire app, including every browser tab or editor pane." = "Turn on English mode for apps where you want keys to pass through unchanged. This applies to the entire app, including every browser tab or editor pane.";
 "Typed text" = "Typed text";
 "Typing" = "Typing";
 "Unknown" = "Unknown";
@@ -159,7 +157,7 @@
 "Pending history records: %ld" = "Pending history records: %ld";
 "Retry Saving History" = "Retry Saving History";
 "Reopen History" = "Reopen History";
-"Off by default and independent of Personal Learning. History can contain private text, including original English input and personal phrases. Secure input and direct-input apps are excluded. Text typed outside SI is not captured. Stored history is not encrypted; other software running as you and backups may access it." = "Off by default and independent of Personal Learning. History can contain private text, including original English input and personal phrases. Secure input and direct-input apps are excluded. Text typed outside SI is not captured. Stored history is not encrypted; other software running as you and backups may access it.";
+"Off by default and independent of Personal Learning. History can contain private text, including original English input and personal phrases. Secure input and apps in English mode are excluded. Text typed outside SI is not captured. Stored history is not encrypted; other software running as you and backups may access it." = "Off by default and independent of Personal Learning. History can contain private text, including original English input and personal phrases. Secure input and apps in English mode are excluded. Text typed outside SI is not captured. Stored history is not encrypted; other software running as you and backups may access it.";
 "Clear all input history?" = "Clear all input history?";
 "Clear Input History" = "Clear Input History";
 "Permanently deletes saved input history and pending unsaved history. Personal Learning and personal phrases are kept." = "Permanently deletes saved input history and pending unsaved history. Personal Learning and personal phrases are kept.";
@@ -208,11 +206,10 @@
 "Input" = "Input";
 "Personal Data" = "Personal Data";
 "System" = "System";
-"Direct Input" = "Direct Input";
+"English Mode" = "English Mode";
 "Permissions" = "Permissions";
 "About SI" = "About SI";
 "Composition" = "Composition";
-"Offer English or Chinese symbols for common punctuation keys." = "Offer English or Chinese symbols for common punctuation keys.";
 "Applications" = "Applications";
 "Dictionary" = "Dictionary";
 "Learning" = "Learning";
@@ -310,13 +307,13 @@
 "The input window is visible but macOS did not list it as capturable." = "The input window is visible but macOS did not list it as capturable.";
 "Window capture failed (%@, error %ld)." = "Window capture failed (%@, error %ld).";
 
-// Direct input shortcut
-"Toggle Direct Input Shortcut" = "Toggle Direct Input Shortcut";
+// English mode shortcut
+"English Mode Shortcut" = "English Mode Shortcut";
 "Record Shortcut…" = "Record Shortcut…";
 "Reset Shortcut" = "Reset Shortcut";
-"While SI is selected, toggle direct input for the current app. The rule is saved for the entire app." = "While SI is selected, toggle direct input for the current app. The rule is saved for the entire app.";
-"Record Direct Input Shortcut" = "Record Direct Input Shortcut";
-"Press a letter, number or punctuation key with Control, Option or Command. Escape cancels." = "Press a letter, number or punctuation key with Control, Option or Command. Escape cancels.";
+"While SI is selected, the shortcut toggles English mode for the current app and saves the choice for the entire app." = "While SI is selected, the shortcut toggles English mode for the current app and saves the choice for the entire app.";
+"Record English Mode Shortcut" = "Record English Mode Shortcut";
+"Tap Control, Option, Command or Shift, or press a letter, number or punctuation key with Control, Option or Command. Escape cancels." = "Tap Control, Option, Command or Shift, or press a letter, number or punctuation key with Control, Option or Command. Escape cancels.";
 
 // Personal phrases and local learning
 "Retry Sentence Learning" = "Retry Sentence Learning";
@@ -425,19 +422,22 @@
 "App data changed. Refresh before deleting an entry." = "App data changed. Refresh before deleting an entry.";
 "The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings." = "The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings.";
 
-// Input-area Direct Input memory
+// English mode and automatic input-area memory
+"Tap and release the modifier key on its own. Long holds, key combinations and mouse actions do not switch modes." = "Tap and release the modifier key on its own. Long holds, key combinations and mouse actions do not switch modes.";
+"About Automatic Memory" = "About Automatic Memory";
+"Type English directly without candidates or automatic conversion." = "Type English directly without candidates or automatic conversion.";
 "Input Areas" = "Input Areas";
-"Remember Direct Input by Input Area" = "Remember Direct Input by Input Area";
-"Remember your shortcut choice for each input area and restore it when you return. Requires Accessibility permission." = "Remember your shortcut choice for each input area and restore it when you return. Requires Accessibility permission.";
+"Automatically Remember English Mode" = "Automatically Remember English Mode";
+"Remember your English mode choice for each input area and restore it when you return. Requires Accessibility permission." = "Remember your English mode choice for each input area and restore it when you return. Requires Accessibility permission.";
 "SI identifies input areas using application and control metadata, without reading their contents. Areas without a usable identity are remembered only while focused. Application-wide rules take priority." = "SI identifies input areas using application and control metadata, without reading their contents. Areas without a usable identity are remembered only while focused. Application-wide rules take priority.";
 "Allow Accessibility to remember input areas. SI does not request permission while typing." = "Allow Accessibility to remember input areas. SI does not request permission while typing.";
 "Remembered input areas: %ld" = "Remembered input areas: %ld";
 "Clear Remembered Input Areas…" = "Clear Remembered Input Areas…";
 "Up to 1,000 input areas are remembered on this Mac; the oldest saved choice is replaced at capacity. Turning this switch off keeps saved choices and restores the application-wide shortcut." = "Up to 1,000 input areas are remembered on this Mac; the oldest saved choice is replaced at capacity. Turning this switch off keeps saved choices and restores the application-wide shortcut.";
-"While SI is selected, the shortcut toggles Direct Input for the focused input area. For apps forced to Direct Input, change the application rule first." = "While SI is selected, the shortcut toggles Direct Input for the focused input area. For apps forced to Direct Input, change the application rule first.";
-"Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. Application rules apply to every input area and take priority over remembered choices." = "Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. Application rules apply to every input area and take priority over remembered choices.";
+"While SI is selected, the shortcut toggles English mode for the focused input area. If the app is set to English mode, the shortcut also turns off that application rule." = "While SI is selected, the shortcut toggles English mode for the focused input area. If the app is set to English mode, the shortcut also turns off that application rule.";
+"Use English mode throughout selected apps, including every browser tab or editor pane. Application rules take priority over automatically remembered choices." = "Use English mode throughout selected apps, including every browser tab or editor pane. Application rules take priority over automatically remembered choices.";
 "Clear Remembered Input Areas?" = "Clear Remembered Input Areas?";
-"This removes all remembered input-area choices. Application-wide Direct Input rules are kept." = "This removes all remembered input-area choices. Application-wide Direct Input rules are kept.";
+"This removes all remembered input-area choices. Application-wide English Mode rules are kept." = "This removes all remembered input-area choices. Application-wide English Mode rules are kept.";
 
 // Debug-only AX export
 "Export Current App AX Data…" = "Export Current App AX Data…";

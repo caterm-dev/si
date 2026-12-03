@@ -15,7 +15,7 @@ struct InputHistorySection: View {
                     .disabled(history.isLoading || history.isClearing)
             }
             Divider()
-            Text("Off by default and independent of Personal Learning. History can contain private text, including original English input and personal phrases. Secure input and direct-input apps are excluded. Text typed outside SI is not captured. Stored history is not encrypted; other software running as you and backups may access it.")
+            Text("Off by default and independent of Personal Learning. History can contain private text, including original English input and personal phrases. Secure input and apps in English mode are excluded. Text typed outside SI is not captured. Stored history is not encrypted; other software running as you and backups may access it.")
                 .font(.callout).foregroundStyle(.secondary)
         }
         SettingsGroup("Saved Data") {

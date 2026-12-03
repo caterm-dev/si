@@ -11,7 +11,6 @@ final class LanguageSettings {
         CandidateEngine.prepareRankingModel(enabled: $0, useLargeModel: $1)
     })
     static let punctuationKey = "typing.punctuationBehavior"
-    static let punctuationCandidatesKey = "typing.punctuationCandidates"
     static let pinyinCorrectionKey = "typing.pinyinCorrection"
     static let largeModelKey = "typing.useLargeModel"
     static let localModelRankingKey = "typing.localModelRanking"
@@ -61,6 +60,8 @@ final class LanguageSettings {
     func controlInputContextDidChange() { configurationGeneration &+= 1 }
     var directInputShortcut: DirectInputShortcut {
         didSet {
+            guard directInputShortcut != oldValue else { return }
+            configurationGeneration &+= 1
             if let data = try? JSONEncoder().encode(directInputShortcut) {
                 defaults.set(data, forKey: Self.directInputShortcutKey)
             }
@@ -117,13 +118,6 @@ final class LanguageSettings {
         }
     }
 
-    var punctuationCandidatesEnabled: Bool {
-        didSet {
-            defaults.set(punctuationCandidatesEnabled, forKey: Self.punctuationCandidatesKey)
-            if oldValue != punctuationCandidatesEnabled { configurationGeneration &+= 1 }
-        }
-    }
-
     var punctuationBehavior: PunctuationBehavior {
         didSet {
             defaults.set(punctuationBehavior.rawValue, forKey: Self.punctuationKey)
@@ -163,7 +157,8 @@ final class LanguageSettings {
             Self.localModelRankingKey: true,
         ])
         for key in ["typing.aiComparison", "typing.aiContext", "typing.aiWeight",
-                    "development.kenLMRanking", "development.fullCoverageFirst", "typing.automaticConfirmation"] {
+                    "development.kenLMRanking", "development.fullCoverageFirst", "typing.automaticConfirmation",
+                    "typing.punctuationCandidates"] {
             defaults.removeObject(forKey: key)
         }
         // Both legacy enabled modes map to the single switch.
@@ -171,11 +166,10 @@ final class LanguageSettings {
         pinyinCorrectionEnabled = savedCorrection == 1 || savedCorrection == 2
         useLargeModel = defaults.bool(forKey: Self.largeModelKey)
         localModelRankingEnabled = defaults.bool(forKey: Self.localModelRankingKey)
-        punctuationCandidatesEnabled = defaults.bool(forKey: Self.punctuationCandidatesKey)
         if let saved = defaults.string(forKey: Self.punctuationKey) {
-            punctuationBehavior = PunctuationBehavior(rawValue: saved) ?? .asTyped
+            punctuationBehavior = PunctuationBehavior(rawValue: saved) ?? .smart
         } else {
-            punctuationBehavior = .asTyped
+            punctuationBehavior = .smart
         }
     }
 }

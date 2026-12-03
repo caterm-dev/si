@@ -4,7 +4,6 @@ import Foundation
 enum SettingsPage: Hashable {
     case typing
     case aiCompletion
-    case directInput
     case phrases
     case learning
     case appLearning
@@ -14,7 +13,7 @@ enum SettingsPage: Hashable {
     case about
 
     static let groups: [(title: String, pages: [Self])] = [
-        ("Input", [.typing, .aiCompletion, .directInput]),
+        ("Input", [.typing, .aiCompletion]),
         ("Personal Data", [.phrases, .learning, .appLearning, .inputHistory]),
         ("Appearance", [.interface]),
         ("System", [.permissions, .about])
@@ -24,7 +23,6 @@ enum SettingsPage: Hashable {
         switch self {
         case .typing: "Typing"
         case .aiCompletion: "AI Completion"
-        case .directInput: "Direct Input"
         case .phrases: "Personal Phrases"
         case .learning: "Personal Learning"
         case .appLearning: "App Learning"
@@ -37,7 +35,6 @@ enum SettingsPage: Hashable {
 
     var sidebarTitle: String {
         switch self {
-        case .directInput: "Direct Input"
         case .permissions: "Permissions"
         default: title
         }
@@ -47,7 +44,6 @@ enum SettingsPage: Hashable {
         switch self {
         case .typing: "keyboard"
         case .aiCompletion: "sparkles.rectangle.stack"
-        case .directInput: "macwindow"
         case .phrases: "text.badge.plus"
         case .learning: "sparkles"
         case .appLearning: "app.connected.to.app.below.fill"
@@ -69,10 +65,11 @@ enum SettingsPage: Hashable {
         switch self {
         case .typing:
             ["Local model ranking", "Use large ranking model",
-             "Show punctuation candidates", "Punctuation during composition"] + PunctuationBehavior.allCases.map(\.displayName)
+             "Punctuation during composition",
+             "English Mode", "English Mode by Application", "Configure Applications…", "Applications", "Terminal",
+             "English Mode Shortcut", "Record Shortcut…", "Automatically Remember English Mode",
+             "Accessibility", "Clear Remembered Input Areas…"] + PunctuationBehavior.allCases.map(\.displayName)
         case .aiCompletion: ["Enable AI Completion", "Codex CLI", "Claude Code", "OpenAI API Key", "Accessibility"]
-        case .directInput: ["Manage Direct Input…", "Applications", "Terminal", "Toggle Direct Input Shortcut", "Record Shortcut…",
-                            "Remember Direct Input by Input Area", "Accessibility", "Clear Remembered Input Areas…"]
         case .phrases: ["Add Phrase…", "Edit", "Delete", "Delete All…", "Frequency", "user.silex"]
         case .learning: ["Manage Learning Data…", "Clear Personal Learning Data…"]
         case .appLearning: ["Enable App Learning", "Accessibility", "Saved App Data", "Clear All App Learning Data…"]

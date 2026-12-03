@@ -12,6 +12,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private weak var candidateClient: (any IMKTextInput)?
     private var selection = CandidateSelection()
     private var markedTextState = MarkedTextState()
+    private var chinesePunctuation = ChinesePunctuation()
     private var presentationRevision: UInt64 = 0
     private var candidatePlacementRevision: UInt64 = 0
     private var explicitlyNavigated = false
@@ -38,6 +39,16 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private var memoryLanguageGeneration: UInt64?
     private var sessionContextGeneration: UInt64 = 0
     private var keyEventGeneration: UInt64 = 0
+    private var modifierTap = ModifierTap()
+    private weak var modifierTapClient: AnyObject?
+    private var modifierTapSettingsGeneration: UInt64?
+
+    // These are the same main-thread IMK UI callbacks as handle(_:client:).
+    nonisolated override func recognizedEvents(_ sender: Any!) -> Int {
+        Int(NSEvent.EventTypeMask([.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown,
+                                  .otherMouseDown, .leftMouseDragged, .rightMouseDragged,
+                                  .otherMouseDragged, .scrollWheel]).rawValue)
+    }
 
     private lazy var candidatePanel: CandidatePanel = {
         let panel = CandidatePanel()
@@ -92,23 +103,40 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     }
 
     private func handleOnMain(_ event: NSEvent!, client sender: Any!) -> Bool {
-        guard let event, event.type == .keyDown, let client = sender as? any IMKTextInput else { return false }
+        guard let event, let client = sender as? any IMKTextInput else {
+            modifierTap = ModifierTap()
+            return false
+        }
+        let settings = LanguageSettings.shared
+        if modifierTapClient !== client as AnyObject {
+            modifierTap = ModifierTap()
+            modifierTapClient = client as AnyObject
+        }
+        if modifierTapSettingsGeneration != settings.configurationGeneration || IsSecureEventInputEnabled() {
+            modifierTap.cancel()
+            modifierTapSettingsGeneration = settings.configurationGeneration
+        }
+        let isKeyboardEvent = [.keyDown, .keyUp, .flagsChanged].contains(event.type)
+        let tapped = !IsSecureEventInputEnabled() && modifierTap.handle(type: event.type,
+            keyCode: isKeyboardEvent ? event.keyCode : 0, modifiers: event.modifierFlags,
+            timestamp: event.timestamp, shortcut: settings.directInputShortcut, mouseButtons: NSEvent.pressedMouseButtons)
+        if event.type == .flagsChanged {
+            if tapped { _ = toggleEnglishMode(for: client) }
+            // Modifier presses and releases always remain available to the host.
+            return false
+        }
+        if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
+            handleCompositionClick(event, client: client)
+            return false
+        }
+        guard event.type == .keyDown else { return false }
         AppLearningContext.shared.update(client)
         keyEventGeneration &+= 1
         let keyGeneration = keyEventGeneration
         // Check before the passthrough guard so the shortcut can restore conversion too.
-        if LanguageSettings.shared.directInputShortcut.matches(keyCode: event.keyCode, modifiers: event.modifierFlags),
+        if settings.directInputShortcut.matches(keyCode: event.keyCode, modifiers: event.modifierFlags),
            !IsSecureEventInputEnabled(), let identifier = client.bundleIdentifier(), !identifier.isEmpty {
-            if !event.isARepeat {
-                prepareApplicationMemory(for: client)
-                if LanguageSettings.shared.rememberControlInput {
-                    if !LanguageSettings.shared.usesPassthrough(in: identifier) { ControlInputFocus.shared.toggle() }
-                } else {
-                    LanguageSettings.shared.togglePassthrough(for: identifier)
-                }
-                _ = configureSession(for: client)
-                session.breakContext()
-            }
+            if !event.isARepeat { _ = toggleEnglishMode(for: client) }
             return true
         }
         candidatePanel.claimPresentation()
@@ -199,10 +227,11 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             return append(text, to: client)
         }
         let punctuation = LanguageSettings.shared.punctuationBehavior
-        if session.buffer.isEmpty, LanguageSettings.shared.punctuationCandidatesEnabled,
-           !LanguageSettings.shared.enabledLanguages.isEmpty,
-           PunctuationCandidates.recognizes(text) {
-            return append(text, to: client)
+        if session.buffer.isEmpty, !IsSecureEventInputEnabled(),
+           let replacement = chinesePunctuation.replacement(for: text) {
+            session.breakContext()
+            insert(replacement, into: client)
+            return true
         }
         if !session.buffer.isEmpty, CompositionBoundary.keepsInComposition(text: text, behavior: punctuation) {
             session.append(text)
@@ -214,7 +243,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         }
         let selected = currentCandidate
         let boundary = CompositionBoundary.resolve(text: text, selected: selected, explicitlySelected: explicitlyNavigated,
-                                                   behavior: punctuation)
+                                                   behavior: punctuation, punctuation: &chinesePunctuation)
         if let candidate = boundary.candidate {
             let commit = session.commitResult(candidate, reason: .passthrough)
             apply(commit, suffix: boundary.replacement ?? "", to: client)
@@ -228,6 +257,41 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         }
         commitLiteral(to: client)
         return false
+    }
+
+    @discardableResult
+    private func toggleEnglishMode(for client: any IMKTextInput) -> Bool {
+        guard !IsSecureEventInputEnabled(), let identifier = client.bundleIdentifier(), !identifier.isEmpty,
+              (self.client() as AnyObject?) === (client as AnyObject) else { return false }
+        keyEventGeneration &+= 1
+        modifierTap.cancel()
+        prepareApplicationMemory(for: client)
+        if LanguageSettings.shared.rememberControlInput {
+            ControlInputFocus.shared.toggle()
+        } else {
+            LanguageSettings.shared.togglePassthrough(for: identifier)
+        }
+        _ = configureSession(for: client)
+        session.breakContext()
+        return true
+    }
+
+    /// Expanding recognizedEvents disables IMK's default outside-marked-text click commit.
+    /// Reproduce that behavior without consuming the click or reading field contents.
+    private func handleCompositionClick(_ event: NSEvent, client: any IMKTextInput) {
+        guard !session.buffer.isEmpty, !IsSecureEventInputEnabled(), configureSession(for: client) else { return }
+        let revision = presentationRevision
+        let generation = keyEventGeneration
+        let configuration = LanguageSettings.shared.configurationGeneration
+        let point = event.window?.convertPoint(toScreen: event.locationInWindow) ?? event.locationInWindow
+        var inside = ObjCBool(false)
+        let index = client.characterIndex(for: point, tracking: Int(kIMKNearestBoundaryMode), inMarkedRange: &inside)
+        guard index != NSNotFound, index >= 0, !inside.boolValue,
+              revision == presentationRevision, generation == keyEventGeneration,
+              configuration == LanguageSettings.shared.configurationGeneration,
+              (self.client() as AnyObject?) === (client as AnyObject),
+              !IsSecureEventInputEnabled(), !ControlInputFocus.shared.usesDirectInput(in: applicationID) else { return }
+        commitLiteral(to: client)
     }
 
     private func append(_ text: String, to client: any IMKTextInput) -> Bool {
@@ -374,7 +438,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                           configurationGeneration: languages.configurationGeneration,
                           applicationMemory: memory,
                           compositionLearningEnabled: !secureInput,
-                          punctuationCandidatesEnabled: languages.punctuationCandidatesEnabled,
+                          punctuationCandidatesEnabled: false,
                           pinyinCorrectionMode: languages.pinyinCorrectionEnabled && !secureInput ? .conservative : .off,
                           rerankingEnabled: languages.localModelRankingEnabled && !secureInput,
                           useLargeModel: languages.useLargeModel)
@@ -383,6 +447,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     }
 
     private func stopConversionForDirectInput(in client: any IMKTextInput) {
+        chinesePunctuation = ChinesePunctuation()
         candidateWorker.cancel()
         presentationRevision &+= 1
         invalidateAICompletion()
@@ -401,10 +466,13 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private func prepareApplicationMemory(for client: any IMKTextInput) {
         let sameClient = memoryClient.map { ($0 as AnyObject) === (client as AnyObject) } ?? false
         if !sameClient {
+            chinesePunctuation = ChinesePunctuation()
             ControlInputFocus.shared.bind(client: client as AnyObject, application: client.bundleIdentifier()) { [weak self, weak clientObject = client as AnyObject] changed in
                 guard let self, let client = clientObject as? any IMKTextInput,
                       (self.client() as AnyObject?) === (client as AnyObject) else { return }
                 if changed {
+                    self.modifierTap = ModifierTap()
+                    self.chinesePunctuation = ChinesePunctuation()
                     // A confirmed AX field change can reuse an IMK client. Never insert old spelling into the new field.
                     self.candidateWorker.cancel()
                     self.presentationRevision &+= 1
@@ -553,6 +621,8 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     nonisolated override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
         MainActor.assumeIsolated {
+            modifierTap = ModifierTap()
+            modifierTapClient = nil
             if let client = client() { AppLearningContext.shared.update(client) }
             presentationRevision &+= 1
             invalidateAICompletion()
@@ -570,6 +640,8 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     nonisolated override func deactivateServer(_ sender: Any!) {
         commitComposition(sender)
         MainActor.assumeIsolated {
+            modifierTap = ModifierTap()
+            modifierTapClient = nil
             AppLearningContext.shared.clear(client())
             ControlInputFocus.shared.unbind(client: client() as AnyObject?)
             presentationRevision &+= 1

@@ -14,8 +14,6 @@ struct SettingsDetail: View {
             TypingSettingsPage(settings: settings)
         case .aiCompletion:
             AICompletionSettingsPage()
-        case .directInput:
-            ApplicationPassthroughSection(settings: settings)
         case .phrases:
             UserDictionarySection(dictionary: sentenceLearning)
         case .learning:

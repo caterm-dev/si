@@ -26,8 +26,8 @@ struct ApplicationPassthroughView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Direct Input by Application").font(.title2.bold())
-            Text("Turn on direct input for apps where you want keys to pass through unchanged. This applies to the entire app, including every browser tab or editor pane.")
+            Text("English Mode by Application").font(.title2.bold())
+            Text("Turn on English mode for apps where you want keys to pass through unchanged. This applies to the entire app, including every browser tab or editor pane.")
                 .foregroundStyle(.secondary)
             TextField("Search applications", text: $search).textFieldStyle(.roundedBorder)
             List(visibleApplications) { application in

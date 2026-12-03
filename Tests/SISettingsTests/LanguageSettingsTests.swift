@@ -162,26 +162,23 @@ struct LanguageSettingsTests {
         #expect(settings.passthroughApplications.isEmpty)
     }
 
-    @Test func punctuationCandidatesDefaultOffAndPersistIndependently() throws {
+    @Test(arguments: [false, true])
+    func retiredPunctuationCandidatesAreRemovedWithoutChangingSavedPolicyOrConsent(enabled: Bool) throws {
         let name = "SI.PunctuationCandidateSettingsTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
-        let settings = LanguageSettings(defaults: defaults)
-        #expect(!settings.punctuationCandidatesEnabled)
-        settings.punctuationBehavior = .smart
-        #expect(!settings.punctuationCandidatesEnabled)
-        settings.punctuationCandidatesEnabled = true
-        let generation = settings.configurationGeneration
-        let restarted = LanguageSettings(defaults: defaults)
-        #expect(restarted.punctuationCandidatesEnabled)
-        #expect(restarted.punctuationBehavior == .smart && restarted.enabledLanguages == [.english, .simplifiedChinese])
-        settings.punctuationCandidatesEnabled = false
-        settings.punctuationCandidatesEnabled = true
-        #expect(settings.configurationGeneration == generation + 2)
-        settings.punctuationCandidatesEnabled = false
-        #expect(!LanguageSettings(defaults: defaults).punctuationCandidatesEnabled)
-        let appMemory = ApplicationMemorySettings(defaults: defaults, isPreview: true)
-        #expect(!appMemory.vocabularyEnabled)
+        defaults.set(enabled, forKey: "typing.punctuationCandidates")
+        defaults.set("asTyped", forKey: LanguageSettings.punctuationKey)
+        defaults.set(enabled, forKey: "applicationMemory.vocabularyEnabled")
+        defaults.set(enabled, forKey: "inputHistory.enabled")
+        for _ in 0..<2 {
+            let settings = LanguageSettings(defaults: defaults)
+            #expect(defaults.object(forKey: "typing.punctuationCandidates") == nil)
+            #expect(settings.punctuationBehavior == .asTyped)
+            #expect(settings.enabledLanguages == [.english, .simplifiedChinese])
+            #expect(defaults.bool(forKey: "applicationMemory.vocabularyEnabled") == enabled)
+            #expect(defaults.bool(forKey: "inputHistory.enabled") == enabled)
+        }
     }
 
     @Test func retiredAutomaticConfirmationPreferenceIsRemovedWithoutChangingConsent() throws {
@@ -203,12 +200,12 @@ struct LanguageSettingsTests {
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = LanguageSettings(defaults: defaults)
-        #expect(settings.punctuationBehavior == .asTyped)
-        settings.punctuationBehavior = .smart
+        #expect(settings.punctuationBehavior == .smart)
+        settings.punctuationBehavior = .confirmCandidate
         let restarted = LanguageSettings(defaults: defaults)
-        #expect(restarted.punctuationBehavior == .smart)
+        #expect(restarted.punctuationBehavior == .confirmCandidate)
         #expect(restarted.enabledLanguages == [.english, .simplifiedChinese])
         defaults.set("unknown-future-value", forKey: LanguageSettings.punctuationKey)
-        #expect(LanguageSettings(defaults: defaults).punctuationBehavior == .asTyped)
+        #expect(LanguageSettings(defaults: defaults).punctuationBehavior == .smart)
     }
 }

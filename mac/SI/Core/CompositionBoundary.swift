@@ -33,6 +33,16 @@ public enum CompositionBoundary {
                                   replacement: behavior == .smart && chineseEnding ? chinese[text] : nil)
     }
 
+    /// Native direct punctuation shares quote state with eligible composition confirmations.
+    public static func resolve(text: String, selected: InputCandidate?, explicitlySelected: Bool,
+                               behavior: PunctuationBehavior, punctuation: inout ChinesePunctuation) -> BoundaryResolution {
+        let boundary = resolve(text: text, selected: selected, explicitlySelected: explicitlySelected, behavior: behavior)
+        guard behavior == .smart, let candidate = boundary.candidate,
+              prefersChinesePunctuation(candidate) else { return boundary }
+        return BoundaryResolution(candidate: candidate,
+                                  replacement: boundary.replacement ?? punctuation.replacement(for: text))
+    }
+
     private static func prefersChinesePunctuation(_ candidate: InputCandidate) -> Bool {
         guard candidate.language == .simplifiedChinese else { return false }
         for scalar in candidate.text.unicodeScalars.reversed() {

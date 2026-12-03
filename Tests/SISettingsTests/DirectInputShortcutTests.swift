@@ -5,8 +5,14 @@ import Testing
 
 @MainActor
 struct DirectInputShortcutTests {
-    @Test func defaultRequiresExactModifiersAndIgnoresCapsLock() {
-        let shortcut = DirectInputShortcut.default
+    @Test func defaultIsASingleControlTapAndOldCombinationsRemainValid() {
+        #expect(DirectInputShortcut.default.isValid)
+        #expect(DirectInputShortcut.default.singleModifier == .control)
+        #expect(DirectInputShortcut.default.displayName == "Control")
+        #expect(!DirectInputShortcut.default.matches(keyCode: 59, modifiers: .control))
+        let shortcut = DirectInputShortcut(keyCode: 34,
+            modifiers: NSEvent.ModifierFlags([.control, .shift]).rawValue, keyLabel: "I")
+        #expect(shortcut.isValid)
         #expect(shortcut.matches(keyCode: 34, modifiers: [.control, .shift]))
         #expect(shortcut.matches(keyCode: 34, modifiers: [.control, .shift, .capsLock]))
         #expect(!shortcut.matches(keyCode: 34, modifiers: [.control]))
@@ -55,6 +61,27 @@ struct DirectInputShortcutTests {
         #expect(DirectInputShortcut.recording(try event(40, "k", [.control], repeat: true)) == nil)
         let shortcut = try #require(DirectInputShortcut.recording(try event(40, "k", [.control, .shift])))
         #expect(shortcut.matches(keyCode: 40, modifiers: [.control, .shift]))
+    }
+
+    @Test func modifierChoicesRoundTripAndExistingShortcutsAreNotOverwritten() throws {
+        let suite = "SI.ModifierShortcutTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = LanguageSettings(defaults: defaults)
+        for code: UInt16 in [59, 62, 58, 61, 55, 54, 56, 60] {
+            let shortcut = try #require(DirectInputShortcut.singleModifierShortcut(keyCode: code))
+            #expect(shortcut.isValid)
+            settings.directInputShortcut = shortcut
+            #expect(LanguageSettings(defaults: defaults).directInputShortcut == shortcut)
+        }
+        #expect(DirectInputShortcut.singleModifierShortcut(keyCode: 57) == nil)
+        let old = DirectInputShortcut(keyCode: 34,
+            modifiers: NSEvent.ModifierFlags([.control, .shift]).rawValue, keyLabel: "I")
+        defaults.set(try JSONEncoder().encode(old), forKey: LanguageSettings.directInputShortcutKey)
+        #expect(LanguageSettings(defaults: defaults).directInputShortcut == old)
+        let generation = settings.configurationGeneration
+        settings.directInputShortcut = .default
+        #expect(settings.configurationGeneration > generation)
     }
 
     @Test func malformedStoredShortcutFallsBackToDefault() throws {

@@ -148,9 +148,60 @@ struct ControlInputFocusTests {
         f.settings.setPassthrough(true, for: "org.example.editor")
         #expect(f.focus.usesDirectInput(in: "org.example.editor"))
         f.focus.toggle()
-        #expect(f.settings.usesPassthrough(in: "org.example.editor"))
+        await f.waitForRead(5)
+        await f.gate.finish(4, b)
+        await f.waitForChange(5)
+        #expect(!f.settings.usesPassthrough(in: "org.example.editor"))
+        #expect(!f.focus.usesDirectInput(in: "org.example.editor"))
         #expect(f.settings.controlInputKeys == [keyA])
         await f.focus.stop()
+    }
+
+    @Test func appEnglishModeCanSwitchBackEvenWhenTheAreaAlsoRemembersEnglish() async throws {
+        let suite = "SI.ControlFocusAppToggleTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let f = ControlInputFocusFixture(defaults: defaults)
+        f.settings.setControlPassthrough(true, key: keyA)
+        f.settings.setPassthrough(true, for: "org.example.editor")
+        f.bind()
+        await f.waitForRead(1)
+        let area = ControlInputSnapshot(instance: UUID(), key: keyA)
+        await f.gate.finish(0, area)
+        await f.waitForChange(1)
+        #expect(f.focus.usesDirectInput(in: "org.example.editor"))
+        f.focus.toggle()
+        await f.waitForRead(2)
+        await f.gate.finish(1, area)
+        await f.waitForChange(2)
+        #expect(!f.focus.usesDirectInput(in: "org.example.editor"))
+        let restored = LanguageSettings(defaults: defaults)
+        #expect(!restored.usesPassthrough(in: "org.example.editor"))
+        #expect(!restored.usesControlPassthrough(key: keyA))
+        #expect(restored.rememberControlInput)
+        #expect(!defaults.bool(forKey: "inputHistory.enabled"))
+        await f.focus.stop()
+    }
+
+    @Test func aNewAppRuleRejectsAnOlderPendingShortcutChoice() async throws {
+        let suite = "SI.ControlFocusNewerAppRuleTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let f = ControlInputFocusFixture(defaults: defaults)
+        f.settings.setControlPassthrough(true, key: keyA)
+        f.settings.setPassthrough(true, for: "org.example.editor")
+        f.bind()
+        await f.waitForRead(1)
+        let area = ControlInputSnapshot(instance: UUID(), key: keyA)
+        await f.gate.finish(0, area)
+        await f.waitForChange(1)
+        f.focus.toggle()
+        await f.waitForRead(2)
+        f.settings.setPassthrough(true, for: "org.example.editor")
+        await f.gate.finish(1, area)
+        await f.focus.stop()
+        #expect(f.settings.usesPassthrough(in: "org.example.editor"))
+        #expect(f.settings.usesControlPassthrough(key: keyA))
     }
 
     @Test func clearDisableAndPermissionLossRejectPendingShortcutWrites() async throws {
