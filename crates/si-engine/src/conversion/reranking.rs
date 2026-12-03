@@ -41,7 +41,12 @@ impl SmallReranker {
         self.config.model_candidate_token_limit * 4
     }
 
-    /// Score a supplied model pool with the same adjustments used by conversion.
+    /// Bound a resolved pool/fallback adjustment without changing shared text scores.
+    pub(super) fn candidate_bonus(&self, bonus: f64, language: CandidateLanguage) -> f64 {
+        language_adjustment(bonus, language, self.config)
+    }
+
+    /// Score a text-only pool before conversion applies each candidate's language cap.
     pub fn bonuses(&self, context: &str, texts: &[&str]) -> Option<Vec<f64>> {
         if self.config.model_score_weight == 0.0 {
             return Some(vec![0.0; texts.len()]);
@@ -155,6 +160,14 @@ impl SmallReranker {
     }
 }
 
+fn language_adjustment(bonus: f64, language: CandidateLanguage, config: RerankerConfig) -> f64 {
+    if language == CandidateLanguage::English {
+        bonus.max(-config.model_score_weight * config.model_english_score_gap_limit_bits)
+    } else {
+        bonus
+    }
+}
+
 pub(super) fn eligible(
     personal: bool,
     verbatim: bool,
@@ -215,8 +228,42 @@ fn bounded_adjustments(scores: &[f64], weight: f64, limit: f64) -> Option<Vec<f6
 
 #[cfg(test)]
 mod tests {
-    use super::{SmallReranker, relative_adjustments, sentence_adjustments};
+    use super::{SmallReranker, language_adjustment, relative_adjustments, sentence_adjustments};
+    use crate::CandidateLanguage;
     use crate::resources::RerankerConfig;
+
+    #[test]
+    fn english_gap_cap_preserves_smaller_penalties_and_other_language_adjustments() {
+        let config = RerankerConfig::default();
+        for (bonus, expected) in [(0.0, 0.0), (-1.6, -1.6), (-6.4, -3.2)] {
+            assert_eq!(
+                language_adjustment(bonus, CandidateLanguage::English, config),
+                expected
+            );
+            for language in [
+                CandidateLanguage::Chinese,
+                CandidateLanguage::Mixed,
+                CandidateLanguage::Literal,
+            ] {
+                assert_eq!(language_adjustment(bonus, language, config), bonus);
+            }
+        }
+        for (weight, cap, expected) in [(0.5, 2.0, -1.0), (0.8, 0.0, 0.0), (0.8, 32.0, -6.4)] {
+            let custom = RerankerConfig {
+                model_score_weight: weight,
+                model_english_score_gap_limit_bits: cap,
+                ..config
+            };
+            assert_eq!(
+                language_adjustment(-6.4, CandidateLanguage::English, custom),
+                expected
+            );
+            assert_eq!(
+                language_adjustment(0.0, CandidateLanguage::English, custom),
+                0.0
+            );
+        }
+    }
 
     #[test]
     fn cached_unconditional_scores_follow_exact_text_and_never_wait_for_the_cache() {

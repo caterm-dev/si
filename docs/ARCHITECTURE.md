@@ -355,6 +355,14 @@ whole results receive the lowest pool adjustment, including completions,
 corrections and over-budget outputs. Identical output text reuses an already
 computed adjustment. Prefixes, literals, personal phrases and verbatim paths
 stay exempt; missing/failed model scoring leaves all statistical results intact.
+Before storing each ordinary whole candidate's adjustment, Rust applies the
+additional `model_english_score_gap_limit_bits` bound only to pure-English
+candidate identities. Its default of 4 caps their weighted penalty at 3.2 bits
+with the default 0.8 weight, in contextual and BOS modes, including worst-pool
+fallbacks. Chinese and mixed candidates retain the general branch limit.
+Identical output text shares inference before this language-specific bound;
+output bytes and lexical/context evidence stay unchanged. A smaller general
+cap still applies, and zero English cap removes only English penalties.
 Final ordering re-sorts every result under the existing span and preference policy.
 A model-owned 4,096-entry exact-string LRU holds only unconditional log scores,
 never host context or typed source. Locks are short and nonblocking; inference
@@ -415,7 +423,10 @@ state. Supply `engine.local_model_ranking` separately to
 to use embedded defaults. No settings are read from disk during conversion.
 
 Each supplied engine section requires its documented keys. Missing whole
-sections inherit embedded defaults. Integer and finite floating-point ranges,
+sections inherit embedded defaults. The English gap cap accepts 0..32 bits
+and defaults to 4.
+Older supplied ranking sections without that key inherit its bundled default.
+Existing required keys remain required. Integer and finite floating-point ranges,
 duplicate/unknown fields and sections, and the preview/full and higher-recall/
 conservative relationships are validated before an engine is constructed.
 Scoring priors stay positive, base gram rewards are capped at 0..32 bits with
@@ -448,6 +459,14 @@ context with a null pointer and an available empty prefix with a nonnull pointer
 and zero UTF-8 bytes. Rust's `convert_with_options` uses `Option<&str>`;
 `convert_with_context` treats its string as available, including an empty string.
 The snapshot is transient and local.
+
+Context freshness and key ownership are checked separately. A presentation-only
+revision during the host read discards the context but lets the current key start
+composition. Key/client/context generations, exact source spelling, caret,
+configuration, presentation ownership and secure/direct-input state still guard
+continuation. A nested key, commit or focus change cannot append the obsolete
+letter or restore an old prefix remainder. The last client check is followed by
+a local presentation-revision check before applying captured context.
 
 Rust selects the fragment after the last explicit sentence/fragment delimiter,
 using the same source-aware classification as base ingestion before lexical
@@ -997,14 +1016,15 @@ Each nonactivating `CandidatePanel` also applies the preference explicitly and l
 ## Composition state and presentation scores
 
 `InputSession` owns the buffer, character-aware caret and candidates for each
-client. The app uses synchronous generation. Every edit runs full conversion
-before returning to the controller. The marked
-spelling and candidate window then update from the same completed result.
-The window immediately selects its first candidate and enables its controls.
-Space, digits, mouse actions and navigation use that displayed list. Prefixes
-consume validated source boundaries and keep the exact remainder editable.
-The core retains deferred request and narrow-preview APIs for offline fixtures.
-The app uses the synchronous path for edits and reconfiguration.
+client. The app uses deferred generation on a cancellable client-local worker.
+Edits update marked spelling immediately while old candidate controls remain
+disabled until current results arrive. Pending marked text retains display-only
+segmentation cuts in unchanged source prefixes and suffixes, rebasing suffix
+positions after edits. New preview/final results replace those provisional cuts.
+These cuts never restore old candidates or change the source buffer, confirmation
+evidence or committed bytes. Explicit candidate actions can resolve current work
+synchronously. Prefixes consume validated source boundaries and keep the exact
+remainder editable.
 
 Swift combines Rust's lexical scores with eligible preferences and
 preceding-field context. The input window uses that statistical order in
@@ -1102,7 +1122,7 @@ Vocabulary retains at most 5,000 records; capacity eviction removes least recent
 
 ### Sentence learning
 
-Sentence Learning uses one before/after comparison per passed-through Return or Command–Return. After checking for marked text, the controller proposes a fixed range of 2,048 UTF-16 units starting at offset zero. It accepts a valid clamped response from the active `IMKTextInput` client or uses the attributed substring API if the actual-range API is unavailable. If the request fails, SI can use the former Sentence History read from field start to the caret within the same limit. SI holds the snapshot in memory, then reads the same client after 500 ms or before processing the next key. Activation and deactivation resolve a pending snapshot without reading from a different client. If the second snapshot contains the first as a literal substring, learning is skipped. An empty, replaced, unavailable or no-longer-focused field uses the earlier snapshot. InputMethodKit does not report completion of the host action, so the readback timing is a heuristic. Secure/direct input and storage or configuration changes can invalidate a pending comparison.
+Sentence Learning immediately queues one field snapshot per passed-through Return or Command–Return. After checking for marked text, the controller proposes a fixed range of 2,048 UTF-16 units starting at offset zero. It accepts a valid clamped response from the active `IMKTextInput` client or uses the attributed substring API if the actual-range API is unavailable. If the request fails, SI can use the available text from field start to the caret within the same limit. The controller revalidates the client, key/presentation revisions, settings and secure/direct-input state before enqueueing. It does not wait for the host action or read the field again. Return that inserts a newline also learns the snapshot, and repeated eligible Returns can count unchanged text again. Focus changes do not independently submit learning text.
 
 Return consumed during SI composition submits exact remaining spelling to the field. Individual candidate confirmations feed the independently enabled Personal Learning path. Sentence Learning observes the completed field at its Return boundary.
 
@@ -1184,6 +1204,14 @@ The local installer builds Release by default (`./scripts/install.sh Debug` expl
 
 `MarkedTextState` suppresses repeated host updates when the exact composition bytes and UTF-16 selection have not changed. Full candidate deliveries update the panel without restarting identical host marked text. Edits, caret movement and cancellation still send the required update; commit, deactivation and client changes clear the cache. Identical visible candidate identities retain their row views; unchanged row configurations avoid label/accessibility writes. Changed identities still replace rows so removed controls cannot confirm replacement text. For a visible panel, `CandidatePanel.fit` synchronously updates its size and row layout at the latest sampled composition anchor along with the new candidate text. Deferred placement resamples the inline start on every refresh; the intervening repaint no longer lays out new text in the old window width. An unresolved panel remains hidden until the composition start has usable geometry. Panel resizing finishes layout before display. These remove redundant refresh paths; automated state/view checks do not prove that a reported transient system window is eliminated.
 
+The same client-local state retains the last marked presentation while awaiting
+candidates. Only internal source cuts in exact, scalar-equal unchanged runs are
+reused; cuts through replaced text are discarded. Explicit apostrophes and source
+whitespace still suppress decorative spaces, and caret offsets are calculated
+from the resulting UTF-16 display. Fresh results, including literal-only results,
+replace provisional segmentation. Reset also clears it after cancellation,
+insertion (including prefix confirmation), deactivation or a client change.
+
 Inline spelling is sent as an `NSAttributedString` using `IMKInputController.mark(forStyle:at:)` with `kTSMHiliteConvertedText` over the full displayed UTF-16 range. This requests the system's thin, unselected underline instead of relying on a host's default attributes for a plain string. The style name does not confirm or convert the spelling: the existing `setMarkedText` selection, source buffer, display-only segmentation and `insertText` confirmation boundary remain unchanged. SI does not override the host's font, text color or background. Host autocomplete and exact native appearance still require integration checks.
 
 Candidate panels additionally share one weak main-actor visibility owner. Activation or a current key event claims that owner and hides the previous panel; result delivery, timers, mouse callbacks and panel rendering cannot reclaim it. A late old-client deactivation cannot release a new client's owner. This shares only presentation ownership, never composition buffers or selection. The `activateServer:` override uses the existing main-thread IMK callback assumption, checked against the SDK declaration; actual callback ordering remains a native integration check. Per-controller presentation revisions reject work superseded by synchronous reentry during host marked-text, insertion and geometry calls.
@@ -1229,18 +1257,18 @@ never normalized, including when combining marks join across token boundaries.
 
 `InputCandidate.lexicalTokenCount` carries transient lexical evidence independently of identity, score and commit text. Deduplication preserves single-lexical-unit evidence when a stronger composed derivation shares an identity. `rankingScore`/`inputScore` retain base lexical scores; Swift resolves eligible learning/context records into transient statistical scores; Rust combines them with model and consumed-input coverage rewards. `InputSession.presentationScore` exposes the returned score or delegates its coverage calculation to Rust. Keeping coverage outside the decoders leaves same-span terminal/prefix beam selection and source/output alignment evidence unchanged. Prefix preferences retain their full capped bonus and never use pending spelling. Punctuation variants embed only the prefix's lexical/preferences score, so coverage is added once during their own merge. Exact personal pins retain their explicit override.
 
-The Rust presentation policy supplies a 27-choice ordinary budget including exact literal input, plus independently pageable generated exact Chinese dictionary characters. Spelling corrections, constructed sentences, multiword fragments and dictionary completions qualify only through the original first four ranked choices across Chinese, English and mixed candidates, subject to the shared output-length budget below and without statistical-leader reservations. A completion counts as constructed even with one lexical unit. At most nine exact word choices, including exact prefixes and explicit personal phrases, are retained in engine order. Chinese dictionary characters and punctuation do not consume this nine-word budget; mixed/verbatim spans do not qualify as ordinary word choices. Words already ranked in the leading four keep their own positions rather than causing lower sentences to be promoted. Every retained nonliteral candidate keeps engine order, with no language reservation; the literal remains last. Both layouts, number shortcuts and mouse actions use the same client-local shortlist. Base lexical scores, coverage rewards, search bounds, committed bytes and candidate identities are unchanged by this presentation restriction.
+The Rust presentation policy supplies a 27-choice ordinary budget including exact literal input, plus independently pageable generated exact Chinese dictionary characters. Spelling corrections, constructed sentences, multiword fragments and dictionary completions qualify only through the original first four ranked choices across Chinese, English and mixed candidates, regardless of output length and without statistical-leader reservations. A completion counts as constructed even with one lexical unit. At most nine exact word choices, including exact prefixes and explicit personal phrases, are retained in engine order. Chinese dictionary characters and punctuation do not consume this nine-word budget; mixed/verbatim spans do not qualify as ordinary word choices. Words already ranked in the leading four keep their own positions rather than causing lower sentences to be promoted. Every retained nonliteral candidate keeps engine order, with no language reservation; the literal remains last. Both layouts, number shortcuts and mouse actions use the same client-local shortlist. Base lexical scores, coverage rewards, search bounds, committed bytes and candidate identities are unchanged by this presentation restriction.
 
-The window uses one length-based constructed-result budget. Within the original
-four-choice head, the first non-word candidate determines the output length using
-nonwhitespace Unicode graphemes. Outputs below six characters allow four
-constructed choices, six allow three, seven/eight allow two, and nine or more
-allow one. Whole sentences, multiword prefixes, corrections and dictionary
-completions share that budget in incoming rank order, including single-entry
-completions. Exact words, explicit personal phrases and Chinese dictionary
-characters keep their existing rules. A word occupying a ranked-head position
-does not promote a lower constructed candidate. Original literal input remains
-last, and the full engine/Settings result set remains independently available.
+Constructed choices within the original four-choice head remain eligible
+regardless of output length, script or whitespace. The macOS layout measures
+actual candidate-button widths against the remaining screen width and reduces
+the page from six columns down to one before truncating an oversized single
+choice. Off-page candidates remain in the same client-local shortlist for paging
+and expansion; fitting never removes a candidate or changes its ranking or commit
+text. Exact words, explicit personal phrases and Chinese dictionary characters
+keep their existing rules. A word occupying a ranked-head position does not
+promote a lower constructed candidate. Original literal input remains last,
+and the full engine/Settings result set remains independently available.
 
 This policy inspects existing candidate metadata only. It adds no score-gap,
 word-frequency eligibility, contextual-support or completion-stem filters, and

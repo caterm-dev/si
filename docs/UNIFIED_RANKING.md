@@ -69,24 +69,19 @@ results; `--list full` retains the complete results. Platform adapters retain
 window layout, paging, selected indices, labels and event routing.
 See [candidate presentation](ARCHITECTURE.md#candidate-presentation).
 
-## Length-based sentence budget
+## Width-based window layout
 
-The first constructed candidate in the original four-choice head determines a
-single display budget from its nonwhitespace output grapheme count:
-
-| Output characters | Constructed candidate limit |
-| --- | --- |
-| Below 6 | 4 |
-| 6 | 3 |
-| 7–8 | 2 |
-| 9 or more | 1 |
-
-Whole sentences, multiword prefixes, spelling corrections and completions share
-this budget across enabled languages. Candidates keep their incoming order;
-removed slots do not promote lower constructed results. Exact word choices and
-Chinese dictionary characters retain their existing budgets, and literal input
-remains selectable. Full conversion and Settings previews keep all results.
-There is no window score-gap, relative-frequency or completion-stem rule.
+Whole sentences, multiword prefixes, spelling corrections and completions in the
+original four-choice head stay eligible regardless of output length or language.
+The macOS window measures the actual candidate buttons against the available
+screen width and reduces the page from six choices down to one before truncating
+an oversized single choice. Other choices stay selectable by paging or expansion,
+with the same ranking, identities and exact commit bytes. Layout does not remove
+candidates from the shortlist or promote lower constructed results.
+Exact word choices and Chinese dictionary characters retain their existing
+budgets, and literal input remains selectable. Full conversion and Settings
+previews keep all results. There is no window score-gap, relative-frequency,
+character-count or completion-stem rule.
 
 ## Verification
 

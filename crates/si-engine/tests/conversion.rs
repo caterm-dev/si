@@ -471,7 +471,7 @@ fn small_reranker_penalizes_unscored_completions_and_reuses_identical_scored_tex
         );
         let chinese = find(&rows, "你好", CandidateLanguage::Chinese, source.len());
         let english = find(&rows, "你好", CandidateLanguage::English, source.len());
-        assert_eq!(english.reranking_bonus, chinese.reranking_bonus);
+        assert_eq!(english.reranking_bonus, chinese.reranking_bonus.max(-3.2));
         let worst = rows
             .iter()
             .map(|row| row.reranking_bonus)
@@ -496,6 +496,89 @@ fn small_reranker_penalizes_unscored_completions_and_reuses_identical_scored_tex
             assert_eq!(row.source_boundaries, original.source_boundaries);
         }
     }
+    Ok(())
+}
+
+#[test]
+fn english_model_gap_cap_covers_scored_and_fallback_results_with_and_without_context()
+-> io::Result<()> {
+    let directory = Scratch::new()?;
+    let mut lexicon = Lexicon::new();
+    add(&mut lexicon, ZH, "ni'hao", "你好", 100);
+    add(&mut lexicon, ZH, "ni'hao", "拟好", 90);
+    add(&mut lexicon, ZH, "ni'hao'ma", "你好吗", 60);
+    add(&mut lexicon, ZH, "ni", "你", 50);
+    add(&mut lexicon, EN, "nihao", "bug", 1);
+    add(&mut lexicon, EN, "nihaoma", "bug report", 1);
+    let resources = directory.resources(&mut lexicon, None)?;
+    let engine = CandidateEngine::new(&resources, None);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Data/RerankerSmall");
+    let source = "nihao";
+    let mut capped_scored = false;
+    let mut capped_unscored = false;
+    for pool_limit in ["2", "16"] {
+        let config = engine_config(
+            &directory,
+            &[
+                ("model_candidate_limit", pool_limit),
+                ("model_english_score_gap_limit_bits", "32"),
+            ],
+        )?;
+        let uncapped = SmallReranker::open_with_config(&path, config.local_model_ranking)?;
+        for context in [None, Some("见面时说")] {
+            let convert = |model: &SmallReranker| {
+                engine.convert_with_options(
+                    source,
+                    BILINGUAL,
+                    false,
+                    &[],
+                    ConversionPreferences::default(),
+                    context,
+                    ConversionOptions {
+                        correction: None,
+                        reranker: Some(model),
+                    },
+                )
+            };
+            let baseline = convert(&uncapped);
+            for (cap, floor) in [("4", -3.2), ("0", 0.0)] {
+                let config = engine_config(
+                    &directory,
+                    &[
+                        ("model_candidate_limit", pool_limit),
+                        ("model_english_score_gap_limit_bits", cap),
+                    ],
+                )?;
+                let model = SmallReranker::open_with_config(&path, config.local_model_ranking)?;
+                let rows = convert(&model);
+                assert_eq!(rows.len(), baseline.len());
+                for row in &rows {
+                    let original = find(&baseline, &row.text, row.language, row.consumed_bytes);
+                    let expected = if row.language == CandidateLanguage::English {
+                        original.reranking_bonus.max(floor)
+                    } else {
+                        original.reranking_bonus
+                    };
+                    assert_eq!(row.reranking_bonus, expected);
+                    let mut unchanged = row.clone();
+                    unchanged.reranking_bonus = original.reranking_bonus;
+                    assert_eq!(&unchanged, original);
+                    if row.language == CandidateLanguage::English && original.reranking_bonus < -3.2
+                    {
+                        if pool_limit == "16" && !row.completion {
+                            capped_scored = true;
+                        } else {
+                            capped_unscored = true;
+                        }
+                    }
+                }
+                assert_literal(rows.last().unwrap(), source);
+                assert_eq!(convert(&model), rows);
+            }
+        }
+    }
+    assert!(capped_scored);
+    assert!(capped_unscored);
     Ok(())
 }
 

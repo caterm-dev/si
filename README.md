@@ -70,7 +70,12 @@ remain unchanged.
 Native typing uses one cancellable background conversion worker per client, with
 only the latest pending spelling retained. A bounded transient cache reuses valid
 ordinary search frontiers across edits; current correction paths and thresholds
-are revalidated. Marked text updates while conversion is pending, and the last
+are revalidated. A presentation refresh during the initial host-context read
+discards that context without passing through the first letter, provided the
+same key, client, composition and conversion settings remain current.
+Marked text updates while conversion is pending, retaining
+display-only segmentation spaces in unchanged source runs instead of removing
+them on every keypress. Fresh results supply the current segmentation. The last
 published candidate card stays visible with its old buttons disabled until the
 current results replace it in place. Fast explicit
 candidate confirmation can still wait for the current result. No composition
@@ -119,6 +124,10 @@ summed conditional log2 probability `s = log2 P(candidate | context)`, preservin
 all dependencies inside the candidate without dividing by output length.
 The adjustment is `0.8 * clamp(s - max_pool_score, -8, 0)` bits: the best model
 score gets zero, and other scored candidates can lose at most 6.4 bits.
+Pure-English candidates have an additional 4-bit gap cap before weighting, so
+their adjustment cannot be below -3.2 bits. Chinese and mixed candidates retain
+the general cap. This English cap also applies to BOS scoring and unscored
+fallbacks; it does not remove English candidates from model scoring.
 No unconditional probability is subtracted and no lift bonus is added.
 With empty or unavailable context, the model seeds its native sentence-start
 token and applies the same relative-score rule to whole-candidate BOS probabilities.
@@ -126,13 +135,16 @@ A zero or truncated-away context budget uses this branch too.
 After successful pool scoring, other ordinary whole-input candidates receive the
 pool's worst adjustment, including completions, corrections and over-budget
 outputs. An identical output already scored in the pool reuses its actual
-adjustment across languages. Prefixes, exact original input, personal phrases
-and verbatim paths remain exempt. Missing or unscorable model results preserve
-the statistical order without penalties.
+adjustment across languages before the English cap is applied. Prefixes, exact
+original input, personal phrases and verbatim paths remain exempt. Missing or
+unscorable model results preserve the statistical order without penalties.
 SI uses the statistical order whenever model scoring is unavailable.
 Set model adjustment and scoring-pool limits under `[local_model_ranking]` in
-[config/si.conf](config/si.conf). These defaults are embedded in Rust at build
-time; rebuild and reinstall SI to apply changes to the input method.
+[config/si.conf](config/si.conf), including `model_english_score_gap_limit_bits`
+(default 4, range 0..32; zero removes only English penalties). Older supplied
+ranking sections without this key inherit the bundled English cap.
+These defaults are embedded in Rust at build time; rebuild and reinstall SI to
+apply changes to the input method.
 
 The separate [15.6M student workspace](llm/reranker_large/README.md) prepares
 offline pretraining and Qwen 0.5B candidate-level distillation. Synthetic tests
@@ -208,26 +220,15 @@ again. Cancellation and context removal release the session's cache. Cache state
 is neither logged nor saved. The CLI also reuses a request-local cache across
 input lines. This does not cache final candidates or local-model predictions.
 
-The Rust engine owns final candidate merging, ordering and window shortlisting; Swift owns window layout and client-local selection. The window uses one 27-choice ordinary shortlist, including the exact original input, and additionally retains every generated exact Chinese dictionary character. Spelling corrections, constructed sentences, multiword fragments and dictionary completions qualify through the original first four ranked choices, subject to the length-based sentence budget below; statistical leaders have no reserved slots. At most nine exact word choices (including exact prefixes and personal phrases) are retained in engine order, independently of Chinese dictionary characters and punctuation. Completions count as constructed results even when they come from a single dictionary entry. Chinese, English and mixed hypotheses share the same four-choice eligibility without language reservations. Candidates are shortlisted without checking system font coverage; rare characters remain pageable. All retained nonliteral choices keep engine order, without language reservations, and the exact original input stays last. Prefix choices consume only their exact source spelling. For example, choosing `比如` from `biruzhege` leaves `zhege` editable. With `sheguofennudehai`, generated character choices remain pageable, allowing `涉` → `过` → `愤怒` → `的` → `海` to be selected individually. Tooltips and accessibility descriptions retain the exact consumed spelling. Return commits exact remaining spelling. Live host compatibility remains unverified.
+The Rust engine owns final candidate merging, ordering and window shortlisting; Swift owns window layout and client-local selection. The window uses one 27-choice ordinary shortlist, including the exact original input, and additionally retains every generated exact Chinese dictionary character. Spelling corrections, constructed sentences, multiword fragments and dictionary completions qualify through the original first four ranked choices, regardless of output length; statistical leaders have no reserved slots. At most nine exact word choices (including exact prefixes and personal phrases) are retained in engine order, independently of Chinese dictionary characters and punctuation. Completions count as constructed results even when they come from a single dictionary entry. Chinese, English and mixed hypotheses share the same four-choice eligibility without language reservations. Candidates are shortlisted without checking system font coverage; rare characters remain pageable. All retained nonliteral choices keep engine order, without language reservations, and the exact original input stays last. Prefix choices consume only their exact source spelling. For example, choosing `比如` from `biruzhege` leaves `zhege` editable. With `sheguofennudehai`, generated character choices remain pageable, allowing `涉` → `过` → `愤怒` → `的` → `海` to be selected individually. Tooltips and accessibility descriptions retain the exact consumed spelling. Return commits exact remaining spelling. Live host compatibility remains unverified.
 
-The leading constructed candidate's output length determines one shared window
-budget for sentences, multiword prefixes, spelling corrections and completions.
-Length counts nonwhitespace graphemes, so combining marks and emoji sequences
-count as displayed characters.
-
-| Leading constructed output length | Maximum constructed candidates |
-| --- | --- |
-| Fewer than 6 characters | 4 |
-| 6 characters | 3 |
-| 7–8 characters | 2 |
-| 9 or more characters | 1 |
-
-The window keeps candidates in ranked order within the original four-choice head.
-It does not fill removed sentence slots with lower-ranked constructed results.
-Exact words and Chinese dictionary characters retain their existing budgets;
-original literal input stays available. Full engine and Settings previews retain
-all conversion results. No score-gap, relative-word-frequency or completion-stem
-filter is applied by this window policy.
+The macOS window measures candidate buttons against the available screen width.
+It reduces each page from six choices down to one before truncating an oversized
+single choice. Candidates that do not fit on the current page remain selectable
+by paging or expanding the list; their ranking and exact commit text stay intact.
+There is no character-count sentence limit. Exact words and Chinese dictionary
+characters retain their existing budgets, and the exact original input stays
+available. Full engine and Settings previews retain all conversion results.
 
 For `cichuxiande`, the single-character prefix `词` has the same lexical score as standalone `ci`, regardless of how `chuxiande` could convert. Choosing `词` leaves that exact remainder editable; the intended full sentence is not guaranteed as the first choice.
 
@@ -424,7 +425,7 @@ The former App History completion/draft feature and previous-word pair learning 
 
 ### Sentence learning
 
-Sentence Learning reads up to the first 2,048 UTF-16 units of the active field before a passed-through Return or Command–Return. If the client rejects that range, SI can use the available text from the start of the field to a caret within the same limit. If the readback still contains the original snapshot, SI skips ingestion. If the field is cleared, replaced, loses focus or becomes unreadable, SI learns from the earlier snapshot. This can learn a sentence assembled from individual selections and subsequently edited. Secure and direct input are excluded. Return consumed by an active SI composition submits the remaining spelling to the field. Personal Learning independently uses confirmed candidate selections.
+Sentence Learning reads up to the first 2,048 UTF-16 units of the active field before a passed-through Return or Command–Return. If the client rejects that range, SI can use the available text from the start of the field to a caret within the same limit. SI immediately queues the snapshot for learning without waiting for the host to clear or change the field. Return that inserts a newline also learns the snapshot; repeated eligible Returns can count the same text again. This can learn a sentence assembled from individual selections and subsequently edited. Secure and direct input are excluded. Return consumed by an active SI composition submits the remaining spelling to the field. Personal Learning independently uses confirmed candidate selections.
 
 SI batches learning text in memory and reuses the Rust ingestion and word discovery behind `si-cli user ingest` and `si-cli user learn`. Only derived words, counts and batch IDs are saved. On upgrade, SI removes the old recent-samples files and keeps the existing derived model. Use **Personal Phrases → Delete All…** to clear the local vocabulary and word grams. See [sentence learning privacy and retention](docs/PRIVACY.md#sentence-learning) and [native checks](docs/TESTING.md#sentence-learning).
 

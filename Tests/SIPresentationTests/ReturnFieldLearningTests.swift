@@ -13,19 +13,6 @@ struct ReturnFieldLearningTests {
         #expect(!ReturnFieldLearning.matches(keyCode: 49, modifiers: [], isRepeat: false))
     }
 
-    @Test func onlyFullLiteralContainmentSuppressesIngestion() {
-        let sentence = "我明天上午十一点到公司开会"
-        #expect(!ReturnFieldLearning.shouldIngest(before: sentence, after: sentence))
-        #expect(!ReturnFieldLearning.shouldIngest(before: sentence, after: sentence + "\n"))
-        #expect(!ReturnFieldLearning.shouldIngest(before: sentence, after: "\n" + sentence + "\n"))
-        #expect(ReturnFieldLearning.shouldIngest(before: sentence, after: "我明天\n上午十一点到公司开会"))
-        #expect(ReturnFieldLearning.shouldIngest(before: sentence, after: "另一条草稿"))
-        #expect(ReturnFieldLearning.shouldIngest(before: sentence, after: ""))
-        #expect(ReturnFieldLearning.shouldIngest(before: sentence, after: nil))
-        #expect(ReturnFieldLearning.shouldIngest(before: "é", after: "e\u{0301}"))
-        #expect(!ReturnFieldLearning.shouldIngest(before: "", after: nil))
-    }
-
     @Test func readsTheFixedUTF16RangeWithoutASecondClientCheck() {
         let field = "前面🙂后面"
         let unmarked = NSRange(location: NSNotFound, length: NSNotFound)

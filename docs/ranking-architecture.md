@@ -47,6 +47,16 @@ The engine re-sorts the complete result set after applying these adjustments.
 Base statistical scores, deterministic ties and explicit pin/remembered-choice
 priority are preserved.
 
+After resolving the shared text score or worst-pool fallback, pure-English
+candidate identities receive an additional gap cap:
+`adjustment = max(adjustment, -w * model_english_score_gap_limit_bits)`.
+The default is 4 bits before weighting, or at most 3.2 bits of penalty at
+`w=0.8`. This applies to both contextual and BOS-only branches and to unscored
+English completions/corrections. Chinese and mixed identities retain their
+existing adjustments. Identical text shares model inference, then uses each
+identity's language-specific bound. A smaller general branch cap still wins;
+the English setting cannot re-enable a disabled branch or increase its penalty.
+
 Empty/unavailable context, a zero context budget or a context truncated to zero
 model tokens uses a separate BOS-only branch. The native inference path prepends
 the tokenizer's BOS token; no textual sentence marker is inserted. Its complete
@@ -78,8 +88,15 @@ pool size (1..64), context tokens (0..128) and candidate tokens (1..64).
 Weight accepts 0..4 and both bounds accept 0..32 bits. Zero weight disables both
 branches; a zero gap limit disables contextual model adjustments, and a zero sentence cap
 disables BOS-only adjustments. Missing whole engine sections retain bundled defaults; explicitly
-supplied sections require every current key. Conversion reads no configuration
+supplied sections require their established keys. Conversion reads no configuration
 files. The CLI's `candidates --model <bundle>` runs the same character model.
+`model_english_score_gap_limit_bits` accepts 0..32 bits, defaults to 4, and
+inherits that bundled default when omitted from an older supplied ranking
+section. Zero removes only English penalties. The text-only
+`model-adjustments` command reports the shared pre-language-cap adjustments;
+use `candidates --model` for final language-aware ranking. Historical frozen
+training caches and Python scoring protocols retain their recorded mapping;
+they do not automatically adopt this new postprocessing cap.
 
 After server startup the app loads only the enabled, selected model in the
 background: both Small and Large from FP16. The model slot is shared with
@@ -311,12 +328,13 @@ consumed span when comparing their scores.
 
 The Rust presentation policy shortlists candidates without checking system font
 coverage or reserving statistical leaders. Constructed results qualify only in
-the original first four ranked positions. The leading constructed output length
-then sets their shared limit: fewer than six nonwhitespace graphemes allows four
-choices, six allows three, seven/eight allows two, and nine or more allows one.
-Whole sentences, multiword prefixes, corrections and dictionary completions use
-the same budget, including completions from one dictionary entry. No score-gap,
-relative-frequency or completion-stem display filter applies.
+the original first four ranked positions, regardless of output length. Whole
+sentences, multiword prefixes, corrections and dictionary completions use the same
+head, including completions from one dictionary entry. The macOS layout measures
+actual button widths and fits fewer choices per page when the remaining screen
+width is insufficient. Off-page choices remain selectable by paging or expansion.
+No character-count, score-gap, relative-frequency or completion-stem display
+filter applies.
 
 There are up to 27 ordinary slots and nine ordinary exact word slots. Generated
 exact Chinese dictionary characters also remain pageable. Language-aware identity

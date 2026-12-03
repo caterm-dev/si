@@ -5,6 +5,63 @@ import Testing
 struct PrecedingTextReaderTests {
     private let noMark = NSRange(location: NSNotFound, length: 0)
 
+    @Test func presentationRefreshDiscardsContextWithoutPassingThroughTheFirstLetter() throws {
+        // Each host call can service a nested candidate-presentation callback.
+        for staleAt in 1...5 {
+            var revision = 0
+            var calls = 0
+            func hostCallback() {
+                calls += 1
+                if calls == staleAt { revision += 1 }
+            }
+            let capture = try #require(PrecedingTextReader.capture(isCurrent: { revision == 0 },
+                canContinue: { true }, selection: {
+                    hostCallback()
+                    return NSRange(location: 2, length: 0)
+                }, markedRange: {
+                    hostCallback()
+                    return noMark
+                }, text: { _ in
+                    hostCallback()
+                    return "你好"
+                }))
+            #expect(capture.text == nil)
+        }
+    }
+
+    @Test func unavailableHostContextStillAllowsCompositionToStart() throws {
+        let capture = try #require(PrecedingTextReader.capture(isCurrent: { true }, canContinue: { true },
+            selection: { noMark }, markedRange: { noMark }, text: { _ in nil }))
+        #expect(capture.text == nil)
+        let current = try #require(PrecedingTextReader.capture(isCurrent: { true }, canContinue: { true },
+            selection: { NSRange(location: 2, length: 0) }, markedRange: { noMark }, text: { _ in "你好" }))
+        #expect(current.text == "你好")
+    }
+
+    @Test func supersededInputCannotStartOrRestoreComposition() {
+        for invalidatesDuringFinalCheck in [false, true] {
+            var eventIsCurrent = true
+            var checks = 0
+            let capture = PrecedingTextReader.capture(isCurrent: {
+                checks += 1
+                if invalidatesDuringFinalCheck && checks == 2 { eventIsCurrent = false }
+                return true
+            }, canContinue: { eventIsCurrent }, selection: { noMark }, markedRange: { noMark }, text: { _ in
+                Issue.record("An unavailable selection must not read host text.")
+                return nil
+            })
+            // The second context check can itself service a new key or focus callback.
+            if invalidatesDuringFinalCheck { #expect(capture == nil) }
+            else { #expect(capture != nil) }
+        }
+        var eventIsCurrent = true
+        #expect(PrecedingTextReader.capture(isCurrent: { eventIsCurrent }, canContinue: { eventIsCurrent },
+            selection: { NSRange(location: 2, length: 0) }, markedRange: { noMark }, text: { _ in
+                eventIsCurrent = false
+                return "你好"
+            }) == nil)
+    }
+
     @Test func confirmsFieldStartWithoutRequestingHostText() {
         for selection in [NSRange(location: 0, length: 0), NSRange(location: 0, length: 3)] {
             let result = PrecedingTextReader.read(isCurrent: { true }, selection: { selection }, markedRange: { noMark }) { _ in

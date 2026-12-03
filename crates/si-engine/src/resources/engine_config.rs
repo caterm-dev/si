@@ -29,6 +29,7 @@ settings_group!(FieldContextConfig, "field_context", {
 settings_group!(RerankerConfig, "local_model_ranking", {
     model_score_weight: f64 = (0.000, 4.000),
     model_score_gap_limit_bits: f64 = (0.000, 32.000),
+    model_english_score_gap_limit_bits: f64 = (0.000, 32.000),
     model_sentence_reward_cap_bits: f64 = (0.000, 32.000),
     model_candidate_limit: usize = (1, 64),
     model_context_token_limit: usize = (0, 128),
@@ -131,6 +132,17 @@ impl EngineConfig {
     }
     fn parse(path: &Path, text: &str, defaults: Option<Self>) -> io::Result<Self> {
         let mut sections = sections(path, text)?;
+        // Existing supplied ranking sections inherit the new English-only cap.
+        if defaults.is_some()
+            && let Some(section) = sections.get_mut("local_model_ranking")
+        {
+            let bundled = self::sections(path, include_str!("../../../../config/si.conf"))?;
+            let key = "model_english_score_gap_limit_bits";
+            section
+                .values
+                .entry(key)
+                .or_insert(bundled["local_model_ranking"].values[key]);
+        }
         // Older supplied statistical sections predate app scoring. Inherit only
         // these new keys; existing required settings and unknown-key checks stay strict.
         if defaults.is_some()
@@ -327,6 +339,28 @@ mod tests {
     use std::path::Path;
     const BUNDLED: &str = include_str!("../../../../config/si.conf");
     #[test]
+    fn older_ranking_sections_inherit_the_english_cap_and_accept_overrides() {
+        let old = BUNDLED.replace("model_english_score_gap_limit_bits = 4", "");
+        assert_eq!(parse(&old).unwrap(), EngineConfig::default());
+        let configured = parse(&change("model_english_score_gap_limit_bits", "2")).unwrap();
+        assert_eq!(
+            configured
+                .local_model_ranking
+                .model_english_score_gap_limit_bits,
+            2.0
+        );
+        assert_eq!(
+            configured.local_model_ranking.model_score_gap_limit_bits,
+            8.0
+        );
+        assert_eq!(
+            configured
+                .local_model_ranking
+                .model_sentence_reward_cap_bits,
+            8.0
+        );
+    }
+    #[test]
     fn older_statistical_sections_inherit_new_app_scoring_defaults() {
         let old = BUNDLED
             .lines()
@@ -380,6 +414,14 @@ mod tests {
                 false,
             ),
             ("model_score_weight", "0", "4", "-0.01", "5", false),
+            (
+                "model_english_score_gap_limit_bits",
+                "0",
+                "32",
+                "-0.01",
+                "33",
+                false,
+            ),
             (
                 "model_score_gap_limit_bits",
                 "0",

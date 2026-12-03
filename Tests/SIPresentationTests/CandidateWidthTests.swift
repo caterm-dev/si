@@ -5,6 +5,53 @@ import SICore
 
 @MainActor
 struct CandidateWidthTests {
+    @Test(arguments: ["", " about the project tomorrow"])
+    func longSentenceAlternativesRemainSelectableAsAvailableWidthShrinks(suffix: String) throws {
+        _ = NSApplication.shared
+        let panel = CandidatePanel()
+        defer { panel.releasePresentation(); panel.close() }
+        panel.claimPresentation()
+        let sentences = ["I want to call 有", "I want to call 又", "I want to call you", "I want to call 由"]
+            .map { $0 + suffix }
+        let candidates = sentences.enumerated().map { index, text in
+            InputCandidate(text: text, language: .english, score: 100 - index,
+                           isMixed: index != 2, lexicalTokenCount: 5)
+        }
+        let literal = InputCandidate(text: "iwanttocallyou" + suffix.replacingOccurrences(of: " ", with: ""),
+                                     language: nil, score: 0)
+        var selection = CandidateSelection()
+        selection.update(candidates + [literal])
+        #expect(selection.candidates == candidates + [literal])
+        let expectedIDs = selection.candidates.map(\.id)
+        let measure = CandidateListView()
+        for expanded in [false, true] {
+            selection.setExpanded(expanded)
+            // The shorter phrase fits two choices even at the 480-point minimum.
+            for count in suffix.isEmpty ? [3, 2, 3] : [3, 2, 1, 3] {
+                var trial = selection
+                trial.setPageSize(count)
+                measure.render(trial)
+                let anchor = try makeAnchor(availableWidth: measure.candidateContentWidth.rounded(.up))
+                panel.fit(selection: &selection, at: anchor)
+                panel.show(at: anchor, clientLevel: 0)
+                #expect(selection.visiblePageSize == count)
+                #expect(selection.candidates.map(\.id) == expectedIDs)
+                #expect(panel.frame.maxX <= anchor.screen.visibleFrame.maxX)
+                selection.move(by: 2 - selection.selectedIndex)
+                panel.fit(selection: &selection, at: anchor)
+                let number = selection.selectedIndex % selection.visiblePageSize + 1
+                #expect(selection.candidate(number: number)?.text == sentences[2])
+                let row = try #require(panel.list.rows.first { $0.candidateID == candidates[2].id })
+                var clicked: String?
+                panel.list.onSelect = { clicked = $0 }
+                row.performClick(nil)
+                #expect(clicked == selection.candidate(number: number)?.id)
+                #expect(row.accessibilityLabel()?.contains(sentences[2]) == true)
+                try snapshot(panel.list, name: "sentences-\(suffix.isEmpty ? "short" : "long")-\(expanded ? "expanded" : "compact")-\(count)")
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func visibleRefreshFitsCurrentTextBeforeDeferredPositioning(expanded: Bool) throws {
         _ = NSApplication.shared

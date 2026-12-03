@@ -439,6 +439,13 @@ mod tests {
         );
         assert_eq!(config.engine.local_model_ranking.model_score_weight, 0.8);
         assert_eq!(
+            config
+                .engine
+                .local_model_ranking
+                .model_english_score_gap_limit_bits,
+            4.0
+        );
+        assert_eq!(
             config.engine.local_model_ranking.model_score_gap_limit_bits,
             8.0
         );

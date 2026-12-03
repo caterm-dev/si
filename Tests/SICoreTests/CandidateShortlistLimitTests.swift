@@ -79,8 +79,8 @@ struct CandidateShortlistLimitTests {
         #expect(CandidateShortlist.candidates(from: expected) == expected)
     }
 
-    @Test(arguments: [5, 6, 7, 8, 9, 13])
-    func sentenceBudgetUsesOutputLengthForWholePrefixAndCompletion(length: Int) {
+    @Test(arguments: [5, 6, 7, 8, 9, 13, 100])
+    func outputLengthPreservesTheLeadingFourWholePrefixAndCompletionChoices(length: Int) {
         let candidates = (0..<6).map { index in
             InputCandidate(text: String(repeating: "字", count: length - 1) + String(index),
                            language: .simplifiedChinese, score: 100 - index * 100,
@@ -88,8 +88,7 @@ struct CandidateShortlistLimitTests {
                            hasCompletion: index == 1, lexicalTokenCount: 2)
         }
         let literal = InputCandidate(text: "original", language: nil, score: 0)
-        let limit = length < 6 ? 4 : length == 6 ? 3 : length < 9 ? 2 : 1
-        #expect(CandidateShortlist.candidates(from: candidates + [literal]) == Array(candidates.prefix(limit)) + [literal])
+        #expect(CandidateShortlist.candidates(from: candidates + [literal]) == Array(candidates.prefix(4)) + [literal])
         #expect(candidates.count == 6)
     }
 

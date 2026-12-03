@@ -20,7 +20,7 @@ and [bridge checks](TESTING.md#automated-checks).
 - [x] English and Simplified Chinese always enabled together, without language switches; one input source classified under Chinese, Simplified.
 - [x] Unified candidate engine with ambiguity preservation and literal fallback.
 - [x] Platform-independent Rust final ordering and shortlist policy shared by the macOS adapter and CLI.
-- [x] Length-based constructed-result window budget: 6 output characters allow 3 choices, 7–8 allow 2, and 9 or more allow 1, shared by sentences, prefixes and completions; no statistical-leader reservations.
+- [x] Constructed results retain the original four-choice ranked head regardless of output length; macOS fits fewer choices per page to available screen width, keeping off-page choices selectable without statistical-leader reservations.
 - [x] Maintained Chinese and English category CSVs derived from pinned upstream data and SI additions.
 - [x] Shared Rust lexicon compiler with explicit integer counts and an optional paired word-gram model.
 - [x] Conservatively group existing Chinese vocabulary into base plus geography, organizations, technology, science, medicine, culture/sports, movie and game without changing effective rows or weights.
@@ -42,7 +42,7 @@ and [bridge checks](TESTING.md#automated-checks).
 - [x] Incomplete final mixed-word prediction and bounded preservation of unrecognized spans.
 - [ ] Broader unknown-word/language-boundary detection beyond bounded lexical heuristics.
 - [x] Opt-in global Personal Learning with shared usage/correction counts, neutral first choices, one-correction exact-spelling priority, bounded frequency rewards and global management; no per-app learning controls, decay or age expiry.
-- [x] Local learning from Return field snapshots persists the Rust user lexicon and word grams.
+- [x] Local learning immediately queues field snapshots on passed-through Return or Command–Return, including newline insertion, and persists the Rust user lexicon and word grams.
 - [x] Independent default-off App Learning settings and activity-triggered background AX sampling with a global 30-second cooldown into private per-app Chinese-only lexical/word-gram pairs, with one previous snapshot per app, append-only paragraph differences, one fixed file pair, automatic capacity pruning and explicit deletion.
 - [x] Current-app lexical conversion and bounded statistical scoring from App Learning, controlled by its existing switch, with asynchronous paired snapshots, separate base/user/app IDs and invalidation on updates/deletion/disable.
 - [x] App Learning detail windows for paired vocabulary/word-gram browsing, search, count sorting and bounded pages, with revision-checked per-entry deletion and word-ID/gram-reference maintenance.

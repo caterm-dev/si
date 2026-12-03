@@ -96,7 +96,7 @@ struct MarkedTextPresentationTests {
         #expect(display.cursorUTF16Offset == "e\u{301}👩‍💻".utf16.count)
     }
 
-    @Test func pendingAndStaleResultsCannotReuseOldSegmentation() throws {
+    @Test func pendingEditsKeepDisplayCutsWithoutReusingStaleCandidates() throws {
         var session = InputSession(candidateGeneration: .deferred)
         session.configure(languages: [.simplifiedChinese])
         session.append("nihao")
@@ -104,7 +104,8 @@ struct MarkedTextPresentationTests {
         let accepted = session.accept(old.generate())
         #expect(accepted)
         var state = MarkedTextState()
-        let segmented = MarkedTextPresentation(buffer: session.buffer, cursor: session.cursor, candidates: session.candidates)
+        let segmented = state.presentation(buffer: session.buffer, cursor: session.cursor,
+                                           candidates: session.candidates, isAwaitingCandidates: false)
         #expect(segmented.text == "ni hao")
         let sent = state.shouldSend(segmented.text, selection: NSRange(location: segmented.cursorUTF16Offset, length: 0))
         let repeated = state.shouldSend(segmented.text, selection: NSRange(location: segmented.cursorUTF16Offset, length: 0))
@@ -112,11 +113,91 @@ struct MarkedTextPresentationTests {
         session.append("x")
         let staleAccepted = session.accept(old.generate())
         #expect(!staleAccepted)
-        let pending = MarkedTextPresentation(buffer: session.buffer, cursor: session.cursor, candidates: session.candidates)
-        #expect(pending.text == "nihaox")
+        let pending = state.presentation(buffer: session.buffer, cursor: session.cursor,
+                                         candidates: session.candidates, isAwaitingCandidates: true)
+        #expect(pending.text == "ni haox")
+        #expect(pending.cursorUTF16Offset == "ni haox".utf16.count)
+        #expect(session.candidates.allSatisfy { $0.isLiteral })
+        let request = try #require(session.pendingCandidateRequest)
+        let freshAccepted = session.accept(request.generate())
+        #expect(freshAccepted)
+        let fresh = state.presentation(buffer: session.buffer, cursor: session.cursor,
+                                       candidates: session.candidates, isAwaitingCandidates: false)
+        #expect(fresh.text == MarkedTextPresentation(buffer: session.buffer, cursor: session.cursor,
+                                                    candidates: session.candidates).text)
+        #expect(session.commit() == "nihaox")
         session.reset()
+        state.reset()
         let cancelledAccepted = session.accept(old.generate())
         #expect(!cancelledAccepted)
-        #expect(MarkedTextPresentation(buffer: session.buffer, cursor: session.cursor, candidates: session.candidates).text.isEmpty)
+        #expect(state.presentation(buffer: session.buffer, cursor: session.cursor,
+                                   candidates: session.candidates, isAwaitingCandidates: true).text.isEmpty)
+        #expect(state.presentation(buffer: "nihaox", cursor: 6, candidates: [],
+                                   isAwaitingCandidates: true).text == "nihaox")
+    }
+
+    @Test func repeatedPendingTypingAndCaretMovesKeepExistingSpaces() {
+        var state = MarkedTextState()
+        let candidate = InputCandidate(text: "我是这个", language: .simplifiedChinese, score: 1)
+            .withDisplaySourceBoundaries([2, 5, 8, 10])
+        #expect(state.presentation(buffer: "woshizhege", cursor: 10, candidates: [candidate],
+                                   isAwaitingCandidates: false).text == "wo shi zhe ge")
+        for (input, expected) in [("woshizhegem", "wo shi zhe gem"), ("woshizhegema", "wo shi zhe gema"),
+                                  ("woshizhegem", "wo shi zhe gem"), ("woshizhege", "wo shi zhe ge")] {
+            let display = state.presentation(buffer: input, cursor: input.count, candidates: [], isAwaitingCandidates: true)
+            #expect(display.text == expected)
+            #expect(display.cursorUTF16Offset == expected.utf16.count)
+        }
+        let moved = state.presentation(buffer: "woshizhege", cursor: 5, candidates: [], isAwaitingCandidates: true)
+        #expect(moved.text == "wo shi zhe ge")
+        #expect(moved.cursorUTF16Offset == "wo shi ".utf16.count)
+        let sent = state.shouldSend(moved.text, selection: NSRange(location: moved.cursorUTF16Offset, length: 0))
+        let fresh = state.presentation(buffer: "woshizhege", cursor: 5, candidates: [candidate], isAwaitingCandidates: false)
+        #expect(sent)
+        let resent = state.shouldSend(fresh.text, selection: NSRange(location: fresh.cursorUTF16Offset, length: 0))
+        #expect(!resent)
+    }
+
+    @Test func middleEditsRebaseUnaffectedCutsAndPreserveExactUnicodeAndSeparators() {
+        let candidate = InputCandidate(text: "synthetic", language: .simplifiedChinese, score: 1)
+        for (before, boundaries, after, expected, cursor, expectedCaret) in [
+            ("nihaopengyou", [2, 5, 9], "nihaoxpengyou", "ni hao xpeng you", 6, 8),
+            ("nihaopengyou", [2, 5, 9], "nipengyou", "ni peng you", 2, 3),
+            ("lu:hao", [3], "lu:haox", "lu: haox", 3, 4),
+            ("lü'hao", [3], "lü'haox", "lü'haox", 3, 3),
+            ("👩‍💻nihao", [1, 3], "👩‍💻nihaox", "👩‍💻 ni haox", 3, "👩‍💻 ni ".utf16.count),
+            ("éa", [1], "e\u{301}b", "e\u{301}b", 1, 2),
+            ("nihao", [2], "n\u{301}ihao", "n\u{301}i hao", 2, 4),
+        ] {
+            var state = MarkedTextState()
+            _ = state.presentation(buffer: before, cursor: before.count,
+                candidates: [candidate.withDisplaySourceBoundaries(boundaries)], isAwaitingCandidates: false)
+            let display = state.presentation(buffer: after, cursor: cursor, candidates: [], isAwaitingCandidates: true)
+            #expect(display.text.utf8.elementsEqual(expected.utf8))
+            #expect(display.cursorUTF16Offset == expectedCaret)
+        }
+    }
+
+    @Test func freshResultsAndResetReplaceTransientSegmentation() {
+        let candidate = InputCandidate(text: "synthetic", language: .simplifiedChinese, score: 1)
+        var state = MarkedTextState()
+        _ = state.presentation(buffer: "xian", cursor: 4,
+            candidates: [candidate.withDisplaySourceBoundaries([2])], isAwaitingCandidates: false)
+        #expect(state.presentation(buffer: "xian", cursor: 4, candidates: [],
+                                   isAwaitingCandidates: true).text == "xi an")
+        #expect(state.presentation(buffer: "xian", cursor: 4, candidates: [candidate],
+                                   isAwaitingCandidates: false).text == "xian")
+        _ = state.presentation(buffer: "nihaopengyou", cursor: 11,
+            candidates: [candidate.withDisplaySourceBoundaries([2, 5, 9])], isAwaitingCandidates: false)
+        state.reset(preservingCandidateStart: true)
+        #expect(state.presentation(buffer: "pengyou", cursor: 7, candidates: [],
+                                   isAwaitingCandidates: true).text == "pengyou")
+        _ = state.presentation(buffer: "nihao", cursor: 5,
+            candidates: [candidate.withDisplaySourceBoundaries([2])], isAwaitingCandidates: false)
+        #expect(state.presentation(buffer: "nihao", cursor: 5, candidates: [],
+                                   isAwaitingCandidates: false).text == "nihao")
+        var otherClient = MarkedTextState()
+        #expect(otherClient.presentation(buffer: "nihao", cursor: 5, candidates: [],
+                                         isAwaitingCandidates: true).text == "nihao")
     }
 }

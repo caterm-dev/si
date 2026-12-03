@@ -154,6 +154,23 @@ tabs and newlines reach Rust unchanged. Check punctuation-delimited context and
 field starts with the existing Rust classifier. Live host behavior and latency
 remain unverified by the mocked read tests and app build.
 
+`PrecedingTextReaderTests` also separates stale optional context from a superseded
+input event: presentation callbacks during each host read discard context while
+allowing the first letter to start composition; a newer key/focus callback aborts
+continuation, including one serviced by the final validation. After an explicitly
+requested install, repeatedly start `nihao` in TextEdit and a browser field, both
+in empty fields and after a previous submission. Repeat immediately after clicking
+another field, switching apps and confirming a prefix. All letters must remain
+in the same marked composition, with no literal first letter before it. Check
+Space/number/mouse selection, Return, Escape, shortcuts and secure/direct input.
+These mocked callbacks do not reproduce or establish a fix for every native
+host's intermittent first-letter routing issue.
+For this change, all seven focused reader tests passed with
+`./scripts/test.sh --disable-sandbox --filter PrecedingTextReaderTests`, and the
+unsigned Debug app build passed. The full Swift run still reported vocabulary,
+ranking, App Learning and Input History failures. No installation, live host,
+VoiceOver or appearance check was performed.
+
 After an intentionally requested install with rebuilt boundary statistics,
 check empty fields and text following `?`, `，`, `。`, repeated punctuation and
 newlines in representative hosts. For example, compare `bawomen` at field start,
@@ -560,6 +577,17 @@ The hard parameter ranges do not establish native host latency at their maxima.
 App defaults remain embedded and require a rebuild/reinstall to change; these
 tests do not enable live configuration reload or verify native host behavior.
 
+The English model-gap regression checks the default 4-bit cap before weighting
+and configurable zero/32-bit limits. Synthetic bilingual fixtures exercise
+scored English words and unscored completions/fallbacks with both preceding
+context and BOS scoring. They verify unchanged Chinese adjustments, exact
+candidate bytes/evidence, deterministic results and literal preservation.
+Unit coverage keeps mixed candidates on their existing limit and checks that
+smaller penalties survive unchanged. Configuration tests cover the numeric
+range and older ranking sections inheriting the new key. Native host ranking
+and representative bilingual quality still require manual checks; this change
+does not install or reload an input method.
+
 ### Pinyin correction in a host
 
 With fresh preferences, verify Pinyin correction starts on in Typing Settings.
@@ -756,16 +784,31 @@ On December 2, 2026, removal of the language-enable controls passed 40 focused s
 `MarkedTextPresentationTests` covers Chinese syllables (`chileme` → `chi le me`),
 English words (`iwanttobuild` → `i want to build`), mixed candidates, incomplete
 Chinese readings, casing, ü/u: aliases, explicit apostrophes, UTF-16 caret
-offsets, prefix remainders, literal commits, and rejected stale results.
+offsets, prefix remainders, literal commits, and rejected stale results. Deferred
+edit regressions cover repeated typing/deletion without clearing existing display
+spaces, rebased cuts around middle edits, caret-only updates, fresh result
+replacement, exact Unicode bytes and client/reset isolation.
 
 On an intentionally installed build, repeat these synthetic inputs in TextEdit
 and browser fields. Check Home/End, backward/forward deletion near visual spaces,
 candidate navigation, Space/number/mouse confirmation, prefix selection, Return,
 shortcuts, Escape and focus changes. Only real source characters should be edited;
-Return/shortcuts must preserve spelling without display spaces. Check rapid
-synchronous typing and deletion, unknown identifiers, disabled languages,
+Return/shortcuts must preserve spelling without display spaces. Type
+`woshizhege` one letter at a time and then append/delete more letters rapidly:
+existing spaces must not disappear during pending conversion and reappear with
+each result. Actual new segmentation may still move a boundary. Repeat with
+middle edits and prefix confirmation; a new composition must not inherit old
+spaces. Check rapid typing and deletion, unknown identifiers, disabled languages,
 caret positioning near screen edges, light/dark appearance and VoiceOver. These
 native host and spoken accessibility checks remain unverified by package tests.
+
+On December 3, 2026, pending marked-spelling segmentation retention passed all
+14 focused `MarkedTextPresentationTests`/`MarkedTextStateTests` and the unsigned
+Debug app build. The full `./scripts/test.sh` run did not pass: vocabulary/ranking,
+candidate ordering, app-learning data/settings and Input History restore tests
+reported failures; the storage test process also terminated with an array-bounds
+trap (signal 5). The marked-text suites passed within that run. No installation,
+live host typing, keyboard, VoiceOver or appearance check was performed.
 
 ## Language-labeled punctuation candidates
 
@@ -991,10 +1034,12 @@ Use a dedicated synthetic profile and an intentionally installed build; never re
 `ReturnFieldLearningTests` covers the fixed 2,048-unit request, a native text
 view clamping the range on both sides of the caret, and the former Sentence
 History path when the client only answers a request ending at the caret.
+`SentenceLearningSettingsTests` verifies repeated unchanged multiline snapshots
+count as separate observations and that clear invalidates queued work.
 
 - Use an isolated synthetic profile with Personal Learning and Input History off. Enter a sentence via separate Space, number or mouse selections, edit a word in the host, and use a Return or Command–Return that clears or leaves the field. Verify the edited sentence feeds cross-word grams once, the edited-out word is absent and the derived model survives restart.
-- With an active composition, press Return and verify it inserts only the exact remaining spelling, once. Check the spelling is eligible for Sentence Learning on a subsequent Return that is passed to the host and ends the field. Verify that individual candidate confirmations, shortcuts other than Command–Return, Escape and switching fields without a pending Return leave the model untouched.
-- Check end-of-field newline and unchanged text skip ingestion. Inserting a newline in the middle triggers ingestion when it breaks literal containment. Try TextEdit, a browser address bar and a chat composer. Include rapid typing after Return, paste, secure/direct input and clearing learning before readback. Check Settings focus, VoiceOver and both localizations.
+- With an active composition, press Return and verify it inserts only the exact remaining spelling, once. Check the spelling is eligible for Sentence Learning on a subsequent Return that is passed to the host. Verify that individual candidate confirmations, shortcuts other than Command–Return, Escape and switching fields leave the model untouched.
+- Check newline insertion at the end and middle of the field both queue the pre-key snapshot. Keep the field unchanged or delay host clearing beyond 500 ms and verify learning still occurs. Repeated eligible Returns may count the same text again; key-repeat events and Shift–Return must not submit snapshots. Try TextEdit, a browser address bar and a chat composer. Include rapid typing after Return, paste, secure/direct input, reentrant client/configuration changes during the read and clearing queued learning. Check Settings focus, VoiceOver and both localizations.
 - Verify the Sentence Learning page and sample display are gone in both languages. Upgrade an isolated profile with a synthetic recent-samples sidecar. Verify the file is removed and its paired vocabulary and grams survive. Check Delete All cancels pending learning even during a write, and legacy SQLite deletion is still available under Personal Phrases.
 
 ### Input History export and receiver tools
@@ -1041,24 +1086,29 @@ Run `cargo test --locked -p si-engine --test presentation`,
 `cargo test --locked -p si-macos-bridge` and
 `cargo test --locked -p si-cli --test workflow` for the platform-independent
 merge/shortlist API, malformed ABI input and CLI `--list window` behavior.
-Run `./scripts/test.sh --filter 'RustCandidatePresentationTests|CandidateEngineTests|CandidateShortlistLimitTests|CandidateSelectionTests|CandidateViewTests|WindowRankingRegressionTests'`
+Run `./scripts/test.sh --filter 'RustCandidatePresentationTests|CandidateEngineTests|CandidateShortlistLimitTests|CandidateSelectionTests|CandidateViewTests|CandidateWidthTests|UnifiedRankingPresentationTests|WindowRankingRegressionTests'`
 for Swift translation, exact Unicode/NUL bytes, original source spans, model-independent
 statistical score translation, pins, prefixes, shortlisting and existing event/view regressions.
 The full engine result remains available before window shortlisting.
 
-Presentation tests cover the 5/6/7/8/9-character output boundaries, grapheme and
-whitespace handling, a shared whole/prefix/completion/correction budget, removal
-of statistical-leader reservations, preserved word/character/literal choices,
-unchanged full results and absence of promotion from below the original ranked
-head. No word-frequency or contextual-support eligibility metadata is used.
+Presentation tests cover output-length-independent retention of the original
+four-choice constructed head across languages, prefixes, corrections and
+completions, preserved word/character/literal choices, unchanged full results and
+absence of promotion from below the original ranked head. No word-frequency or
+contextual-support eligibility metadata is used. `CandidateWidthTests` covers
+long English/mixed alternatives remaining selectable as screen width reduces the
+page size, including mouse/digit agreement and accessible full text.
 
 On an intentionally installed build, compare compact/expanded candidates in TextEdit
-and a browser using `wobuzhidaonishibushi`, `heihe`, `lü'se'`, English and mixed input.
-With empty personal state and no preceding text, `wobuzhidaonishibushi` should
-retain at most two constructed candidates. Continue with
-`yigexiaodex`, then type and delete `i` and `e`: the leading long sentence or
-completion should keep the constructed budget at one. Repeat with local model
-ranking on/off. Full conversion retains the additional results for inspection.
+and a browser using `iwanttocallyou`, `wobuzhidaonishibushi`, `heihe` and `lü'se'`.
+Verify long whole candidates in the original first four remain in the shortlist;
+`I want to call you` must remain selectable when generated within that head.
+Continue with longer spelling, move near the right screen edge and repeat on
+different display widths: fewer choices should fit each page, while paging and
+expansion retain the other choices. Type and delete `i` and `e` after
+`wobuzhidaonishibushiyigexiaodex` and verify that no character-count rule removes
+alternatives. Repeat with local model ranking on/off. Full conversion retains
+the additional results for inspection.
 
 Exercise Space, digits, mouse selection, paging, exact prefix remainders, Return,
 Escape, focus changes and ranking/learning settings. Check VoiceOver and both

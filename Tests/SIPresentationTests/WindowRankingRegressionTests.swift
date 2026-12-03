@@ -34,7 +34,7 @@ struct WindowRankingRegressionTests {
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SI_TEST_ENGINE_RESOURCE_DIRECTORY"] != nil))
-    func sentenceBudgetStaysBoundedWhileTypingAndDeletingTheReportedTail() throws {
+    func fourSentenceChoicesRemainWhileTypingAndDeletingTheReportedTail() throws {
         for reranking in [false, true] {
             var session = InputSession(engine: CandidateEngine(usesCoverageAdjustedOrder: false))
             session.configure(languages: Set(InputLanguage.allCases), applicationMemory: try Self.memory(reranking: reranking),
@@ -43,11 +43,11 @@ struct WindowRankingRegressionTests {
             var selection = CandidateSelection()
             session.append("wobuzhidaonishibushi")
             selection.update(session.candidates)
-            #expect(selection.candidates.filter { !$0.isLiteral && !$0.isPartial }.count == 2)
+            #expect(selection.candidates.filter { !$0.isLiteral && !$0.isPartial }.count == 4)
             for suffix in ["yige", "xiao", "de", "x"] {
                 session.append(suffix)
                 selection.update(session.candidates)
-                #expect(selection.candidates.filter { !$0.isLiteral && !$0.isPartial }.count == 1)
+                #expect(selection.candidates.filter { !$0.isLiteral && !$0.isPartial }.count == 4)
                 #expect(selection.candidates.last?.text == session.buffer)
             }
             #expect(session.candidates.filter { !$0.isLiteral && !$0.isPartial }.count > 3)
@@ -59,7 +59,7 @@ struct WindowRankingRegressionTests {
             for edit in ["delete", "xi", "delete", "delete"] {
                 if edit == "delete" { session.deleteBackward() } else { session.append(edit) }
                 selection.update(session.candidates)
-                #expect(selection.candidates.filter { !$0.isLiteral && !$0.isPartial }.count == 1)
+                #expect(selection.candidates.filter { !$0.isLiteral && !$0.isPartial }.count == 4)
                 #expect(selection.candidates.last?.text == session.buffer)
             }
         }

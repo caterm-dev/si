@@ -33,8 +33,4 @@ enum ReturnFieldLearning {
               (1...fieldLimit).contains(prefix.utf16.count) else { return nil }
         return prefix
     }
-
-    static func shouldIngest(before: String, after: String?) -> Bool {
-        !before.isEmpty && after?.range(of: before, options: .literal) == nil
-    }
 }

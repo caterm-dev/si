@@ -38,15 +38,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private var memoryLanguageGeneration: UInt64?
     private var sessionContextGeneration: UInt64 = 0
     private var keyEventGeneration: UInt64 = 0
-    private struct ReturnFieldCapture {
-        let client: any IMKTextInput
-        let application: String
-        let keyGeneration: UInt64
-        let learningGeneration: UInt64
-        let languageGeneration: UInt64
-        let text: String
-    }
-    private var returnFieldCapture: ReturnFieldCapture?
 
     private lazy var candidatePanel: CandidatePanel = {
         let panel = CandidatePanel()
@@ -105,10 +96,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         AppLearningContext.shared.update(client)
         keyEventGeneration &+= 1
         let keyGeneration = keyEventGeneration
-        if let capture = returnFieldCapture {
-            finishReturnFieldLearning(readBack: (capture.client as AnyObject) === (client as AnyObject))
-            guard keyGeneration == keyEventGeneration else { return false }
-        }
         // Check before the passthrough guard so the shortcut can restore conversion too.
         if LanguageSettings.shared.directInputShortcut.matches(keyCode: event.keyCode, modifiers: event.modifierFlags),
            !IsSecureEventInputEnabled(), let identifier = client.bundleIdentifier(), !identifier.isEmpty {
@@ -135,7 +122,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                                                            isRepeat: event.isARepeat)
         if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
             commitLiteral(to: client)
-            if isLearningReturn { beginReturnFieldLearning(from: client, keyGeneration: keyGeneration) }
+            if isLearningReturn { recordReturnFieldLearning(from: client, keyGeneration: keyGeneration) }
             return false
         }
 
@@ -183,7 +170,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             return true
         case 36, 76: // Return / keypad Enter: preserve the original spelling.
             guard !session.buffer.isEmpty else {
-                if isLearningReturn { beginReturnFieldLearning(from: client, keyGeneration: keyGeneration) }
+                if isLearningReturn { recordReturnFieldLearning(from: client, keyGeneration: keyGeneration) }
                 session.breakContext()
                 return false
             }
@@ -250,48 +237,23 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         return true
     }
 
-    private func beginReturnFieldLearning(from client: any IMKTextInput, keyGeneration: UInt64) {
+    private func recordReturnFieldLearning(from client: any IMKTextInput, keyGeneration: UInt64) {
         let learning = SentenceLearningSettings.shared
         let languages = LanguageSettings.shared
         guard learning.canRecord, let app = applicationID, !ControlInputFocus.shared.usesDirectInput(in: app) else { return }
         let learningGeneration = learning.generation
         let languageGeneration = languages.configurationGeneration
         let revision = presentationRevision
-        guard let text = readReturnField(from: client, isCurrent: {
-            self.ownsReturnField(client, application: app) && self.presentationRevision == revision
+        func isCurrent() -> Bool {
+            let activeClient = self.client()
+            return (activeClient as AnyObject?) === (client as AnyObject)
+                && self.ownsReturnField(client, application: app) && self.presentationRevision == revision
                 && self.keyEventGeneration == keyGeneration && learning.canRecord
                 && learning.generation == learningGeneration && languages.configurationGeneration == languageGeneration
-        }), keyGeneration == keyEventGeneration, !text.isEmpty else { return }
-        returnFieldCapture = ReturnFieldCapture(client: client, application: app, keyGeneration: keyGeneration,
-                                                learningGeneration: learningGeneration,
-                                                languageGeneration: languageGeneration, text: text)
-        // IMK has no host-completion callback for a passed-through key.
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(500)) {
-            guard self.returnFieldCapture?.keyGeneration == keyGeneration else { return }
-            self.finishReturnFieldLearning()
+                && !ControlInputFocus.shared.usesDirectInput(in: app)
         }
-    }
-
-    private func finishReturnFieldLearning(readBack: Bool = true) {
-        guard let capture = returnFieldCapture else { return }
-        returnFieldCapture = nil
-        let learning = SentenceLearningSettings.shared
-        let languages = LanguageSettings.shared
-        func canRecord() -> Bool {
-            learning.canRecord && learning.generation == capture.learningGeneration
-                && languages.configurationGeneration == capture.languageGeneration
-                && !ControlInputFocus.shared.usesDirectInput(in: capture.application)
-        }
-        guard canRecord() else { return }
-        let keyGeneration = keyEventGeneration
-        let after = readBack ? readReturnField(from: capture.client, isCurrent: {
-            let activeClient = self.client()
-            return (activeClient as AnyObject?) === (capture.client as AnyObject)
-                && self.ownsReturnField(capture.client, application: capture.application)
-                && self.keyEventGeneration == keyGeneration && canRecord()
-        }) : nil
-        guard canRecord(), ReturnFieldLearning.shouldIngest(before: capture.text, after: after) else { return }
-        learning.recordReturnField(capture.text, expectedGeneration: capture.learningGeneration)
+        guard let text = readReturnField(from: client, isCurrent: isCurrent), isCurrent(), !text.isEmpty else { return }
+        learning.recordReturnField(text, expectedGeneration: learningGeneration)
     }
 
     private func ownsReturnField(_ client: any IMKTextInput, application: String) -> Bool {
@@ -310,28 +272,36 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         })
     }
 
-    /// The host owns the field. A nested input or focus callback invalidates this capture.
+    /// A stale context read must not pass through a still-current composition key.
     private func refreshPrecedingText(for client: any IMKTextInput) -> Bool {
         let revision = presentationRevision
         let keyGeneration = keyEventGeneration
+        let contextGeneration = sessionContextGeneration
         let languages = LanguageSettings.shared
         let languageGeneration = languages.configurationGeneration
         let app = applicationID
+        let buffer = session.buffer
+        let cursor = session.cursor
+        let secure = IsSecureEventInputEnabled()
         func unchanged() -> Bool {
-            revision == presentationRevision && keyGeneration == keyEventGeneration
+            keyGeneration == keyEventGeneration && contextGeneration == sessionContextGeneration
                 && candidatePanel.ownsPresentation && (memoryClient as AnyObject?) === (client as AnyObject)
+                && session.buffer.utf8.elementsEqual(buffer.utf8) && session.cursor == cursor
+        }
+        func canContinue() -> Bool {
+            unchanged() && (self.client() as AnyObject?) === (client as AnyObject)
+                && unchanged() && app == applicationID && languageGeneration == languages.configurationGeneration
+                && !ControlInputFocus.shared.usesDirectInput(in: app) && !languages.enabledLanguages.isEmpty
+                && secure == IsSecureEventInputEnabled()
         }
         func isCurrent() -> Bool {
-            unchanged() && (self.client() as AnyObject?) === (client as AnyObject)
-                && app != nil && app == applicationID && languageGeneration == languages.configurationGeneration
-                && !ControlInputFocus.shared.usesDirectInput(in: app) && !languages.enabledLanguages.isEmpty
-                && !IsSecureEventInputEnabled()
+            canContinue() && revision == presentationRevision && app != nil && !secure
         }
-        let prefix = PrecedingTextReader.read(isCurrent: isCurrent, selection: { client.selectedRange() },
-                                             markedRange: { client.markedRange() },
-                                             text: { client.attributedSubstring(from: $0)?.string })
-        guard unchanged() else { return false }
-        session.setPrecedingText(isCurrent() ? prefix : nil)
+        guard let capture = PrecedingTextReader.capture(isCurrent: isCurrent, canContinue: canContinue,
+            selection: { client.selectedRange() }, markedRange: { client.markedRange() },
+            text: { client.attributedSubstring(from: $0)?.string }) else { return false }
+        // The final client validation can itself service a presentation callback.
+        session.setPrecedingText(revision == presentationRevision ? capture.text : nil)
         return true
     }
 
@@ -584,7 +554,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         super.activateServer(sender)
         MainActor.assumeIsolated {
             if let client = client() { AppLearningContext.shared.update(client) }
-            finishReturnFieldLearning(readBack: false)
             presentationRevision &+= 1
             invalidateAICompletion()
             candidateWorker.cancel()
@@ -603,7 +572,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         MainActor.assumeIsolated {
             AppLearningContext.shared.clear(client())
             ControlInputFocus.shared.unbind(client: client() as AnyObject?)
-            finishReturnFieldLearning(readBack: false)
             presentationRevision &+= 1
             invalidateAICompletion()
             session.breakContext()
@@ -677,7 +645,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
 
         selection.update(session.candidates)
         explicitlyNavigated = false
-        let marked = MarkedTextPresentation(buffer: session.buffer, cursor: session.cursor, candidates: session.candidates)
+        let marked = markedTextState.presentation(buffer: session.buffer, cursor: session.cursor,
+            candidates: session.candidates,
+            isAwaitingCandidates: session.pendingCandidateRequest != nil && !session.hasCandidatePreview)
         let markedSelection = NSRange(location: marked.cursorUTF16Offset, length: 0)
         if markedTextState.shouldSend(marked.text, selection: markedSelection) {
             // Use the system's thin, unselected underline, like native Pinyin.
@@ -774,7 +744,8 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
 
     private func aiField(from client: any IMKTextInput, isCurrent: @MainActor () -> Bool) -> AICompletionField? {
         let marked = MarkedTextPresentation(buffer: session.buffer, cursor: session.cursor, candidates: session.candidates)
-        return AICompletionField.read(markedText: marked.text, cursorUTF16Offset: marked.cursorUTF16Offset,
+        return AICompletionField.read(markedText: markedTextState.text ?? marked.text,
+                                      cursorUTF16Offset: markedTextState.caretUTF16Offset ?? marked.cursorUTF16Offset,
                                       isCurrent: isCurrent, selection: { client.selectedRange() },
                                       markedRange: { client.markedRange() }, length: { client.length() },
                                       text: { client.attributedSubstring(from: $0)?.string })

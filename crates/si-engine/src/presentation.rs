@@ -341,38 +341,14 @@ pub fn shortlist(candidates: &[PresentationCandidate<'_>]) -> Vec<usize> {
     let ordinary: Vec<_> = (0..candidates.len())
         .filter(|&i| !candidates[i].literal())
         .collect();
-    // The leading constructed result estimates output length for this composition.
-    // A shared budget covers exact sentences, prefixes, corrections and completions.
-    let sentence_limit = ordinary
-        .iter()
-        .take(LEADING_CHOICES)
-        .map(|&i| &candidates[i])
-        .find(|candidate| !candidate.word())
-        .map_or(LEADING_CHOICES, |candidate| {
-            match candidate
-                .text
-                .graphemes(true)
-                .filter(|g| !g.chars().all(char::is_whitespace))
-                .take(9)
-                .count()
-            {
-                0..=5 => 4,
-                6 => 3,
-                7..=8 => 2,
-                _ => 1,
-            }
-        });
+    // Keep the ranked constructed head regardless of output length. Platform
+    // layout fits fewer choices per page when their measured widths do not fit.
     let mut retained: HashSet<&str> = HashSet::new();
-    let mut sentence_count = 0;
     for &i in ordinary.iter().take(LEADING_CHOICES) {
-        if candidates[i].word() || retained.contains(keys[i].as_ref()) {
-            continue;
-        }
-        if sentence_count >= sentence_limit {
+        if candidates[i].word() {
             continue;
         }
         retained.insert(&keys[i]);
-        sentence_count += 1;
     }
     for (i, candidate) in candidates.iter().enumerate() {
         if candidate.literal() {

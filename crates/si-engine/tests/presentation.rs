@@ -293,8 +293,8 @@ fn shortlisting_retains_equivalent_derivations_of_a_pageable_character() {
 }
 
 #[test]
-fn constructed_candidate_budget_follows_leading_output_length() {
-    for (length, limit) in [(5, 4), (6, 3), (7, 2), (8, 2), (9, 1), (13, 1)] {
+fn constructed_head_is_independent_of_output_length() {
+    for length in [5, 6, 7, 8, 9, 13, 100] {
         let identities: Vec<_> = (0..6).map(|i| format!("sentence:{i}")).collect();
         let texts: Vec<_> = (0..6)
             .map(|i| {
@@ -326,7 +326,7 @@ fn constructed_candidate_budget_follows_leading_output_length() {
             .collect();
         assert_eq!(
             presentation::shortlist(&rows),
-            (0..limit).collect::<Vec<_>>(),
+            [0, 1, 2, 3],
             "length {length}"
         );
         assert_eq!(rows.len(), 6);
@@ -334,11 +334,12 @@ fn constructed_candidate_budget_follows_leading_output_length() {
 }
 
 #[test]
-fn length_budget_counts_graphemes_and_ignores_whitespace() {
-    for (text, limit) in [
-        ("一 二 三 四 五 e\u{301}", 3),
-        ("一二三四五六👩‍💻", 2),
-        ("一二三四五六七八九", 1),
+fn output_script_and_graphemes_do_not_remove_constructed_choices() {
+    for text in [
+        "一 二 三 四 五 e\u{301}",
+        "一二三四五六👩‍💻",
+        "一二三四五六七八九",
+        "I want to call you",
     ] {
         let ids: Vec<_> = (0..4).map(|i| format!("id:{i}")).collect();
         let rows: Vec<_> = ids
@@ -349,10 +350,7 @@ fn length_budget_counts_graphemes_and_ignores_whitespace() {
                 candidate
             })
             .collect();
-        assert_eq!(
-            presentation::shortlist(&rows),
-            (0..limit).collect::<Vec<_>>()
-        );
+        assert_eq!(presentation::shortlist(&rows), [0, 1, 2, 3]);
         assert_eq!(rows[0].text.as_bytes(), text.as_bytes());
     }
 }
@@ -371,11 +369,11 @@ fn words_and_literal_do_not_use_sentence_slots_or_promote_lower_sentences() {
     let mut literal = row(&ids[6], "original\0Text", 0.0);
     literal.language = CandidateLanguage::Literal;
     rows.push(literal);
-    assert_eq!(presentation::shortlist(&rows), [0, 1, 2, 5, 6]);
+    assert_eq!(presentation::shortlist(&rows), [0, 1, 2, 3, 5, 6]);
 }
 
 #[test]
-fn appended_incomplete_word_uses_the_same_long_sentence_budget() {
+fn appended_incomplete_word_keeps_the_constructed_head() {
     let ids: Vec<_> = (0..4).map(|i| format!("id:{i}")).collect();
     for completion in [false, true] {
         let rows: Vec<_> = ids
@@ -387,6 +385,6 @@ fn appended_incomplete_word_uses_the_same_long_sentence_budget() {
                 candidate
             })
             .collect();
-        assert_eq!(presentation::shortlist(&rows), [0]);
+        assert_eq!(presentation::shortlist(&rows), [0, 1, 2, 3]);
     }
 }

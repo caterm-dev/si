@@ -92,6 +92,28 @@ struct SentenceLearningSettingsTests {
         #expect(settings.entries.first { $0.text == "Zornax" }?.count == 2)
     }
 
+    @Test func repeatedUnchangedReturnFieldsAreSeparateObservations() async throws {
+        let suite = "si-repeated-return-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let profile = FileManager.default.temporaryDirectory.appending(path: "\(suite).si-user")
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: profile)
+        }
+        let store = SentenceLearningStore(profile: profile)
+        let settings = SentenceLearningSettings(defaults: defaults, store: store, allowsRecording: { true })
+        await settings.start()
+        let generation = settings.generation
+        let field = "Zornax Quivora\nTalvexa"
+        settings.recordReturnField(field, expectedGeneration: generation)
+        settings.recordReturnField(field, expectedGeneration: generation)
+        await settings.flush()
+
+        let entries = try await store.load().entries
+        #expect(entries.map(\.text).sorted() == ["Quivora", "Talvexa", "Zornax"])
+        #expect(entries.allSatisfy { $0.count == 2 })
+    }
+
     @Test func retriesReturnFieldLearningAndDeleteAllInvalidatesPendingWork() async throws {
         let suite = "si-sentence-learning-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

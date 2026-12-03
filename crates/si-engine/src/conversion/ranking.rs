@@ -194,12 +194,12 @@ fn rerank(rows: &mut [Row], model: &SmallReranker, context: &str, full_span: usi
         .enumerate()
         .take_while(|(_, ((end, ..), _))| *end == full_span)
         .filter(|(_, (_, row))| super::reranking::adjustment_eligible(row.personal, row.verbatim))
-        .map(|(index, ((_, _, text), _))| {
+        .map(|(index, ((_, language, text), _))| {
             let bonus = texts
                 .iter()
                 .position(|&scored| scored == text)
                 .map_or(worst, |slot| bonuses[slot]);
-            (index, bonus)
+            (index, model.candidate_bonus(bonus, *language))
         })
         .collect();
     for (index, bonus) in adjustments {
