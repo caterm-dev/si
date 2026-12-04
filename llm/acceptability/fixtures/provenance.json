@@ -1,8 +1,0 @@
-{
-  "sources": {
-    "si-authored-synthetic": {
-      "origin": "Authored synthetic SI workflow fixtures; toy labels, not a linguistic benchmark",
-      "license": "GPL-3.0-only, same as the SI repository"
-    }
-  }
-}
