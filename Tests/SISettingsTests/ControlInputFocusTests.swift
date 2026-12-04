@@ -69,6 +69,46 @@ struct ControlInputFocusTests {
     private let keyA = "v4:" + String(repeating: "a", count: 64)
     private let keyB = "v4:" + String(repeating: "b", count: 64)
 
+    @Test func settingsFocusNeverReadsSIOrRemembersItsSearchField() async throws {
+        let suite = "SI.ControlFocusSelfExclusionTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let f = ControlInputFocusFixture(defaults: defaults)
+        var applications: [ControlInputFocus.Application] = [
+            .init(pid: ProcessInfo.processInfo.processIdentifier, launch: nil, bundle: "org.example.editor"),
+            .init(pid: 42, launch: nil, bundle: "com.caterm.inputmethod.si"),
+            .init(pid: 43, launch: nil, bundle: "com.caterm.si")
+        ]
+        if let ownBundle = Bundle.main.bundleIdentifier {
+            applications.append(.init(pid: 44, launch: nil, bundle: ownBundle))
+        }
+        for application in applications {
+            f.application = application
+            f.focus.bind(client: f.client, application: application.bundle) { [weak f] in f?.changes.append($0) }
+            f.focus.focusMayHaveChanged(process: application.pid)
+            f.focus.toggle()
+            await Task.yield()
+            #expect(await f.gate.count == 0)
+            #expect(!f.focus.usesDirectInput(in: application.bundle))
+        }
+        #expect(f.settings.controlInputKeys.isEmpty)
+        #expect(f.settings.passthroughApplications.isEmpty)
+        // Moving back to an ordinary app still starts a focus read.
+        f.application = .init(pid: 42, launch: nil, bundle: "org.example.editor")
+        f.bind()
+        await f.waitForRead(1)
+        await f.gate.finish(0, nil)
+        await f.focus.stop()
+    }
+
+    @Test func focusReaderRejectsOwnProcessBeforeAXObservation() async {
+        let reader = ControlInputReader()
+        let snapshot = await reader.read(pid: ProcessInfo.processInfo.processIdentifier, launch: nil,
+                                         bundle: "com.caterm.inputmethod.si", refreshIdentity: true)
+        #expect(snapshot == nil)
+        await reader.stop()
+    }
+
     @Test func browserNavigationWithAReusedHostDoesNotCarryWebsiteChoices() async throws {
         let suite = "SI.BrowserFocusTests.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))

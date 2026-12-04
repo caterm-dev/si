@@ -8,6 +8,26 @@ import SICore
 struct AppLearningSettingsTests {
     private final class Permission { var allowed = false }
 
+    @Test func windowSamplingAlwaysExcludesSIApplicationIdentities() throws {
+        let suite = "si-app-learning-self-exclusion-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appending(path: suite)
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        let languages = LanguageSettings(defaults: defaults)
+        let settings = AppLearningSettings(defaults: defaults, store: AppLearningStore(root: root),
+                                           checkPermission: { true })
+        settings.enabled = true
+        #expect(settings.canSample)
+        #expect(settings.canSample(in: "org.example.browser", languages: languages))
+        var identities = ["com.caterm.inputmethod.si", "com.caterm.si"]
+        if let ownIdentity = Bundle.main.bundleIdentifier { identities.append(ownIdentity) }
+        for identity in identities {
+            #expect(!languages.usesPassthrough(in: identity))
+            #expect(!settings.canSample(in: identity, languages: languages))
+        }
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+    }
+
     @Test func windowSamplingIgnoresControlEnglishModeButHonorsApplicationRules() throws {
         let suite = "si-app-learning-input-mode-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

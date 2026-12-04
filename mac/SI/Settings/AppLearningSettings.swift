@@ -62,7 +62,9 @@ final class AppLearningSettings {
 
     /// Window sampling follows application rules, independently of the focused control's input mode.
     func canSample(in application: String, languages: LanguageSettings = .shared) -> Bool {
-        canSample && !languages.usesPassthrough(in: application)
+        canSample && application != Bundle.main.bundleIdentifier
+            && application != "com.caterm.inputmethod.si" && application != "com.caterm.si"
+            && !languages.usesPassthrough(in: application)
     }
 
     /// Returns immediately. One active-app decoder is prepared on the storage actor;

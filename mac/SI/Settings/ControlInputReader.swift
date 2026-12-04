@@ -43,6 +43,8 @@ actor ControlInputReader {
     }
 
     func read(pid: Int32, launch: Date?, bundle: String, refreshIdentity: Bool) -> ControlInputSnapshot? {
+        // SI's Settings controls must never register AX observers or issue AX requests to this process.
+        guard pid != ProcessInfo.processInfo.processIdentifier else { stop(); return nil }
         guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { stop(); return nil }
         deadline = .now.advanced(by: .milliseconds(250))
         do {

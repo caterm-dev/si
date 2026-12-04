@@ -3,10 +3,11 @@ import InputMethodKit
 import OSLog
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let updater = AppUpdater()
     private var server: IMKServer?
     private var settingsWindow: NSWindow?
+    private var initialSettingsScreen: NSScreen?
     private let logger = Logger(subsystem: "com.caterm.si", category: "Lifecycle")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -66,6 +67,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.title = L10n.text("SI Settings")
     }
 
+    func windowDidResize(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        centerSettingsWindowIfReady(window)
+    }
+
+    private func centerSettingsWindowIfReady(_ window: NSWindow) {
+        guard window === settingsWindow, let screen = initialSettingsScreen,
+              !window.contentLayoutRect.isEmpty else { return }
+        // Hosting initially has no content height. Position once, after its normal first resize.
+        initialSettingsScreen = nil
+        let area = screen.visibleFrame
+        let frame = window.frame
+        window.setFrameOrigin(NSPoint(
+            x: area.midX - frame.width / 2,
+            y: area.midY - frame.height / 2
+        ))
+    }
+
     func showSettings() {
         NSApplication.shared.setActivationPolicy(.accessory)
         if settingsWindow == nil {
@@ -77,10 +96,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.title = L10n.text("SI Settings")
             window.contentViewController = NSHostingController(rootView: SettingsView(settings: .shared, updater: updater))
             window.isReleasedWhenClosed = false
-            window.center()
             settingsWindow = window
+            initialSettingsScreen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }
+                ?? NSScreen.main
+            window.delegate = self
         }
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        if let window = settingsWindow {
+            window.makeKeyAndOrderFront(nil)
+            centerSettingsWindowIfReady(window)
+        }
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
 }

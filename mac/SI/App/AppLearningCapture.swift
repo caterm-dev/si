@@ -24,6 +24,8 @@ actor AppLearningCapture {
     }
 
     func capture() async throws -> Snapshot {
+        // Never send AX messages to our own UI, even if a caller bypasses sampler eligibility.
+        guard pid != ProcessInfo.processInfo.processIdentifier else { throw Failure.unavailable }
         guard await validate() else { throw Failure.obsolete }
         let app = AXUIElementCreateApplication(pid)
         _ = AXUIElementSetMessagingTimeout(app, 0.2)

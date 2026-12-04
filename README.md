@@ -255,6 +255,10 @@ Chinese (Simplified) and English are always enabled together, including mixed co
 
 ## SI Settings
 
+On first opening, Settings centers its naturally sized window in the pointer display's usable area. Closing and reopening it keeps its position for the current SI process.
+
+SI's own controls, including **Search Settings**, are excluded from AX-based input-area English mode memory. This exclusion is separate from App Learning's self-exclusion.
+
 Open **SI Settings…** from the input menu. **Typing** opens first, with English mode and composition controls. English mode includes its shortcut, automatic input-area memory and per-application configuration; it has no separate sidebar page. **General Settings** (**通用设置**) contains **Appearance** (**界面**) for display language and theme. **AI Completion** is a separate page under **Input**. Use the sidebar or search for a setting such as “punctuation”, “export” or “screen recording”. **Personal Data** groups Personal Phrases, Personal Learning and Input History into separate pages. Experimental permissions and software updates are under **System**.
 
 ## Interface language
@@ -379,6 +383,8 @@ Debug builds restore **Export Current App AX Data…** in the macOS SI input-sou
 The export requires existing Accessibility permission and never requests it automatically. It records the app’s exposed AX attributes, references, action names and parameterized-attribute names; parameterized attributes and actions are not invoked. The data can include visible or editable text, titles, paths and URLs. Secure/protected or unreadable-protection elements are redacted. Inspect the file before sharing it. Node IDs and `elementHash` are local diagnostic references, not persistent session IDs. Files stay in the owner-only `~/Library/Application Support/SI/AXExports/` directory until you delete them. Export is manually triggered, independent of learning/history/AI consent, and never uploads data.
 
 ## App Learning
+
+App Learning automatically excludes SI's own Settings and data windows, including other copies using SI's current or legacy app identity. No per-app English mode rule is needed for this exclusion.
 
 Open **SI Settings → Personal Data → App Learning** and turn on **Enable App Learning**. This independent switch defaults to off. If Accessibility is missing, the page explains how to grant it and provides **Open Accessibility Settings…** and **Refresh Permission Status**. Permission checks never prompt while typing, and a system grant alone does not enable sampling.
 

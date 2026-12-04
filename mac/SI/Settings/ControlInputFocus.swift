@@ -168,7 +168,10 @@ final class ControlInputFocus {
 
     private func refresh(toggle: Bool = false) {
         guard settings.rememberControlInput, environment.allowed(), client != nil,
-              let bundle, let app = environment.application(), app.bundle == bundle else {
+              let bundle, let app = environment.application(), app.bundle == bundle,
+              app.pid != ProcessInfo.processInfo.processIdentifier,
+              bundle != Bundle.main.bundleIdentifier,
+              bundle != "com.caterm.inputmethod.si", bundle != "com.caterm.si" else {
             if snapshot != nil || reading != nil {
                 invalidate()
                 temporaryDirectInput = false
