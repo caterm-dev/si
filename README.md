@@ -554,6 +554,8 @@ Versions without the updater need one manual installation of an updater-enabled 
 ./scripts/release.sh --no-bump       # Publish/retry the current version without incrementing
 ```
 
+After successful publication and public verification, R2 retains the latest five versions per architecture, ordered by numeric version. Older release artifacts are deleted automatically; other architectures and products are untouched. Cleanup first runs on the next successful release.
+
 Publication uses Caterm's public R2 bucket and download domain under the separate `si/` prefix. It selects a unique Developer ID Application identity valid under macOS's code-signing policy, then requires a valid Installer identity from that team. It never switches to another team to obtain a complete pair. The defaults are Caterm's `caterm-notary` notarization profile and `caterm-r2` AWS profile. The notarization profile must belong to the selected signing team; flags/environment override the defaults, and ambiguous or missing identities stop publication. A clean committed checkout is required. Open `Install SI.pkg` inside the DMG to install in `~/Library/Input Methods`; the native macOS Installer ends with **Log Out** to finish registration. Save your work, click the button and log back in; a full Mac restart is not required by this installer. Existing apps are replaced without retaining an app backup, and a running SI blocks replacement. See [release configuration, artifacts and retry behavior](docs/RELEASING.md). Adding these scripts does not mean a public release has been published or host compatibility has been verified.
 
 Each new release increments the last version component (`0.1.0` → `0.1.1`) and internal build number, then commits only the Xcode version file before building. Preflight failures leave versions unchanged; retries of a pending release at the same commit/architecture reuse its version. `--dry-run` prints the planned increment without changing files or Git history. See the release guide for `--no-bump`, retry state and multiple architectures.
@@ -1104,12 +1106,6 @@ count and share thresholds can still admit common fragments, so corpus
 coverage and word quality require separate evaluation.
 
 ## Model training experiments
-
-An independent [text acceptability experiment](llm/acceptability/README.md)
-provides an offline 6.9M bilingual sentence/fragment classifier with explicit
-labeled-data preparation, supervised training, regression comparison and PyTorch
-export. Only synthetic CPU workflows have been verified; it does not replace
-the app's packaged local ranking models.
 
 The [conversion evals](eval/README.md) include 1,020 authored decoder recall
 queries and 985 fixed-pool ranking queries, with both paired preceding-text

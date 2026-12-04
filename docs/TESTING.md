@@ -8,37 +8,6 @@ registration and live accessibility require host checks in a macOS login session
 
 ## Automated checks
 
-For changes confined to the offline acceptability classifier, use its focused
-checks instead of app builds:
-
-```sh
-./llm/acceptability/scripts/setup.sh --offline
-./llm/acceptability/scripts/check.sh
-./llm/acceptability/scripts/smoke.sh
-```
-
-These cover synthetic bilingual data preparation, split/label validation,
-scalar-safe packing, bidirectional/padding behavior, independent scores, CPU
-resume, weight initialization, baseline comparison and PyTorch export parity.
-Pilot-data checks also cover inherited source hashes, unlabeled review queues,
-template grouping, English word boundaries, external-eval exclusion, uncertain
-label exclusion and frozen data publication. See the [data guide](../llm/acceptability/data/README.md).
-Bulk-data checks cover deterministic perturbations, byte/scalar alignment,
-repeated-word edit boundaries, memory-mapped arrays/padding, separate weak labels
-and preservation of the pilot holdouts. Validate an actual bulk bundle with
-`llm/.venv/bin/python -m llm.acceptability.bulk_validate --data llm/acceptability/data/prepared/bulk-v1`.
-This checks all frozen examples without training; see the
-[bulk-data guide](../llm/acceptability/data/BULK_DATA.md).
-Pretraining checks additionally cover ignored/padding loss terms, class weighting,
-warmup/decay, CPU bitwise continuation between validations, early-stop state,
-RNG-independent validation and encoder-only sentence transfer. A temporary
-actual-data CPU check runs two edit-training steps, 16 validation examples and
-one sentence fine-tuning step; this establishes wiring only. Complete pretraining
-and MPS continuation remain unverified. See the
-[training guide](../llm/acceptability/PRETRAINING.md).
-They do not establish language quality, MPS compatibility, Rust/app integration
-or host behavior. See the [experiment guide](../llm/acceptability/README.md).
-
 Run these commands from the repository root.
 
 ```sh
@@ -1214,6 +1183,8 @@ Run `./scripts/test.sh --filter 'CandidateSelectionContentTests|CandidateSelecti
 On an intentionally installed build, type `heihe` in TextEdit and a browser field, expand and scroll through candidates with Down and Up, and confirm that generated exact Chinese dictionary characters remain selectable. Check Space, numbers, mouse selection, prefix remainders, Return, cancellation and focus changes in light/dark appearances and with VoiceOver. Labels use normal system font fallback. Automated selection and offscreen view checks do not establish live host or VoiceOver behavior.
 
 ## Software update verification
+
+R2 retention fixtures in `Tests/ScriptTests/test_release.py` cover numeric version ordering, five-version retention, architecture/prefix isolation, newer uploads, verification failures before cleanup, repeatable cleanup/recovery, paginated listing and deletion batches with per-object errors. Run `python3 -B -m unittest discover -s Tests/ScriptTests -p 'test_release*.py' -v` for release-script changes. These synthetic tests and a release dry run do not contact Apple/R2; no app build is required for retention-only changes.
 
 Script fixtures cover appcast build/display versions, the app-only archive URL/signature/size, invalid signatures, key mismatch, nested helper signing order, public-artifact failure isolation, newer/conflicting/malformed feeds, concurrent feed advances, ETag promotion and identical retries. They never use a real signing key or contact Apple/R2. Run `python3 -m unittest discover -s Tests/ScriptTests -v`, both app build configurations, and a release dry run with explicit synthetic certificate names. Inspect the built `Contents/Info.plist` for the correct SI feed/key and disabled automatic checks/downloads/profile submission; confirm Sparkle.framework and its helpers are embedded, its notice is bundled, and staged nested signing passes `codesign --verify --deep --strict`. An unsigned build cannot establish signed update installation behavior.
 

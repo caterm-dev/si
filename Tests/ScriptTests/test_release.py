@@ -24,6 +24,7 @@ class MemoryStorage:
     def __init__(self):
         self.objects = {}
         self.writes = []
+        self.deleted = []
 
     def get(self, key, destination):
         if key not in self.objects:
@@ -37,6 +38,14 @@ class MemoryStorage:
 
     def immutable(self, key, path, content_type):
         self.put(key, path, content_type, release.IMMUTABLE_CACHE, ("--if-none-match", "*"))
+
+    def keys(self, prefix):
+        return sorted(key for key in self.objects if key.startswith(prefix))
+
+    def delete(self, keys):
+        for key in keys:
+            self.objects.pop(key, None)
+        self.deleted.extend(keys)
 
 
 class ReleaseTests(unittest.TestCase):
@@ -173,6 +182,114 @@ class ReleaseTests(unittest.TestCase):
                 release.publish(self.args, self.manifest, self.storage)
         self.assertNotIn(self.channel, self.storage.objects)
         self.assertNotIn(self.feed, self.storage.objects)
+
+    def seed_old_releases(self):
+        for patch_version in range(7, 14):
+            for name in ("image.dmg", "image.dmg.sha256", "source.tar.gz", "update.zip", "manifest.json"):
+                self.storage.objects[f"si/releases/0.0.{patch_version}/mac/universal/{name}"] = b"old artifact"
+
+    def test_successful_publish_keeps_five_versions_in_numeric_order_and_is_repeatable(self):
+        self.seed_old_releases()
+        untouched = ["caterm/releases/0.0.1/mac/universal/image.dmg",
+                     "si/releases/0.0.1/mac/arm64/image.dmg",
+                     "si/releases/0.0.1/mac/x86_64/image.dmg",
+                     "si/releases/0.2.0/mac/universal/image.dmg",
+                     "si/releases/not-a-version/mac/universal/image.dmg",
+                     "si/releases/0.0.1/mac/universal-extra/image.dmg",
+                     "si/releases/0.0.1/other/image.dmg",
+                     "si/other/image.dmg"]
+        self.storage.objects.update(dict.fromkeys(untouched, b"unrelated"))
+
+        def verify(*args):
+            self.assertEqual(self.storage.deleted, [])
+
+        with patch.object(release, "verify_public", side_effect=verify):
+            release.publish(self.args, self.manifest, self.storage)
+        expected_deleted = {f"si/releases/0.0.{version}/mac/universal/{name}"
+                            for version in (7, 8, 9)
+                            for name in ("image.dmg", "image.dmg.sha256", "source.tar.gz", "update.zip", "manifest.json")}
+        self.assertEqual(set(self.storage.deleted), expected_deleted)
+        for version in range(10, 14):
+            self.assertIn(f"si/releases/0.0.{version}/mac/universal/image.dmg", self.storage.objects)
+        self.assertIn(self.channel, self.storage.objects)
+        self.assertIn(self.feed, self.storage.objects)
+        self.assertTrue(set(untouched) <= self.storage.objects.keys())
+        self.storage.deleted.clear()
+        with patch.object(release, "verify_public"):
+            release.publish(self.args, self.manifest, self.storage)
+        self.assertEqual(self.storage.deleted, [])
+
+    def test_no_cleanup_until_all_artifacts_channel_and_feed_pass_verification(self):
+        for failed_key in ("image.dmg", self.channel, self.feed):
+            with self.subTest(failed_key=failed_key):
+                self.storage = MemoryStorage()
+                self.seed_old_releases()
+
+                def verify(args, key, expected):
+                    if failed_key == "image.dmg" or key == failed_key:
+                        raise ValueError("verification failed")
+
+                with patch.object(release, "verify_public", side_effect=verify):
+                    with self.assertRaisesRegex(ValueError, "verification failed"):
+                        release.publish(self.args, self.manifest, self.storage)
+                self.assertEqual(self.storage.deleted, [])
+
+    def test_cleanup_failure_keeps_promoted_channels_and_retry_finishes_cleanup(self):
+        self.seed_old_releases()
+        with patch.object(release, "verify_public"), \
+                patch.object(self.storage, "delete", side_effect=ValueError("AccessDenied")):
+            with self.assertRaisesRegex(ValueError, "Release published, but R2 cleanup failed.*--no-bump"):
+                release.publish(self.args, self.manifest, self.storage)
+        self.assertEqual(json.loads(self.storage.objects[self.channel]), self.content)
+        self.assertEqual(self.storage.objects[self.feed], release.appcast_bytes(self.content))
+        with patch.object(release, "verify_public"):
+            release.publish(self.args, self.manifest, self.storage)
+        self.assertEqual(len(self.storage.deleted), 15)
+
+    def test_cleanup_with_fewer_than_five_releases_and_custom_namespace(self):
+        self.args.prefix = "test/si"
+        for version in range(1, 5):
+            self.storage.objects[f"test/si/releases/0.0.{version}/mac/universal/image.dmg"] = b"old"
+        release.prune_releases(self.args, "0.1.0", self.storage)
+        self.assertEqual(self.storage.deleted, [])
+        for version in range(5, 7):
+            self.storage.objects[f"test/si/releases/0.0.{version}/mac/universal/image.dmg"] = b"old"
+        release.prune_releases(self.args, "0.0.6", self.storage)
+        self.assertEqual(self.storage.deleted, ["test/si/releases/0.0.1/mac/universal/image.dmg"])
+
+    def test_storage_lists_all_pages_before_cleanup(self):
+        storage = release.Storage(self.args)
+        pages = [{"Contents": [{"Key": "si/releases/first"}], "IsTruncated": True,
+                  "NextContinuationToken": "page-two"},
+                 {"Contents": [{"Key": "si/releases/second"}], "IsTruncated": False}]
+        with patch.object(storage, "request", side_effect=pages) as request:
+            self.assertEqual(storage.keys("si/releases/"), ["si/releases/first", "si/releases/second"])
+        self.assertEqual(request.call_args.args[-2:], ("--continuation-token", "page-two"))
+        self.assertIn("--no-paginate", request.call_args.args)
+        with patch.object(storage, "request", return_value={"IsTruncated": True}):
+            with self.assertRaisesRegex(ValueError, "invalid continuation token"):
+                storage.keys("si/releases/")
+
+    def test_storage_batches_deletion_and_surfaces_per_object_errors(self):
+        storage = release.Storage(self.args)
+        batches = []
+
+        def request(operation, flag, uri):
+            self.assertEqual((operation, flag), ("delete-objects", "--delete"))
+            payload = json.loads(Path(uri.removeprefix("file://")).read_text())
+            self.assertTrue(payload["Quiet"])
+            batches.append(payload["Objects"])
+            return {}
+
+        keys = [f"si/releases/old/{index}" for index in range(2001)]
+        with patch.object(storage, "request", side_effect=request):
+            storage.delete(keys)
+            storage.delete([])
+        self.assertEqual([len(batch) for batch in batches], [1000, 1000, 1])
+        self.assertEqual([item["Key"] for batch in batches for item in batch], keys)
+        with patch.object(storage, "request", return_value={"Errors": [{"Code": "AccessDenied"}]}):
+            with self.assertRaisesRegex(ValueError, "cleanup failed.*AccessDenied"):
+                storage.delete(keys)
 
     def test_appcast_uses_build_counter_and_app_archive_instead_of_installer(self):
         xml = release.ET.fromstring(release.appcast_bytes(dict(self.content, build=42)))
@@ -341,6 +458,7 @@ class ReleaseTests(unittest.TestCase):
                               "--output-dir", str(self.directory / "absent")])
             run.assert_not_called()
         commands = plan.getvalue()
+        self.assertIn("keep the latest 5 R2 releases for universal", commands)
         stage = commands.index("verify-rust-app.py")
         self.assertLess(stage, commands.index("codesign --force"))
         self.assertLess(stage, commands.index("pkgbuild"))

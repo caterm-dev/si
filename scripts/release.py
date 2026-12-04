@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
 CHANNEL_CACHE = "no-cache, max-age=0, must-revalidate"
+RETAINED_RELEASES = 5
 SPARKLE_VERSION = "2.10.0"
 SPARKLE_SHA256 = "c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c"
 SPARKLE_NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
@@ -517,6 +518,47 @@ class Storage:
                 return
         self.put(key, path, content_type, IMMUTABLE_CACHE, ("--if-none-match", "*"))
 
+    def keys(self, prefix):
+        keys = []
+        continuation = ()
+        while True:
+            result = self.request("list-objects-v2", "--prefix", prefix, "--max-keys", "1000",
+                                  "--no-paginate", *continuation)
+            keys.extend(item["Key"] for item in result.get("Contents", []))
+            if not result.get("IsTruncated"):
+                return keys
+            token = result.get("NextContinuationToken")
+            if not token or continuation == ("--continuation-token", token):
+                raise ValueError("R2 release listing returned an invalid continuation token")
+            continuation = ("--continuation-token", token)
+
+    def delete(self, keys):
+        with tempfile.TemporaryDirectory(prefix="si-r2-delete-") as directory:
+            payload = Path(directory) / "delete.json"
+            for offset in range(0, len(keys), 1000):
+                payload.write_text(json.dumps({"Objects": [{"Key": key} for key in keys[offset:offset + 1000]],
+                                               "Quiet": True}))
+                result = self.request("delete-objects", "--delete", payload.as_uri())
+                if result.get("Errors"):
+                    raise ValueError(f"R2 release cleanup failed: {json.dumps(result['Errors'])}")
+
+
+def prune_releases(args, version, storage):
+    prefix = f"{args.prefix}/releases/"
+    pattern = re.compile(re.escape(prefix) + r"([0-9]+\.[0-9]+\.[0-9]+)/mac/" +
+                         re.escape(args.arch) + r"/.+")
+    versions = {}
+    for key in storage.keys(prefix):
+        match = pattern.fullmatch(key)
+        if match and version_number(match[1]) <= version_number(version):
+            versions.setdefault(match[1], []).append(key)
+    # Ignore newer uploads, including concurrent publishers. Channels advance monotonically,
+    # and other architectures retain their independent release/update history.
+    ordered = sorted(versions, key=lambda item: (version_number(item), item), reverse=True)
+    for old_version in ordered[RETAINED_RELEASES:]:
+        storage.delete(sorted(versions[old_version]))
+        print(f"Removed R2 release: {old_version} ({args.arch})", flush=True)
+
 
 def verify_public(args, key, expected):
     request = urllib.request.Request(f"{args.public_url}/{key}", headers={
@@ -632,6 +674,10 @@ def publish(args, manifest, storage):
             condition = ("--if-match", result["ETag"]) if result else ("--if-none-match", "*")
             storage.put(feed, appcast_path, "application/rss+xml", CHANNEL_CACHE, condition)
         verify_public(args, feed, digest(appcast_path).hexdigest())
+    try:
+        prune_releases(args, content["version"], storage)
+    except (OSError, ValueError, KeyError) as error:
+        raise ValueError(f"Release published, but R2 cleanup failed; retry the same version with --no-bump: {error}") from error
     print(f"Published: {args.public_url}/{channel}", flush=True)
     image_name = f"SI-{content['version']}-{args.arch}.dmg"
     print(f"Download: {content['assets'][image_name]['url']}", flush=True)
@@ -664,6 +710,8 @@ def main(argv=None):
                   f"{args.public_url}/{args.prefix}/channels/mac/stable-{args.arch}.json")
             print("Notarize the app; sign its final update ZIP with the Caterm Sparkle Keychain key.")
             print(f"Promote {args.public_url}/{args.prefix}/channels/mac/stable-{args.arch}.xml last.")
+            print(f"After successful public verification, keep the latest {RETAINED_RELEASES} R2 releases "
+                  f"for {args.arch}; delete older artifacts only under {args.prefix}/releases/.")
         return
     if sys.platform != "darwin":
         raise ValueError("DMG packaging requires macOS; use --dry-run to inspect the plan")

@@ -340,24 +340,6 @@ bridge prepares the lookup index when the base or user engine opens, and queries
 can enable correction without mutating the shared engine. Secure input disables
 suggestions.
 
-The separate [acceptability experiment](../llm/acceptability/README.md) uses a
-6,902,529-parameter bidirectional character/byte encoder and CLS classification
-head to judge supplied text in optional preceding context. Its offline supervised
-pipeline binds grouped labeled splits, train-only vocabulary, checkpoint/RNG
-state and provenance. It provides baseline regression reports and FP32 PyTorch
-export, with synthetic CPU verification only. It has no Rust adapter or app
-integration and does not change the sequence-likelihood ranking described below.
-Its separate [bulk-data stage](../llm/acceptability/data/BULK_DATA.md) freezes
-100,000 source utterances and about 400,000 synthetic edit-detection examples
-with byte-aligned token labels, plus a distinct weak naturalness dataset.
-Group/text exclusions preserve the pilot holdouts. The edit-data reader is
-implemented. The separate offline token-level pretrainer uses a shared encoder,
-masked class-weighted edit loss, fixed validation selection, best/last checkpoints
-and strict resume. Sentence fine-tuning transfers only that encoder into a new
-sentence head with paired-tokenizer/holdout checks. Synthetic CPU regressions
-and a two-step real-data wiring check pass; complete training quality and app
-replacement remain separate work. See the [training guide](../llm/acceptability/PRETRAINING.md).
-
 The independent Local model ranking switch defaults on. After statistical
 search it scores up to 16 eligible whole-input candidates. Rust computes the
 summed sequence log probability conditioned on the preceding fragment and
@@ -1345,6 +1327,8 @@ The app target alone links pinned Sparkle 2.10.0. Core/storage/package tests hav
 `scripts/package-dmg.sh` and `scripts/release.sh` share `scripts/release.py` and the existing SI Xcode target. Packaging builds Release for Universal or a selected architecture, signs a staged copy including Sparkle's nested helpers, and wraps it in a native Installer package inside the DMG. `scripts/installer/Distribution.xml` restricts installation to the current user's home domain and requests `RequireLogout`; macOS Installer owns the final Log Out button and normal save/cancel handling. Its preinstall script rejects a running SI or foreign bundle and lets native Installer replace existing SI without creating an app backup. Bundle relocation is disabled so other built/installed copies cannot redirect the payload. Native strict-ID matching is disabled only to permit the legacy `com.caterm.si` migration; preinstall explicitly permits only that ID and the current SI ID. Publication also notarizes/staples the app and produces an app-only update ZIP signed with Caterm's existing Sparkle Keychain identity; it never routes the home-only pkg through Sparkle's privileged package installer. Publication requires Application/Installer signing, notarization and a clean checkout, includes corresponding committed source, and verifies anonymous R2 downloads before conditionally promoting the independent SI JSON channel and then the Sparkle XML feed. The XML uses `CURRENT_PROJECT_VERSION` for comparison and `MARKETING_VERSION` for display. Cached archives have their EdDSA signature rechecked. Downgrades, same-version conflicts and competing conditional writes are rejected. All build/release files stay under `.build/` by default. Running packaging does not install, launch or log out; installation/logout requires the user to run the package and click through macOS Installer. See [RELEASING.md](RELEASING.md).
 
 New publications increment the Xcode patch/build metadata after preflight and commit only that version file, keeping the built app and corresponding source archive tied to the same revision. An architecture-local pending marker under `.build/` preserves the chosen version for failure retries. Successful publication clears the marker; `--no-bump` explicitly reuses the current version for another architecture or a retry without local state. Dry-run/local packaging do not mutate versions or Git history.
+
+After artifact, JSON channel and XML feed public verification succeeds, publication prunes R2 to the latest five numeric versions per architecture under the configured release prefix. Newer uploads, other architectures/products and channel files are excluded. Cleanup lists all pages before deleting old artifacts in bounded batches, checks per-object errors and keeps pending retry state on failure. See [R2 retention](RELEASING.md#r2-release-retention).
 
 DMGs use compressed UDZO with an explicit HFS+ filesystem. This avoids inheriting APFS from the staging volume and its reproduced source-folder image-sizing failure; see [DMG troubleshooting](RELEASING.md#dmg-creation-reports-no-space).
 

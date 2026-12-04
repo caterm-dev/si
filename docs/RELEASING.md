@@ -57,7 +57,7 @@ export SI_NOTARY_PROFILE='si-notary'
 
 ## Publish to Cloudflare R2
 
-The defaults share Caterm's public R2 account/bucket (`pub`), `caterm-r2` AWS profile, and `https://downloads.caterm.com` domain. All SI objects live under `si/`; Caterm release and channel paths are untouched. Install a current AWS CLI v2 supporting conditional `put-object` requests. The profile needs Object Read & Write access to the public bucket; no bucket administration is required. If needed, configure credentials interactively with `aws configure --profile caterm-r2`, using region `auto`. Never paste credentials into release command arguments.
+The defaults share Caterm's public R2 account/bucket (`pub`), `caterm-r2` AWS profile, and `https://downloads.caterm.com` domain. All SI objects live under `si/`; Caterm release and channel paths are untouched. Install a current AWS CLI v2 supporting conditional `put-object` requests. The profile needs object listing, read, write and delete access to the public bucket; no bucket administration is required. If needed, configure credentials interactively with `aws configure --profile caterm-r2`, using region `auto`. Never paste credentials into release command arguments.
 
 With a unique valid Application identity, its matching Installer identity, and Caterm's existing profiles (or explicit configuration above):
 
@@ -94,6 +94,14 @@ The source archive contains the exact committed tree, including GPLv3 and vocabu
 The script checks R2 access before building, uploads only the explicit artifacts, and downloads each through the anonymous public URL to verify SHA-256. Existing identical objects can be reused; differing bytes are rejected. Only after all downloads pass does it update the channel JSON using an ETag condition (or create-only condition). A newer channel or conflicting same-version manifest is rejected. Another publisher winning the conditional write causes a failure rather than an overwrite. A channel verification failure after the write may mean the channel already advanced; inspect it and retry the same release.
 
 Completed releases are cached locally with `manifest.json`. An identical retry validates cached metadata, every file's size/hash/URL, the DMG signature and stapled ticket before reusing it. Keep the completed directory for retries. A failure before the manifest is completed can leave a local final DMG/checksum; use another output directory or remove only that unpublished output after reviewing it. Do not rebuild an already published version with different bytes.
+
+### R2 release retention
+
+After all artifacts, the channel JSON and the Sparkle XML feed pass public verification, publication keeps the latest **five versions per architecture**, ordered by numeric `X.Y.Z` version. It deletes every object under older `<prefix>/releases/<version>/mac/<arch>/` paths, including DMGs, checksums, source archives, update ZIPs, manifests and leftover partial uploads. Fewer than five versions are preserved in full. Universal, Apple Silicon and Intel have independent retention so an infrequently updated architecture keeps its current channel's downloads.
+
+Cleanup only considers versions at or below the just-published version. It leaves newer/concurrent uploads, other architectures, channel files, unrecognized paths and other products untouched. Listing reads every page before any deletion; deletion uses batches of at most 1,000 keys and checks individual object errors. Failed uploads or public verification do not start cleanup. `--dry-run` prints the retention policy without contacting R2 or deleting objects. Local packaging and `.build/` artifacts are unaffected.
+
+The next successful publication also cleans existing old versions; changing the script alone does not delete remote objects. Old public version URLs stop working after removal, so advance website download links before they fall outside the retained window. If cleanup fails, the release/channel may already be live: the command reports failure and retains its pending marker. Retry the identical cached release, or use `--no-bump` if the marker is unavailable. Cleanup is safe to repeat after a partial deletion; it does not roll back the published channel.
 
 One local lock covers packaging and publication. It does not lock Git edits or releases on other machines; remote conditional writes provide the final overwrite guard.
 
