@@ -651,9 +651,8 @@ On an intentionally installed Debug build, first reproduce the Spotlight search
 case with synthetic `x` or `dd`. Repeat opening/closing the search window, clearing
 text, cancellation, prefix confirmation, and expanding/collapsing candidates.
 The candidate panel must leave a five-point gap below the actual input line,
-without covering its spelling or underline. Every panel refresh must log a fresh
-inline-zero line-height sample, rather than a document firstRect or an empty probe
-list from a cached anchor. Match its final window frame to the screenshot in
+without covering its spelling or underline. Every panel refresh must obtain a fresh inline-zero line-height sample, rather
+than a document firstRect or a cached anchor. Match its final window frame to the screenshot in
 screen points. Repeat on Retina and external displays with negative global origins.
 These checks establish whether the new geometry path actually fixes Spotlight;
 unit tests and a build alone do not establish that result.
@@ -693,51 +692,7 @@ rule in separate compositions. A queued update must not restore a dismissed pane
 or use another client's position. Check shortcuts and host event routing. Record
 which hosts, keyboard/VoiceOver and appearance cases were actually verified.
 
-Enable geometry logging in the Debug build with the following preference. If
-needed, restart the Debug input method to pick up the preference. Type in a
-synthetic field to create the log, then follow it:
-
-```sh
-defaults write com.caterm.si debug.candidateGeometryLogging -bool true
-tail -f "$HOME/Library/Logs/SI/CandidateGeometry.log"
-```
-
-Each placement uses one line in this order: UTC timestamp with milliseconds,
-IMK client bundle ID, marked range, selected range, the inline-zero index and raw
-line-height rectangle, selected index, display geometry, and observed window frame.
-For each nonempty `setMarkedText`, a ninth field identifies `phase=before-marked`,
-`phase=after-marked` and `phase=deferred`, with a shared `experiment` UUID,
-controller/client UUIDs, revision and `elapsedMs`. Synchronous phases only observe
-geometry (`applied=false`, selected index `none`); their window frame is the panel
-observed at that moment, possibly from the previous update. The existing deferred
-placement records `applied=true`; here selected index `none` means unavailable
-geometry cleared the old anchor and hid the panel, while `0` means a valid anchor.
-When candidates are still pending or empty, a diagnostic-only deferred sample has
-`applied=false` and does not move or hide the panel. Unchanged marked text creates
-no new three-phase experiment; ordinary placement records may lack the ninth field.
-Rapid input or focus changes can supersede an experiment before its deferred phase;
-obsolete work must not query the previous client. Compare complete experiments
-with screenshots to establish which sampling phase matches the actual inline start;
-finite on-screen coordinates alone do not establish correctness. There is no new
-automatic coordinate choice or synchronization guarantee with the host layout.
-Save the relevant log lines and
-screenshots from synthetic fields per host. Logs exclude secure
-input and typed content. The writer clears the file before an append that would
-exceed 2 MB. Disable logging before deleting the file:
-
-```sh
-defaults write com.caterm.si debug.candidateGeometryLogging -bool false
-rm -f "$HOME/Library/Logs/SI/CandidateGeometry.log"
-```
-
-Live host behavior requires login-session verification. Test first-key input,
-continuous edits, newline/wrapping, moving the caret to the field end, switching
-fields/apps, moving the host window and external displays in Claude/Codex, Chrome
-address/page fields, Safari, TextEdit, VS Code, Terminal and WeChat. Confirm disabled
-logging adds no diagnostic client queries and does not create a log. The additional
-synchronous cross-process calls can perturb timing while enabled; repeat the same
-synthetic scenario with logging off. File formatting, disabled writes, rotation and
-interruption between host calls are covered by `CandidateGeometryLogTests`.
+Live host behavior requires login-session verification. Save screenshots and record the sampled line and final panel frame when manually debugging positioning.
 
 For the November 30, 2026 empty-composer positioning change, all 36 focused tests
 in `CandidatePlacementTests`, `CandidateGeometryReaderTests`, `MarkedTextStateTests`
@@ -779,7 +734,7 @@ not establish live ChatGPT, browser or other host compatibility.
 ## Settings navigation
 
 1. Open **SI Settings…** from the input menu. Confirm **Typing** opens first and shows the **English Mode** group above composition controls. The group includes the shortcut, **Automatically Remember English Mode** (**自动记忆**), remembered-area count/clear and **English Mode by Application** (**按应用配置英文模式**). There is no Direct Input sidebar page. Search for “English Mode”, “自动记忆” and “按应用” and confirm Typing is shown. Ordinary conversion keeps both languages enabled.
-2. Use the sidebar with the mouse and keyboard. Confirm selection and the page heading agree, the detail pane scrolls independently, and switching pages starts at the heading. **Appearance** (**界面** in Simplified Chinese) has its own section outside **System**, with display language and theme controls. Its standalone sidebar entry must not repeat the same section heading above itself. Search for “punctuation”, “export”, “screen recording” and “标点” in the corresponding interface languages. Check a search with no matches, clear it with Escape or the clear button, and verify the full sidebar returns.
+2. Use the sidebar with the mouse and keyboard. Confirm selection and the page heading agree, the detail pane scrolls independently, and switching pages starts at the heading. **General Settings** (**通用设置**) contains **Appearance** (**界面**) with display language and theme controls. Search for “punctuation”, “export”, “screen recording” and “标点” in the corresponding interface languages. Check a search with no matches, clear it with Escape or the clear button, and verify the full sidebar returns.
 3. Visit Personal Phrases, Personal Learning and Input History. Confirm each management sheet opens and closes, each consent switch is independent, and canceling clear confirmations and export panels leaves stored data intact. Use synthetic data. Check the two experimental permission statuses and the update availability in **About SI**.
 4. Repeat in English and Simplified Chinese at the minimum window size, in light and dark appearances and with Increase Contrast. With VoiceOver, confirm the sidebar selection, page and group headings, control labels and switch values are announced. Check keyboard focus on returning from management sheets. In Typing, expand **About Automatic Memory** (**自动记忆说明**) with the keyboard and confirm the explanation remains readable and its expanded state is announced.
 

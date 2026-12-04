@@ -255,17 +255,17 @@ Chinese (Simplified) and English are always enabled together, including mixed co
 
 ## SI Settings
 
-Open **SI Settings…** from the input menu. **Typing** opens first, with English mode and composition controls. English mode includes its shortcut, automatic input-area memory and per-application configuration; it has no separate sidebar page. **AI Completion** is a separate page under **Input**. Use the sidebar or search for a setting such as “punctuation”, “export” or “screen recording”. **Personal Data** groups Personal Phrases, Personal Learning and Input History into separate pages. Display language and theme have their own **Appearance** section (**界面** in Simplified Chinese). Experimental permissions and software updates are under **System**.
+Open **SI Settings…** from the input menu. **Typing** opens first, with English mode and composition controls. English mode includes its shortcut, automatic input-area memory and per-application configuration; it has no separate sidebar page. **General Settings** (**通用设置**) contains **Appearance** (**界面**) for display language and theme. **AI Completion** is a separate page under **Input**. Use the sidebar or search for a setting such as “punctuation”, “export” or “screen recording”. **Personal Data** groups Personal Phrases, Personal Learning and Input History into separate pages. Experimental permissions and software updates are under **System**.
 
 ## Interface language
 
-The app supports English and Simplified Chinese. Open **SI Settings → Appearance** and choose **Follow System**, **中文（简体）**, or **English** under **Display language**. **Follow System** is the default and uses the macOS preferred app language, with English as the fallback. Changes take effect immediately across Settings and its open data windows, input-menu actions, candidate descriptions and accessibility labels. The choice is saved for future launches; no restart is needed.
+The app supports English and Simplified Chinese. Open **SI Settings → General Settings → Appearance** and choose **Follow System**, **中文（简体）**, or **English** under **Display language**. **Follow System** is the default and uses the macOS preferred app language, with English as the fallback. Changes take effect immediately across Settings and its open data windows, input-menu actions, candidate descriptions and accessibility labels. The choice is saved for future launches; no restart is needed.
 
 Interface language is independent of the fixed Chinese/English conversion configuration. Changing it does not change candidates, committed text, personal phrases, learning consent or saved data. The compact E/C/A punctuation badges retain their existing identifiers; their full descriptions are localized.
 
 ## Appearance
 
-Open **SI Settings → Appearance → Theme** and choose **System**, **Dark**, or **Light** under **Color scheme**. System is the default and follows macOS, including automatic appearance changes. Dark and Light override the appearance of SI's Settings, data windows and candidate panel immediately. The choice is saved for future launches and is independent of display/input languages and learning/history consent. Returning to System removes the override. The candidate panel keeps its content, selection, page and position when appearance changes.
+Open **SI Settings → General Settings → Appearance → Theme** and choose **System**, **Dark**, or **Light** under **Color scheme**. System is the default and follows macOS, including automatic appearance changes. Dark and Light override the appearance of SI's Settings, data windows and candidate panel immediately. The choice is saved for future launches and is independent of display/input languages and learning/history consent. Returning to System removes the override. The candidate panel keeps its content, selection, page and position when appearance changes.
 
 ## Vocabulary maintenance
 
@@ -609,11 +609,6 @@ Number shortcuts select the displayed 1–6 choices on the currently highlighted
 Each typing or deletion event synchronously runs full conversion, then updates the marked spelling and candidate window with that completed result. The first displayed candidate is highlighted, numbers remain visible, and keyboard, mouse, paging and expansion controls use the same current list. Space confirms the selected candidate. Return and shortcuts preserve the spelling, and Escape cancels it. Search completes before the next event is handled, so long compositions can delay input. Vocabulary resources load once during application startup.
 
 The candidate window uses a slim neutral strip. The selected candidate has a solid system accent background, blue by default, with white text and numbering. Candidate buttons keep numbers close to their text and fit their content rather than stretching across unused space. Small pin and text symbols distinguish personal and typed-text sources in both layouts. Full language/source details remain in tooltips and accessibility labels. The system Increased Contrast preference adds a stronger outline.
-
-Debug builds offer opt-in [candidate geometry timing diagnostics](docs/TESTING.md#candidate-positioning).
-They compare inline-zero rectangles before/after marked-text updates and on the
-main queue without changing the positioning policy. Records contain geometry and
-anonymous session identifiers, never composition or candidate text.
 
 Common punctuation keys outside composition directly insert Chinese marks: `, . / ; : ! ? ( ) [ ]` → `， 。 、 ； ： ！ ？ （ ） 【 】`. Single and double quotes alternate opening/closing Chinese marks independently for the current input client. Each key inserts one mark without opening a candidate window or appending a space. Direct-input apps, secure input and Command/Control/Option shortcuts bypass this conversion. Unmapped symbols pass through. Settings no longer offers **Show punctuation candidates**, and the retired preference is removed. These standalone marks do not create Input History records or train vocabulary/context.
 

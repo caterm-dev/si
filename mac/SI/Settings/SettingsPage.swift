@@ -13,9 +13,9 @@ enum SettingsPage: Hashable {
     case about
 
     static let groups: [(title: String, pages: [Self])] = [
+        ("General Settings", [.interface]),
         ("Input", [.typing, .aiCompletion]),
         ("Personal Data", [.phrases, .learning, .appLearning, .inputHistory]),
-        ("Appearance", [.interface]),
         ("System", [.permissions, .about])
     ]
 

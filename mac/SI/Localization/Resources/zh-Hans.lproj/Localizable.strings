@@ -1,4 +1,5 @@
 // App interface strings. Keep keys and format placeholders aligned across locales.
+"General Settings" = "通用设置";
 "Appearance" = "界面";
 "Theme" = "主题";
 "Color scheme" = "颜色模式";
