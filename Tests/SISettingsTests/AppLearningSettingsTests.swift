@@ -8,6 +8,46 @@ import SICore
 struct AppLearningSettingsTests {
     private final class Permission { var allowed = false }
 
+    @Test func windowSamplingIgnoresControlEnglishModeButHonorsApplicationRules() throws {
+        let suite = "si-app-learning-input-mode-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appending(path: suite)
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        let languages = LanguageSettings(defaults: defaults)
+        let permission = Permission()
+        permission.allowed = true
+        let settings = AppLearningSettings(defaults: defaults, store: AppLearningStore(root: root),
+                                           checkPermission: { permission.allowed })
+        let application = "org.example.browser"
+        let control = "v5:" + String(repeating: "a", count: 64)
+        settings.enabled = true
+        #expect(settings.canSample(in: application, languages: languages))
+
+        languages.rememberControlInput = true
+        languages.setControlPassthrough(true, key: control)
+        #expect(languages.usesControlPassthrough(key: control))
+        #expect(settings.canSample(in: application, languages: languages))
+        languages.controlInputContextDidChange()
+        #expect(settings.canSample(in: application, languages: languages))
+        languages.setControlPassthrough(false, key: control)
+        #expect(settings.canSample(in: application, languages: languages))
+
+        // Revalidation must still reject a newly excluded application.
+        languages.setPassthrough(true, for: application)
+        #expect(!settings.canSample(in: application, languages: languages))
+        #expect(settings.canSample(in: "org.example.other", languages: languages))
+        languages.setPassthrough(false, for: application)
+        #expect(settings.canSample(in: application, languages: languages))
+        permission.allowed = false
+        settings.refreshPermission()
+        #expect(!settings.canSample(in: application, languages: languages))
+        permission.allowed = true
+        settings.refreshPermission()
+        settings.enabled = false
+        #expect(!settings.canSample(in: application, languages: languages))
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+    }
+
     @Test func independentConsentRequiresAccessibilityAndDoesNotStartFromOtherFlags() async throws {
         let suite = "si-app-learning-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

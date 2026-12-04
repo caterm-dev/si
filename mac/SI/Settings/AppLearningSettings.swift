@@ -60,6 +60,11 @@ final class AppLearningSettings {
 
     var canSample: Bool { enabled && permissionGranted && !isClearing && errorMessage == nil }
 
+    /// Window sampling follows application rules, independently of the focused control's input mode.
+    func canSample(in application: String, languages: LanguageSettings = .shared) -> Bool {
+        canSample && !languages.usesPassthrough(in: application)
+    }
+
     /// Returns immediately. One active-app decoder is prepared on the storage actor;
     /// typing keeps the global model until a current load completes. AX trust only gates capture.
     func modelForInput(bundle: String?, userModel: SentenceLearningModel?) -> SentenceLearningModel? {

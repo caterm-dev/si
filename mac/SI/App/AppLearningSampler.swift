@@ -44,22 +44,19 @@ final class AppLearningSampler {
     private func sample(generation: UInt64) async {
         settings.refreshPermission()
         let context = AppLearningContext.shared
-        guard settings.canSample, !Task.isCancelled, context.hasClient,
-              let bundle = context.bundle, !ControlInputFocus.shared.usesDirectInput(in: bundle),
+        guard !Task.isCancelled, context.hasClient,
+              let bundle = context.bundle, settings.canSample(in: bundle),
               let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == bundle,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier, !IsSecureEventInputEnabled(),
               let window = AICompletionScreenshot.frontWindow(pid: app.processIdentifier) else { return }
         let epoch = context.generation
-        let languageGeneration = LanguageSettings.shared.configurationGeneration
         let pid = app.processIdentifier
         let launch = app.launchDate
         let valid: @MainActor @Sendable () -> Bool = { [weak self] in
             guard let self else { return false }
-            return !self.stopping && self.settings.canSample && self.settings.generation == generation
+            return !self.stopping && self.settings.canSample(in: bundle) && self.settings.generation == generation
                 && AXIsProcessTrusted() && !IsSecureEventInputEnabled()
                 && context.hasClient && context.generation == epoch && context.bundle == bundle
-                && LanguageSettings.shared.configurationGeneration == languageGeneration
-                && !ControlInputFocus.shared.usesDirectInput(in: bundle)
                 && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
                 && NSWorkspace.shared.frontmostApplication?.launchDate == launch
                 && AICompletionScreenshot.frontWindow(pid: pid)?.id == window.id
