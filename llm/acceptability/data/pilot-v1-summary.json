@@ -1,0 +1,133 @@
+{
+  "format": "si-acceptability-pilot-summary-v1",
+  "bundle": "llm/acceptability/data/prepared/pilot-v1",
+  "bundle_manifest_sha256": "7188b8004b9a4b9fcb1193765c630217f8a8544dae80dc5c65cfc8e59fe401f7",
+  "prepared_identity": "99809f4b7f6daaae4136cfdc94ecec448f2000a206cc4c5aee1901418d46ea36",
+  "split_counts": {
+    "train": 546,
+    "validation": 147,
+    "test": 142
+  },
+  "human_review": false,
+  "audit": {
+    "labeled": 835,
+    "pending": 1823,
+    "uncertain": 44,
+    "groups": 120,
+    "by_split_language_label": {
+      "train": {
+        "zh-Hans": {
+          "1": 116,
+          "0": 80
+        },
+        "en": {
+          "1": 113,
+          "0": 68
+        },
+        "mixed": {
+          "1": 79,
+          "0": 90
+        }
+      },
+      "validation": {
+        "zh-Hans": {
+          "1": 33,
+          "0": 17
+        },
+        "en": {
+          "1": 33,
+          "0": 17
+        },
+        "mixed": {
+          "1": 29,
+          "0": 18
+        }
+      },
+      "test": {
+        "zh-Hans": {
+          "1": 33,
+          "0": 16
+        },
+        "en": {
+          "1": 33,
+          "0": 16
+        },
+        "mixed": {
+          "1": 28,
+          "0": 16
+        }
+      }
+    },
+    "by_source": {
+      "si-authored-v1": 684,
+      "lccc": 30,
+      "bst": 41,
+      "si-native-v1": 80
+    },
+    "by_review_status": {
+      "agent-authored-template-reviewed": 684,
+      "agent-reviewed-source": 71,
+      "agent-reviewed-native": 80
+    },
+    "by_category": {
+      "zh-file-homophone": 16,
+      "zh-address-homophone": 16,
+      "zh-measure-repetition": 16,
+      "zh-ba-aspect-order": 16,
+      "zh-progressive-linker": 16,
+      "zh-ba-bei-collision": 16,
+      "zh-orthographic-correct": 16,
+      "zh-finish-homophone": 16,
+      "zh-direction-preposition": 16,
+      "zh-question-particle-order": 16,
+      "zh-contrast-linker": 16,
+      "zh-human-classifier": 16,
+      "syntax-modal-base": 32,
+      "syntax-singular-agreement": 32,
+      "syntax-demonstrative-number": 32,
+      "syntax-did-base": 32,
+      "syntax-infinitive-base": 32,
+      "syntax-preposition-gerund": 32,
+      "syntax-perfect-participle": 32,
+      "syntax-progressive-ing": 32,
+      "syntax-double-comparative": 32,
+      "syntax-count-noun-number": 32,
+      "syntax-embedded-question": 32,
+      "syntax-object-pronoun": 32,
+      "controls-zh-Hans-train": 12,
+      "controls-zh-Hans-validation": 12,
+      "controls-zh-Hans-test": 12,
+      "controls-en-train": 12,
+      "controls-en-validation": 12,
+      "controls-en-test": 12,
+      "controls-mixed-train": 12,
+      "controls-mixed-validation": 12,
+      "controls-mixed-test": 12,
+      "corpus-conversation": 71,
+      "native-same-spelling": 80
+    },
+    "exclusions": {},
+    "shortcut_baselines": {
+      "validation": {
+        "rows": 147,
+        "length_language_baseline_accuracy": 0.6938775510204082,
+        "majority_baseline_accuracy": 0.6462585034013606
+      },
+      "test": {
+        "rows": 142,
+        "length_language_baseline_accuracy": 0.647887323943662,
+        "majority_baseline_accuracy": 0.6619718309859155
+      }
+    },
+    "context_truncated_rows": 0,
+    "max_packed_tokens": 83,
+    "independent_human_gold": false,
+    "limitations": [
+      "Small authored/agent-reviewed starter; not representative natural error frequencies",
+      "Synthetic template artifacts and semantic near-duplicates remain possible",
+      "Validation/test are family-grouped, not human-annotated independent gold",
+      "Partial phrases and plausible alternative intentions are acceptable; uncertain labels excluded",
+      "No model training, automatic negative labels or deployment performed"
+    ]
+  }
+}

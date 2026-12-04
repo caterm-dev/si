@@ -8,6 +8,37 @@ registration and live accessibility require host checks in a macOS login session
 
 ## Automated checks
 
+For changes confined to the offline acceptability classifier, use its focused
+checks instead of app builds:
+
+```sh
+./llm/acceptability/scripts/setup.sh --offline
+./llm/acceptability/scripts/check.sh
+./llm/acceptability/scripts/smoke.sh
+```
+
+These cover synthetic bilingual data preparation, split/label validation,
+scalar-safe packing, bidirectional/padding behavior, independent scores, CPU
+resume, weight initialization, baseline comparison and PyTorch export parity.
+Pilot-data checks also cover inherited source hashes, unlabeled review queues,
+template grouping, English word boundaries, external-eval exclusion, uncertain
+label exclusion and frozen data publication. See the [data guide](../llm/acceptability/data/README.md).
+Bulk-data checks cover deterministic perturbations, byte/scalar alignment,
+repeated-word edit boundaries, memory-mapped arrays/padding, separate weak labels
+and preservation of the pilot holdouts. Validate an actual bulk bundle with
+`llm/.venv/bin/python -m llm.acceptability.bulk_validate --data llm/acceptability/data/prepared/bulk-v1`.
+This checks all frozen examples without training; see the
+[bulk-data guide](../llm/acceptability/data/BULK_DATA.md).
+Pretraining checks additionally cover ignored/padding loss terms, class weighting,
+warmup/decay, CPU bitwise continuation between validations, early-stop state,
+RNG-independent validation and encoder-only sentence transfer. A temporary
+actual-data CPU check runs two edit-training steps, 16 validation examples and
+one sentence fine-tuning step; this establishes wiring only. Complete pretraining
+and MPS continuation remain unverified. See the
+[training guide](../llm/acceptability/PRETRAINING.md).
+They do not establish language quality, MPS compatibility, Rust/app integration
+or host behavior. See the [experiment guide](../llm/acceptability/README.md).
+
 Run these commands from the repository root.
 
 ```sh
@@ -65,6 +96,17 @@ Confirm the displayed result belongs to the current composition. With Pinyin cor
 `xiandingge` in an empty field. Confirm that `先定个` and `限定个` remain
 selectable after each synchronous update. Repeat in a second supported host
 before claiming host compatibility.
+
+The `lue_and_nue_aliases_match_without_changing_prefixes_or_source_bytes`
+regression covers both alias directions, mixed alias sequences, correction
+on/off, completion, exact source/confirmation boundaries, unchanged `lu/lv`
+and `nu/nv` prefixes, explicit separators, English coexistence and literal
+retention. Incremental edit traces also cover these aliases. On December 4,
+2026, all 310 Rust workspace tests, formatting and strict Clippy passed.
+Release CLI checks against the paired base resources placed `攻略` first for
+eight spelling variants across correction on/off, ranking off/Small/Large and
+empty/unavailable context (96 cases). No app installation or native host
+verification was performed for this change.
 
 Run `cargo test --locked -p si-engine --test conversion` for the bounded search
 and `cargo test --locked -p si-cli --test workflow` for snapshot/resource
@@ -423,6 +465,7 @@ office app. Include ordinary and secure fields, using dummy input.
 - Type `shi`, `he` and `nihao`. Verify applicable Chinese and English candidates
   coexist, and page to the literal. With synthetic legacy language preferences
   set to false, both languages must still work after restart.
+- Type `gonglve`, `gonglue`, `gonglüe` and `gonglu:e` in an empty field; check that `攻略` is first with the bundled resources. Repeat with Pinyin correction off. Select `攻略` from `gonglve'xin` and check that only `xin` remains editable. Return must retain exact remaining source. These alias host checks remain unverified.
 - Type `xian` and `xi'an` to check the syllable boundary. Test ü/v/u: variants
   and exact prefix consumption, including a trailing syllable separator.
   Choose `你好` from `nihaopengyou` using Space, a digit and a click. The exact
@@ -692,9 +735,22 @@ tail -f "$HOME/Library/Logs/SI/CandidateGeometry.log"
 
 Each placement uses one line in this order: UTC timestamp with milliseconds,
 IMK client bundle ID, marked range, selected range, the inline-zero index and raw
-line-height rectangle, selected index, display geometry, and final window frame. A
-selected index of `none` indicates unavailable geometry: the old anchor is cleared
-and the panel is hidden. A successful sample has selected index `0`.
+line-height rectangle, selected index, display geometry, and observed window frame.
+For each nonempty `setMarkedText`, a ninth field identifies `phase=before-marked`,
+`phase=after-marked` and `phase=deferred`, with a shared `experiment` UUID,
+controller/client UUIDs, revision and `elapsedMs`. Synchronous phases only observe
+geometry (`applied=false`, selected index `none`); their window frame is the panel
+observed at that moment, possibly from the previous update. The existing deferred
+placement records `applied=true`; here selected index `none` means unavailable
+geometry cleared the old anchor and hid the panel, while `0` means a valid anchor.
+When candidates are still pending or empty, a diagnostic-only deferred sample has
+`applied=false` and does not move or hide the panel. Unchanged marked text creates
+no new three-phase experiment; ordinary placement records may lack the ninth field.
+Rapid input or focus changes can supersede an experiment before its deferred phase;
+obsolete work must not query the previous client. Compare complete experiments
+with screenshots to establish which sampling phase matches the actual inline start;
+finite on-screen coordinates alone do not establish correctness. There is no new
+automatic coordinate choice or synchronization guarantee with the host layout.
 Save the relevant log lines and
 screenshots from synthetic fields per host. Logs exclude secure
 input and typed content. The writer clears the file before an append that would
@@ -705,7 +761,14 @@ defaults write com.caterm.si debug.candidateGeometryLogging -bool false
 rm -f "$HOME/Library/Logs/SI/CandidateGeometry.log"
 ```
 
-Live host behavior requires login-session verification.
+Live host behavior requires login-session verification. Test first-key input,
+continuous edits, newline/wrapping, moving the caret to the field end, switching
+fields/apps, moving the host window and external displays in Claude/Codex, Chrome
+address/page fields, Safari, TextEdit, VS Code, Terminal and WeChat. Confirm disabled
+logging adds no diagnostic client queries and does not create a log. The additional
+synchronous cross-process calls can perturb timing while enabled; repeat the same
+synthetic scenario with logging off. File formatting, disabled writes, rotation and
+interruption between host calls are covered by `CandidateGeometryLogTests`.
 
 For the November 30, 2026 empty-composer positioning change, all 36 focused tests
 in `CandidatePlacementTests`, `CandidateGeometryReaderTests`, `MarkedTextStateTests`

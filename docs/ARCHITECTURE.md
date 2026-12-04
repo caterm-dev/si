@@ -174,8 +174,13 @@ original input. The
 implements UAX #29 and is distributed under MIT or Apache-2.0. Pinyin
 apostrophes constrain syllable cuts and belong to the preceding syllable
 for prefix consumption. Umlaut aliases share a spelling but consume their
-own bytes. English uses case-insensitive lookup with typed capitalization
-applied to output. Constructed paths join Chinese words directly and
+own bytes. Dictionary lookup accepts `lue/lve` and `nue/nve` through
+alternate existing row ranges, validating aliases against dictionary syllable
+boundaries. It does not rewrite input or expand dictionary keys; separate
+`lu/lv` and `nu/nv` prefixes keep their own matches and scores. Alias matches
+have no spelling-correction cost and preserve exact source spans, including
+separators and multi-byte umlauts. English uses case-insensitive lookup with
+typed capitalization applied to output. Constructed paths join Chinese words directly and
 insert a space at English word boundaries. Bilingual paths can preserve a
 bounded unrecognized span next to a known Chinese word. Those paths and
 paths containing a personal phrase preserve their token bytes without
@@ -334,6 +339,24 @@ legacy enabled modes. Each request captures whether correction is enabled. The
 bridge prepares the lookup index when the base or user engine opens, and queries
 can enable correction without mutating the shared engine. Secure input disables
 suggestions.
+
+The separate [acceptability experiment](../llm/acceptability/README.md) uses a
+6,902,529-parameter bidirectional character/byte encoder and CLS classification
+head to judge supplied text in optional preceding context. Its offline supervised
+pipeline binds grouped labeled splits, train-only vocabulary, checkpoint/RNG
+state and provenance. It provides baseline regression reports and FP32 PyTorch
+export, with synthetic CPU verification only. It has no Rust adapter or app
+integration and does not change the sequence-likelihood ranking described below.
+Its separate [bulk-data stage](../llm/acceptability/data/BULK_DATA.md) freezes
+100,000 source utterances and about 400,000 synthetic edit-detection examples
+with byte-aligned token labels, plus a distinct weak naturalness dataset.
+Group/text exclusions preserve the pilot holdouts. The edit-data reader is
+implemented. The separate offline token-level pretrainer uses a shared encoder,
+masked class-weighted edit loss, fixed validation selection, best/last checkpoints
+and strict resume. Sentence fine-tuning transfers only that encoder into a new
+sentence head with paired-tokenizer/holdout checks. Synthetic CPU regressions
+and a two-step real-data wiring check pass; complete training quality and app
+replacement remain separate work. See the [training guide](../llm/acceptability/PRETRAINING.md).
 
 The independent Local model ranking switch defaults on. After statistical
 search it scores up to 16 eligible whole-input candidates. Rust computes the
@@ -1287,7 +1310,7 @@ The controller consumes navigation and number-selection events while composing. 
 
 The panel never becomes key/main, preserving the host's input focus. The package's `SIPresentation` target compiles the same selection, positioning and AppKit view sources.
 
-In Debug builds, the default-off `debug.candidateGeometryLogging` preference enables one geometry line per placement at `~/Library/Logs/SI/CandidateGeometry.log`. The main actor captures the time, foreground bundle identifier, host ranges, raw probe rectangles, chosen index and display, and final AppKit window frame. A dedicated serial queue formats and appends these records, truncating the existing contents before an append would exceed 2 MB. The disabled writer leaves the file untouched. Secure input and typed content are excluded. See the [positioning checks](TESTING.md#candidate-positioning) for commands.
+In Debug builds, the default-off `debug.candidateGeometryLogging` preference enables geometry records at `~/Library/Logs/SI/CandidateGeometry.log`. The main actor captures the time, IMK client bundle identifier, host ranges, raw probe rectangles, chosen index and display, and observed AppKit window frame. Each nonempty marked-text write adds synchronous inline-zero samples immediately before and after `setMarkedText`. The existing deferred placement supplies the third sample; when pending/empty candidates prevent placement, a diagnostic-only main-queue sample supplies it instead. A ninth field associates the three phases with an experiment UUID, controller/client UUIDs, presentation revision, elapsed milliseconds and whether the normal placement path ran. Diagnostic samples never change the anchor or position. Every host call revalidates the current revision/client and presentation owner; obsolete deferred samples are discarded, so superseded experiments may be incomplete. Unchanged marked text does not start another experiment. A dedicated serial queue formats and appends these records, truncating the existing contents before an append would exceed 2 MB. Disabled logging adds no diagnostic client calls and leaves the file untouched. All diagnostic code is under `#if DEBUG` with `// TEMP-GEOMETRY-LOG` markers. Secure input and typed content are excluded. See the [positioning checks](TESTING.md#candidate-positioning) for commands.
 
 `CandidateStyle` pairs a neutral background with the solid AppKit control accent and emphasized selection text colors. By default the selection is blue with white text and numbering. The active row uses a subtler accent tint. The system Increased Contrast preference strengthens the card border and outlines the selection. The panel has a hard 480-point minimum width, shared by content measurement and final window placement through `CandidatePlacement.minimumWidth`. The default 36-point-high strip lays out up to six 28-point candidate buttons horizontally and reserves a trailing expansion chevron with a subtle divider. Each button keeps a compact gap between its number and candidate labels and fits its full text and source symbol, without a fixed per-cell width cap. Extra window width does not stretch compact buttons. `CandidatePanel.fit` tests six down to one column against the greater of 480 points and the width remaining from the sampled anchor to the visible right edge. `CandidateListView.fittingPageSize` uses the same button measurements and expanded viewport as rendering, including numbers, source hints and the chevron. Measurements are reused within a fit pass. It reduces the column count before truncating a single oversized choice. AI prediction text has its own truncation and does not reduce candidate columns. Text-cell insets are included in width measurement; labels with too little room to draw a complete glyph hide rather than clipping through a symbol. Full text remains in accessibility and tooltips. Expanded mode displays up to five rows of one to six candidates from a continuous vertical list. `CandidateSelection.visibleRange` is the active numbered row. `displayedRange` is the visible portion of the list, and only those candidates have button views. Retained Chinese characters can extend the list beyond the ordinary 27-choice budget. Each row repeats numbers 1 through its fitted column count; only the active row has full-strength numbers and a row highlight. Mouse buttons retain identities across every displayed row, and accessibility help identifies the row and column. Expanded natural width uses the widest visible candidate in each column, including number/source spacing, so lower rows can widen the window beyond the compact strip. All rows share the fitted column origins and widths, including on narrow screens. The shared columns reserve a minimum number/glyph budget before sharing extra width. Cell content and selection backgrounds fit the candidate within its column rather than stretching short words across a wide slot. Number/text insets follow the shared column width to retain vertical alignment. Tight cells reduce padding and hide source icons while retaining full tooltips/accessibility; preferred widths remain independent of constrained icon visibility. `CandidateSelection.setPageSize` reflows page/row ranges and navigation strides while preserving the selected identity and complete shortlist. Digit keys, mouse rows, highlighted numbering, accessibility row/column descriptions and layout all use this same count. Fitting runs during synchronous rendering and again at the freshly sampled composition anchor before display. `CandidatePanel` measures against that same width budget before placement. Right-edge adjustment moves the window rather than changing the sampled composition anchor. The collapse chevron stays at the top right. Ordinary word language descriptions are hidden visually; punctuation variants show small E/C badges immediately after the text in both layouts, and their literal fallback shows A (As Typed). Personal and literal hints use the same small symbols in both layouts. Verbatim spans have no visible source symbol; their descriptions remain in tooltips and accessibility labels. Prefix consumption and full source descriptions remain in tooltips and accessibility labels. Language identity, full text, exact consumed-input descriptions and selection state remain available in accessibility labels and tooltips. Both layouts render each completed synchronous result with visible shortcut numbers, the same selection and immediately available controls. Wheel and trackpad gestures leave the candidate selection and scroll position in place. Clipping labels never changes committed text.
 

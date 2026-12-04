@@ -53,6 +53,72 @@ struct CandidateGeometryLogTests {
         #expect(try Data(contentsOf: file) == previous)
     }
 
+    @Test func timingAssociatesThreePhasesWithoutChangingTheGeometryColumns() {
+        let experiment = CandidateGeometryLog.Experiment(controllerID: UUID(), clientID: UUID(), revision: 42)
+        for phase in [CandidateGeometryLog.Phase.beforeMarked, .afterMarked, .deferred] {
+            var sample = record
+            sample.timing = .init(experiment: experiment, phase: phase, applied: phase == .deferred,
+                                  elapsedMilliseconds: 12.345)
+            let fields = sample.line.trimmingCharacters(in: .newlines).components(separatedBy: " | ")
+            #expect(fields.count == 9)
+            #expect(fields.dropLast().joined(separator: " | ") + "\n" == record.line)
+            #expect(fields[8].contains("experiment=\(experiment.id)"))
+            #expect(fields[8].contains("controller=\(experiment.controllerID) client=\(experiment.clientID)"))
+            #expect(fields[8].contains("revision=42 phase=\(phase.rawValue) elapsedMs=12.345"))
+            #expect(fields[8].hasSuffix("applied=\(phase == .deferred)"))
+        }
+    }
+
+    @Test func disabledOrObsoleteExperimentsDoNotQueryTheHost() {
+        for (enabled, current) in [(false, true), (true, false)] {
+            let sample = CandidateGeometryLog.sample(isEnabled: enabled, isCurrent: { current }, rectangle: {
+                Issue.record("Disabled or obsolete diagnostics must not query geometry")
+                return .zero
+            }, markedRange: {
+                Issue.record("Disabled or obsolete diagnostics must not query ranges")
+                return NSRange(location: 0, length: 0)
+            }, selectedRange: {
+                Issue.record("Disabled or obsolete diagnostics must not query ranges")
+                return NSRange(location: 0, length: 0)
+            })
+            #expect(sample == nil)
+        }
+    }
+
+    @Test func hostReentryStopsSamplingAfterEachClientCall() {
+        for invalidateAfter in 1...3 {
+            var calls = 0
+            var current = true
+            func hostCall() {
+                calls += 1
+                if calls == invalidateAfter { current = false }
+            }
+            let sample = CandidateGeometryLog.sample(isEnabled: true, isCurrent: { current }, rectangle: {
+                hostCall()
+                return CGRect(x: 400, y: 100, width: 1, height: 18)
+            }, markedRange: {
+                hostCall()
+                return NSRange(location: 12, length: 4)
+            }, selectedRange: {
+                hostCall()
+                return NSRange(location: 16, length: 0)
+            })
+            #expect(sample == nil)
+            #expect(calls == invalidateAfter)
+        }
+    }
+
+    @Test func snapshotsKeepRawGeometryAndHostRangesTogether() throws {
+        let raw = CGRect(x: 400, y: 100, width: 0, height: 18)
+        let marked = NSRange(location: 12, length: 4)
+        let selected = NSRange(location: 16, length: 0)
+        let sample = try #require(CandidateGeometryLog.sample(isEnabled: true, isCurrent: { true },
+            rectangle: { raw }, markedRange: { marked }, selectedRange: { selected }))
+        #expect(sample.rect == raw)
+        #expect(sample.markedRange == marked)
+        #expect(sample.selectedRange == selected)
+    }
+
     @Test func exceedingTwoMegabytesReplacesTheContentsWithTheCurrentRecord() throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

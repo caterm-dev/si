@@ -1,0 +1,363 @@
+{
+  "format": "si-acceptability-source-review-v1",
+  "reviewer": "Codex",
+  "human_review": false,
+  "scope": "Agent review of specific original strings; not independent linguistic gold",
+  "decisions": [
+    {
+      "id": "lccc:ec3d5291ad08c983bc1f",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:b1a979afacda4011e6cd",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:2b1615762897528b941e",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:7c952da53604305928e4",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:00fc3d94146725e5593a",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:6a6bb059eb228fae995a",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:49f0f1f87a43d991c760",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:3a8f0406e0541ea037f1",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:6684b2a13ff14bc884bc",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:1191b10fa711781de3ad",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:0b5b6d03226952c026e4",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:87a695be4dea6b4ab5bd",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:4d0cb587605ce5188bb1",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:d72f75be727c50e473e9",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:f1b8512301ebf7fac70d",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:6dbcbf86359ef3ce2a01",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:67558c6d42faafbf61cb",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:5fe0586f3d128412e3ce",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:9992b5827c0fb2636175",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:8ced0b61b6105b2facdc",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:eddc023e90ca3832f51c",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:df3b6075caf6e7a0b4ce",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:b065b88d8eaaec8ddf19",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:46e083148202207848d4",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:2c18b13ff067539b8dfd",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:f438057c92f0b442568e",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:9c83e0ca900703731ed5",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:594cbf2097c1ba443e6a",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:2cf5b0befd05ac9ff0be",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "lccc:e58967c4cf317e9644e0",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:d178664fc847e3dc9a22",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:99dca9f80dc554e846f7",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:30eb20a476c67dfd85e6",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:9279ba052055eda1acbe",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:a38fb4f2858ab00399dd",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:8738be29ff26adbace71",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:ad3170604d6e45c2ecf5",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:9bfc2f1106b4ec6bb7c8",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:06d6390d982b0d3cde9c",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:4e7bef420f94bc82d517",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:4a0c6133aca35fac3292",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:f4050d9eed6e6dfe723a",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:54be6191215b72d06230",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:669a5347b18c947c6ce9",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:23dc56f76caecf0283e2",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:b5576549cc241782d44b",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:931992fc4cc0a44540de",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:6c68346745fc70ecac74",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:1a8c34df6c05ebc99d04",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:abd25c2294354daa3aab",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:fb1976d38cd9e866a36d",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:5b1e878ac6a9d5c9d74f",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:12e1b32cb5baf62cd3d0",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:3005a46b929994fc9458",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:28d9f627e92fa38e0f25",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:d54de6f949ed57f24a3e",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:f0886574e7784aea7c42",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:6c6056d8d9ceb6157858",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:46853f3c533c6f0f81c7",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:51b916f6b6b2ff56778e",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:3b6d31e8c140e74d4ede",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:0c86f7e515f136a07137",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:fa34982cde1ff3640648",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:37942eb9ff014b3689aa",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:328f392c4899002423ea",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:bc1dfcc32f767d229b7e",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:9ad4f6864e5717d80a63",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:7e3fdc91c282635dc975",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:510b78c7af34dfc95eb6",
+      "label": 1,
+      "rationale": "Accept as ordinary conversational text or an interpretable fragment; informal casing, apostrophe omission, laughter and missing punctuation are permitted."
+    },
+    {
+      "id": "bst:969ba82036af42e133c5",
+      "label": 0,
+      "rationale": "The degree modifier in 'to gentle' is misspelled; ordinary reading requires 'too gentle'."
+    },
+    {
+      "id": "bst:7b31f79ead0f9bbe613a",
+      "label": 0,
+      "rationale": "The text contains nonstandard 'teachs' and 'in the since of'; ordinary written forms require 'teaches' and 'in the sense of'."
+    }
+  ]
+}

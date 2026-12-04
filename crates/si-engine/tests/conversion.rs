@@ -1830,6 +1830,150 @@ fn explicit_pinyin_boundaries_and_umlaut_aliases_keep_exact_source_bytes() -> io
 }
 
 #[test]
+fn lue_and_nue_aliases_match_without_changing_prefixes_or_source_bytes() -> io::Result<()> {
+    let directory = Scratch::new()?;
+    let mut lexicon = Lexicon::new();
+    for (reading, text, count) in [
+        ("gong'lue", "攻略", 1000),
+        ("lve", "略", 100),
+        ("nue", "虐", 100),
+        ("nve'lue", "虐略", 500),
+        ("lu'e", "路额", 10),
+        ("lu", "路", 20),
+        ("lv", "绿", 20),
+        ("nu", "奴", 20),
+        ("nv", "女", 20),
+        ("e", "额", 1),
+        ("xin", "新", 10),
+    ] {
+        add(&mut lexicon, ZH, reading, text, count);
+    }
+    add(&mut lexicon, EN, "gonglve", "gonglve", 1);
+    let resources = directory.resources(&mut lexicon, None)?;
+    for correction in [false, true] {
+        let engine = CandidateEngine::new(&resources, None).with_pinyin_correction(correction);
+        for source in [
+            "gonglve",
+            "gonglue",
+            "gonglüe",
+            "gonglu:e",
+            "gonglu\u{308}e",
+            "GONGLVE",
+            "gong'lve",
+            "gong'lüe'",
+        ] {
+            let rows = engine.candidates(source, BILINGUAL);
+            assert_eq!(rows[0].text, "攻略", "{source}");
+            let whole = find(&rows, "攻略", CandidateLanguage::Chinese, source.len());
+            assert!(whole.correction.is_none());
+            let first_end = if source.as_bytes().get(4) == Some(&b'\'') {
+                5
+            } else {
+                4
+            };
+            assert_eq!(whole.source_boundaries, [first_end, source.len()]);
+            assert_eq!(
+                whole.confirmation_boundaries,
+                [
+                    si_engine::ConversionBoundary {
+                        source_bytes: first_end,
+                        output_bytes: "攻".len()
+                    },
+                    si_engine::ConversionBoundary {
+                        source_bytes: source.len(),
+                        output_bytes: "攻略".len()
+                    },
+                ]
+            );
+            assert_literal(rows.last().unwrap(), source);
+            let pending = format!("{source}xin");
+            let prefixes = engine.candidates(&pending, BILINGUAL);
+            assert_eq!(
+                find(&prefixes, "攻略", CandidateLanguage::Chinese, source.len()).score_bits,
+                whole.score_bits,
+                "{source}"
+            );
+        }
+        for (text, spellings) in [
+            ("略", ["lue", "lve", "lüe", "lu:e"]),
+            ("虐", ["nue", "nve", "nüe", "nu:e"]),
+            ("虐略", ["nuelue", "nuelve", "nvelue", "nvelve"]),
+        ] {
+            for source in spellings {
+                let rows = engine.candidates(source, CHINESE);
+                let word = find(&rows, text, CandidateLanguage::Chinese, source.len());
+                assert!(word.correction.is_none(), "{source}");
+                assert_literal(rows.last().unwrap(), source);
+            }
+        }
+        let completions = engine.candidates("gonglv", BILINGUAL);
+        let completion = find(&completions, "攻略", CandidateLanguage::Chinese, 6);
+        assert!(completion.correction.is_none());
+        assert_eq!(
+            completion.score_bits,
+            find(
+                &engine.candidates("gonglu", BILINGUAL),
+                "攻略",
+                CandidateLanguage::Chinese,
+                6
+            )
+            .score_bits
+        );
+        assert!(has(
+            &engine.candidates("gonglve", BILINGUAL),
+            "gonglve",
+            CandidateLanguage::English,
+            7
+        ));
+        assert!(!has(
+            &engine.candidates("gonglve", ENGLISH),
+            "攻略",
+            CandidateLanguage::Chinese,
+            7
+        ));
+    }
+    let engine = CandidateEngine::new(&resources, None);
+    for (source, prefix, text) in [
+        ("lve", "lv", "绿"),
+        ("lue", "lu", "路"),
+        ("nve", "nv", "女"),
+        ("nue", "nu", "奴"),
+    ] {
+        let score = find(
+            &engine.candidates(prefix, CHINESE),
+            text,
+            CandidateLanguage::Chinese,
+            prefix.len(),
+        )
+        .score_bits;
+        let rows = engine.candidates(source, CHINESE);
+        assert_eq!(
+            find(&rows, text, CandidateLanguage::Chinese, prefix.len()).score_bits,
+            score
+        );
+    }
+    assert!(!has(
+        &engine.candidates("lve", CHINESE),
+        "路额",
+        CandidateLanguage::Chinese,
+        3
+    ));
+    assert!(!has(
+        &engine.candidates("lu'e", CHINESE),
+        "略",
+        CandidateLanguage::Chinese,
+        4
+    ));
+    assert!(!has(
+        &engine.candidates("gong'lv'e", CHINESE),
+        "攻略",
+        CandidateLanguage::Chinese,
+        9
+    ));
+    Ok(())
+}
+
+#[test]
 fn word_paths_cover_chinese_english_and_mixed_inputs_with_tail_completion() -> io::Result<()> {
     let directory = Scratch::new()?;
     let mut lexicon = Lexicon::new();
@@ -5581,6 +5725,8 @@ fn lexical_and_opening_reuse_preserves_dense_edits_and_current_correction_prefer
     add(&mut lexicon, EN, "women", "women", 80);
     add(&mut lexicon, EN, "deploy", "deploy", 80);
     add(&mut lexicon, ZH, "lv'se", "绿色", 100);
+    add(&mut lexicon, ZH, "gong'lue", "攻略", 100);
+    add(&mut lexicon, ZH, "nve'lue", "虐略", 100);
     let mut grams = GramBuilder::new();
     for i in 0..80 {
         let text = char::from_u32(0x4e00 + i).unwrap().to_string();
@@ -5620,6 +5766,9 @@ fn lexical_and_opening_reuse_preserves_dense_edits_and_current_correction_prefer
         "bwaomen",
         "ba'wo'men",
         "lu\u{0308}se",
+        "gonglve",
+        "gonglu:e",
+        "nuelve",
     ];
     for correction in [
         None,

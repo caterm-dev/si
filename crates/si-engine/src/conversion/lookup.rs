@@ -676,75 +676,102 @@ impl<'a> Lookup<'a> {
         after: usize,
         mut emit: impl FnMut(Match<'a>),
     ) {
-        let (mut rows, mut prefixes) = self.query(language);
-        for (depth, &byte) in input.spelling(language)[start..limit].iter().enumerate() {
-            if byte == 0 {
-                break;
-            }
-            rows = prefixes.matching(rows, depth, byte);
-            if rows.is_empty() {
-                break;
-            }
-            let length = depth + 1;
-            let end = start + length;
-            let (terminals, _) = rows.terminals(length);
-            let eligible = if end == input.len() {
-                rows
-            } else {
-                Rows::single(terminals)
-            };
-            let mut separators = input.separators(start, end).peekable();
-            let first_separator = separators.peek().copied();
-            let english = language == Language::English;
-            if english
-                && first_separator.is_some_and(|cut| cut < length)
-                && rows.first().unwrap().word.personal.is_none()
-            {
-                break;
-            }
-            if end > after {
-                eligible.visit(|row| {
-                    let missing = row.spelling.len() - length;
-                    let permits_separators = if row.word.personal.is_some() {
-                        let required = row
-                            .reading
-                            .split('\'')
-                            .scan(0, |end, part| {
-                                *end += if english {
-                                    part.len()
-                                } else {
-                                    lookup_syllable(part).len()
-                                };
-                                Some(*end)
-                            })
-                            .filter(|&cut| cut < row.spelling.len() && cut <= length);
-                        required.eq(separators
-                            .clone()
-                            .filter(|&cut| cut < length || missing != 0))
-                    } else if english {
-                        first_separator.is_none_or(|cut| cut == length && missing == 0)
-                    } else {
-                        separators.peek().is_none()
-                            || matches_separators(row.reading, separators.clone())
-                    };
-                    if permits_separators
-                        && (missing <= self.search_config.completion_missing_letter_limit
-                            || row.word.personal.is_some())
-                    {
-                        emit(Match {
-                            row: Some(row.identity),
-                            end,
-                            word: self.word(row.word),
-                            missing,
-                            reading: row.reading,
-                            abbreviated: false,
-                            correction_cost: 0.0,
-                            correction_kind: None,
-                        });
+        let (rows, mut prefixes) = self.query(language);
+        let spelling = &input.spelling(language)[start..limit];
+        let mut pending = Vec::new();
+        let mut current = Some((rows, 0, false));
+        while let Some((mut rows, from, aliased)) = current.take().or_else(|| pending.pop()) {
+            for (depth, &byte) in spelling.iter().enumerate().skip(from) {
+                if byte == 0 {
+                    break;
+                }
+                // Branch only into an existing dictionary range ending in lue/lve
+                // or nue/nve. Do not rewrite input: lu/lv prefixes must keep their
+                // own candidates and scores regardless of the pending remainder.
+                let branch_start = aliased && depth == from;
+                if !branch_start
+                    && language == Language::Chinese
+                    && matches!(byte, b'u' | b'v')
+                    && depth > 0
+                    && matches!(spelling[depth - 1], b'l' | b'n')
+                {
+                    let alternate = if byte == b'u' { b'v' } else { b'u' };
+                    let aliases = prefixes.matching(rows, depth, alternate);
+                    let aliases = prefixes.matching(aliases, depth + 1, b'e');
+                    if !aliases.is_empty() {
+                        pending.push((aliases, depth, true));
                     }
-                });
+                }
+                if !branch_start {
+                    rows = prefixes.matching(rows, depth, byte);
+                }
+                if rows.is_empty() {
+                    break;
+                }
+                let length = depth + 1;
+                let end = start + length;
+                let (terminals, _) = rows.terminals(length);
+                let eligible = if end == input.len() {
+                    rows
+                } else {
+                    Rows::single(terminals)
+                };
+                let mut separators = input.separators(start, end).peekable();
+                let first_separator = separators.peek().copied();
+                let english = language == Language::English;
+                if english
+                    && first_separator.is_some_and(|cut| cut < length)
+                    && rows.first().unwrap().word.personal.is_none()
+                {
+                    break;
+                }
+                if end > after {
+                    eligible.visit(|row| {
+                        if aliased && !matches_umlaut_aliases(row.reading, &spelling[..length]) {
+                            return;
+                        }
+                        let missing = row.spelling.len() - length;
+                        let permits_separators = if row.word.personal.is_some() {
+                            let required = row
+                                .reading
+                                .split('\'')
+                                .scan(0, |end, part| {
+                                    *end += if english {
+                                        part.len()
+                                    } else {
+                                        lookup_syllable(part).len()
+                                    };
+                                    Some(*end)
+                                })
+                                .filter(|&cut| cut < row.spelling.len() && cut <= length);
+                            required.eq(separators
+                                .clone()
+                                .filter(|&cut| cut < length || missing != 0))
+                        } else if english {
+                            first_separator.is_none_or(|cut| cut == length && missing == 0)
+                        } else {
+                            separators.peek().is_none()
+                                || matches_separators(row.reading, separators.clone())
+                        };
+                        if permits_separators
+                            && (missing <= self.search_config.completion_missing_letter_limit
+                                || row.word.personal.is_some())
+                        {
+                            emit(Match {
+                                row: Some(row.identity),
+                                end,
+                                word: self.word(row.word),
+                                missing,
+                                reading: row.reading,
+                                abbreviated: false,
+                                correction_cost: 0.0,
+                                correction_kind: None,
+                            });
+                        }
+                    });
+                }
+                rows = rows.remaining(length);
             }
-            rows = rows.remaining(length);
         }
         if language == Language::Chinese {
             for end in (start + 2).max(after + 1)..=limit.min(start + 7) {
@@ -882,6 +909,28 @@ fn lookup_spelling(language: Language, reading: &str) -> Option<Cow<'_, [u8]>> {
         flattened.extend_from_slice(syllable.as_bytes());
     }
     Some(Cow::Owned(flattened))
+}
+
+// A flattened lu'e or n'u'e reading must never become an umlaut alias.
+// Validate differences at the dictionary's syllable boundaries, including
+// an incomplete final syllable offered as a completion.
+fn matches_umlaut_aliases(reading: &str, spelling: &[u8]) -> bool {
+    let mut offset = 0;
+    for syllable in reading.split('\'') {
+        let syllable = lookup_syllable(syllable);
+        let key = syllable.as_bytes();
+        let umlaut = matches!(key, b"lue" | b"lve" | b"nue" | b"nve");
+        for (index, &byte) in key.iter().enumerate() {
+            let Some(&typed) = spelling.get(offset) else {
+                return true;
+            };
+            if typed != byte && !(umlaut && index == 1 && matches!(typed, b'u' | b'v')) {
+                return false;
+            }
+            offset += 1;
+        }
+    }
+    offset == spelling.len()
 }
 
 fn matches_separators(reading: &str, separators: impl Iterator<Item = usize>) -> bool {

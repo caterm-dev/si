@@ -15,6 +15,12 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private var chinesePunctuation = ChinesePunctuation()
     private var presentationRevision: UInt64 = 0
     private var candidatePlacementRevision: UInt64 = 0
+    // TEMP-GEOMETRY-LOG
+    #if DEBUG
+    private let geometryControllerID = UUID()
+    private var geometryClientID = UUID()
+    private var geometryExperiment: CandidateGeometryLog.Experiment?
+    #endif
     private var explicitlyNavigated = false
     private struct AIPrediction {
         let revision: UInt64
@@ -528,6 +534,10 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         // Its rows are disabled until current choices replace them in place.
         guard session.pendingCandidateRequest == nil || session.hasCandidatePreview else {
             candidatePanel.holdForCandidateUpdate()
+            // TEMP-GEOMETRY-LOG
+            #if DEBUG
+            deferGeometrySample(for: client)
+            #endif
             return
         }
         let revision = presentationRevision
@@ -535,6 +545,10 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let placementRevision = candidatePlacementRevision
         guard !selection.candidates.isEmpty else {
             candidatePanel.orderOut(nil)
+            // TEMP-GEOMETRY-LOG
+            #if DEBUG
+            deferGeometrySample(for: client)
+            #endif
             return
         }
         if let anchor = markedTextState.candidateStart {
@@ -546,7 +560,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                                   prediction: aiPrediction.map { $0.candidate.text + $0.suffix },
                                   predictionStatus: aiPrediction == nil ? aiRowPhase?.message : nil)
         }
-        // Resample the inline start after the host's marked-text layout is ready.
+        // Resample after the current callback; host layout may still be pending.
         DispatchQueue.main.async { [weak self, weak client] in
             guard let self, let client else { return }
             self.positionCandidatePanel(for: client, revision: revision, placementRevision: placementRevision)
@@ -568,6 +582,8 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         // TEMP-GEOMETRY-LOG
         #if DEBUG
         var samples: [(index: Int, rect: CGRect)] = []
+        let sampleTime = Date()
+        let sampleUptime = ProcessInfo.processInfo.systemUptime
         #endif
         // Like Squirrel, query the IMK line-height rectangle at inline zero for
         // every panel update. A valid document firstRect can still be misplaced.
@@ -601,13 +617,57 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             let selected = client.selectedRange()
             guard isCurrent(), !IsSecureEventInputEnabled() else { return }
             CandidateGeometryLog.shared.append(.init(
-                time: Date(), bundleID: applicationID ?? "unknown",
+                time: sampleTime, bundleID: applicationID ?? "unknown",
                 markedRange: marked, selectedRange: selected, samples: samples, selectedIndex: anchor == nil ? nil : 0,
-                screen: anchor?.screen, windowFrame: candidatePanel.isVisible ? candidatePanel.frame : nil
+                screen: anchor?.screen, windowFrame: candidatePanel.isVisible ? candidatePanel.frame : nil,
+                timing: geometryExperiment.flatMap {
+                    $0.revision == revision ? $0.timing(phase: .deferred, applied: true, sampledAt: sampleUptime) : nil
+                }
             ))
         }
         #endif
     }
+
+    // TEMP-GEOMETRY-LOG
+    #if DEBUG
+    private func deferGeometrySample(for client: any IMKTextInput) {
+        guard let experiment = geometryExperiment, experiment.revision == presentationRevision else { return }
+        DispatchQueue.main.async { [weak self, weak client] in
+            guard let self, let client else { return }
+            _ = self.sampleGeometry(for: client, experiment: experiment, phase: .deferred)
+        }
+    }
+
+    /// Diagnostic samples never replace the candidate anchor or move the panel.
+    @discardableResult
+    private func sampleGeometry(for client: any IMKTextInput, experiment: CandidateGeometryLog.Experiment,
+                                phase: CandidateGeometryLog.Phase) -> Bool {
+        guard SettingsDefaults.shared.bool(forKey: CandidateGeometryLog.preferenceKey),
+              !IsSecureEventInputEnabled() else { return true }
+        func isCurrent() -> Bool {
+            experiment.revision == presentationRevision && geometryExperiment?.id == experiment.id
+                && candidatePanel.ownsPresentation && !session.buffer.isEmpty
+                && (candidateClient as AnyObject?) === (client as AnyObject)
+                && !ControlInputFocus.shared.usesDirectInput(in: applicationID)
+                && !IsSecureEventInputEnabled()
+        }
+        guard isCurrent(), (self.client() as AnyObject?) === (client as AnyObject), isCurrent() else { return false }
+        guard let snapshot = CandidateGeometryLog.sample(isEnabled: true, isCurrent: isCurrent, rectangle: {
+            var rect = NSRect.zero
+            _ = client.attributes(forCharacterIndex: 0, lineHeightRectangle: &rect)
+            return rect
+        }, markedRange: { client.markedRange() }, selectedRange: { client.selectedRange() }) else { return false }
+        let screens = NSScreen.screens.map { CandidatePlacement.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+        let anchor = CandidateAnchor(snapshot.rect, screens: screens)
+        CandidateGeometryLog.shared.append(.init(
+            time: snapshot.time, bundleID: applicationID ?? "unknown", markedRange: snapshot.markedRange,
+            selectedRange: snapshot.selectedRange, samples: [(0, snapshot.rect)], selectedIndex: nil,
+            screen: anchor?.screen, windowFrame: candidatePanel.isVisible ? candidatePanel.frame : nil,
+            timing: experiment.timing(phase: phase, applied: false, sampledAt: snapshot.uptime)
+        ))
+        return isCurrent()
+    }
+    #endif
 
     nonisolated override func commitComposition(_ sender: Any!) {
         nonisolated(unsafe) let mainClient = sender
@@ -705,6 +765,11 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let revision = presentationRevision
         invalidateAICompletion()
         let sameClient = candidateClient.map { ($0 as AnyObject) === (client as AnyObject) } ?? false
+        // TEMP-GEOMETRY-LOG
+        #if DEBUG
+        geometryExperiment = nil
+        if !sameClient { geometryClientID = UUID() }
+        #endif
         if !sameClient {
             markedTextState.reset()
             candidatePanel.orderOut(nil)
@@ -727,8 +792,24 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             let range = NSRange(location: 0, length: marked.text.utf16.count)
             let attributes = mark(forStyle: kTSMHiliteConvertedText, at: range) as? [NSAttributedString.Key: Any]
             let text = NSAttributedString(string: marked.text, attributes: attributes)
+            // TEMP-GEOMETRY-LOG
+            #if DEBUG
+            if !session.buffer.isEmpty, SettingsDefaults.shared.bool(forKey: CandidateGeometryLog.preferenceKey),
+               !IsSecureEventInputEnabled() {
+                let experiment = CandidateGeometryLog.Experiment(controllerID: geometryControllerID,
+                                                                 clientID: geometryClientID, revision: revision)
+                geometryExperiment = experiment
+                guard sampleGeometry(for: client, experiment: experiment, phase: .beforeMarked) else { return }
+            }
+            #endif
             client.setMarkedText(text, selectionRange: markedSelection,
                                  replacementRange: NSRange(location: NSNotFound, length: 0))
+            // TEMP-GEOMETRY-LOG
+            #if DEBUG
+            if let experiment = geometryExperiment, experiment.revision == revision {
+                guard sampleGeometry(for: client, experiment: experiment, phase: .afterMarked) else { return }
+            }
+            #endif
         }
         // A nested key, commit or focus callback supersedes this host update.
         guard revision == presentationRevision, candidatePanel.ownsPresentation else { return }

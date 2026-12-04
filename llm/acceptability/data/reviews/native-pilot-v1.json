@@ -1,0 +1,877 @@
+{
+  "format": "si-acceptability-native-review-v1",
+  "reviewer": "Codex",
+  "human_review": false,
+  "pools_sha256": "089ddf8538602f2b2fcb00a7dd2cb4290c6b77ea2f46f40bcb3b69567ecadff7",
+  "scope": "Agent review of listed exact candidate bytes in bounded synthetic contexts; not independent human gold",
+  "decisions": [
+    {
+      "query_id": "zh-address",
+      "candidate_index": 0,
+      "text_sha256": "79719f51e1b2a6b3ec6c192ec67c98d434cd13381dcfa64d50b212d7a4004ea8",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-address",
+      "candidate_index": 1,
+      "text_sha256": "306a096910f5680bae4ffe0559751fa33fd08755477d5cf798323a441adc9737",
+      "label": null,
+      "rationale": "Uncertain: initial 清/青 can also be a personal name followed by a valid predicate; missing name context is insufficient to label the expression unacceptable."
+    },
+    {
+      "query_id": "zh-address",
+      "candidate_index": 2,
+      "text_sha256": "c165dd04efe66cb39301303c2dec651ca0923e0d412c346b62e83dbf371ac674",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-address",
+      "candidate_index": 3,
+      "text_sha256": "111505803be96575dce230626ff2a90c02fec74cd8a52ccce9731590db4b6804",
+      "label": null,
+      "rationale": "Uncertain: initial 清/青 can also be a personal name followed by a valid predicate; missing name context is insufficient to label the expression unacceptable."
+    },
+    {
+      "query_id": "zh-address",
+      "candidate_index": 4,
+      "text_sha256": "fcc5a183e94befee14148721687e2291fbddd83ee82739191a66a57ef3059a67",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-attachment",
+      "candidate_index": 0,
+      "text_sha256": "be57f22739635b0b4684b896a18aa0bd844d52d2f4bf181cb0992207b49a0420",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-attachment",
+      "candidate_index": 1,
+      "text_sha256": "1aca70535f1eb8eea8032e8df567e826a3c8e2764cb80898e2b0e29ce1b0debd",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-attachment",
+      "candidate_index": 2,
+      "text_sha256": "06288c4ef0c250e5f4fdd6dc99dc57154450d2726aa37e9ea383e2e53b255666",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-attachment",
+      "candidate_index": 3,
+      "text_sha256": "dd0768a345d5611c581fb5af84c070ea7e28d05b6079d24986dcc020999889a3",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-attachment",
+      "candidate_index": 4,
+      "text_sha256": "1fe6c708a0d0345c17a5056483b95af1f06184a2f0b6ee8fb505749af6a2fb52",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-repair",
+      "candidate_index": 0,
+      "text_sha256": "8306d8168878e4fd62c551a07e2e358ae35c4e20af5dbc04a81b9859f2c8428e",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-repair",
+      "candidate_index": 1,
+      "text_sha256": "b3aeac07331ee1e1d3c11380deedfd0d82158314d069a3763856f19a18461075",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-repair",
+      "candidate_index": 2,
+      "text_sha256": "c43f88e6230f8414861851cecb191ca832ae9b0c3c223e735349969b2b9e34a0",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-repair",
+      "candidate_index": 3,
+      "text_sha256": "82df261ded337d1c3c55059649c1035f33c9e9962cfe3231a53a22b8501df969",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-repair",
+      "candidate_index": 4,
+      "text_sha256": "e77c92b053ecfbb9670ebb0844af668ffe26233a8d82e4838c9d83fb1b690438",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-meeting",
+      "candidate_index": 0,
+      "text_sha256": "7760e414cfc67b97349dc342921d800a801d08365483353b1da2a8536980cbcf",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-meeting",
+      "candidate_index": 1,
+      "text_sha256": "70d5113fd947b78ef926d99c135277748f2741a2c7daf8b3e1f80a88e4eb9622",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-meeting",
+      "candidate_index": 2,
+      "text_sha256": "b843c0d762b84c6c3eaf5d114ec685f17afd60e2070a8582328a4b21af1e36ef",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-meeting",
+      "candidate_index": 3,
+      "text_sha256": "638b1647b5011fd80092e2c83b4b0b749269e244e447051bebf02d783ef93774",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-meeting",
+      "candidate_index": 4,
+      "text_sha256": "c222e63f3bfffed6f8bf64378b129a500c703f4b6dcc7d95d78ac355179a1bf7",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-payment",
+      "candidate_index": 0,
+      "text_sha256": "6a04007c3225cfb42f7da862e3981ffe559d2dde8000608c7aff8b83685ea81e",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-payment",
+      "candidate_index": 1,
+      "text_sha256": "580affea10a909e682af44dba8b8cdb6f2d8e5d92d37c84785e172def78ada80",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-payment",
+      "candidate_index": 2,
+      "text_sha256": "542cf281f22fafb25aaad5acd01d51a9ebb8e27262b7441c80db50c72d3b5aef",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-payment",
+      "candidate_index": 3,
+      "text_sha256": "1b831516cdaa938b4a11b2143aeaecf78bfa4bdb8becbd9173f1c7ab15837dae",
+      "label": null,
+      "rationale": "Uncertain: initial 清/青 can also be a personal name followed by a valid predicate; missing name context is insufficient to label the expression unacceptable."
+    },
+    {
+      "query_id": "zh-payment",
+      "candidate_index": 4,
+      "text_sha256": "bbff7faa9d4cd9e934a5f154c6cc4478e63dd8171259debc7c99946e47210b95",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-materials",
+      "candidate_index": 0,
+      "text_sha256": "2d6836cb6c953f3dc06762d56abacf1625cb9906a502193a5a91c82e0cd2ade5",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-materials",
+      "candidate_index": 1,
+      "text_sha256": "68e0a029e76dfcf3c07aaecc7681de5e321fdc9b0a8195fd4b8cc559f1cff522",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-materials",
+      "candidate_index": 2,
+      "text_sha256": "b7d2f7009a0a8b92fb3a655a94bb40238b36d052f06e68bb8c8135da9bb6addc",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-materials",
+      "candidate_index": 3,
+      "text_sha256": "b3fc56e2f7a030d7397c4ebc67b092e1b4bda8527a19da2fe6c721728cebac5c",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-materials",
+      "candidate_index": 4,
+      "text_sha256": "f2cb6381871937472dd53093a556c15b6e5981a260f1abf17af833c0f8cfd682",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-notice",
+      "candidate_index": 0,
+      "text_sha256": "62d0dc205245f94b6f8523aa5d064985b3863bf410175cd2e1291d82747877ef",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-notice",
+      "candidate_index": 1,
+      "text_sha256": "40df138ada9a7d9fae9d2a52d0c315e17695165cb644770caf9cacadff0dac5a",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-notice",
+      "candidate_index": 2,
+      "text_sha256": "5ae878680a2a9c4e271481caf5a61a534ec9875f21294ad72118f47f3a993db2",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-notice",
+      "candidate_index": 3,
+      "text_sha256": "573293d5036e5e84bb004c45b17f46a2bd704d2e97407fb59a52cb8d7d8a6e3e",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-notice",
+      "candidate_index": 4,
+      "text_sha256": "fd5ebceaa75752f604425a84f0f6c036ace2f3e3d447e8658955c65d15da6553",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-plan",
+      "candidate_index": 0,
+      "text_sha256": "ca1e45e9bfdd5e8ed4f2d48454f5a9b1f9a3fa5b6a885c5555f60f3601f77972",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-plan",
+      "candidate_index": 1,
+      "text_sha256": "fb45b3d4d2ddad72479b56d9cebd7407c9fab720c2d6446c49015567292130a2",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-plan",
+      "candidate_index": 2,
+      "text_sha256": "20748335f55b6e1a281d4b9cf95dd1e8a2bf6f6a62c3e400d30768f52c13cbd7",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-plan",
+      "candidate_index": 3,
+      "text_sha256": "e7e55c8eccd3109344a39558070e0db8d03436e47e661e1b00e99df05f934ab1",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-plan",
+      "candidate_index": 4,
+      "text_sha256": "64e37485caa8c3307bbf85ff0d71abe9d9412376046183e5961bc4f86e814701",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "zh-network",
+      "candidate_index": 0,
+      "text_sha256": "a795fc321b659c129326999582d27da63362af62899f2643ddf0434f12dbd9c6",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-network",
+      "candidate_index": 1,
+      "text_sha256": "c3d2ae57e40a047e35684613e3206327ee5ce26d6e5211ae90b529554a133231",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-network",
+      "candidate_index": 2,
+      "text_sha256": "575a7bbfbd482dcf5da8caf791c01970f3217c021885652f1b3fae514dfd45a9",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-network",
+      "candidate_index": 3,
+      "text_sha256": "03d84a764b5824ccf5ab95115ae218bb101f413507eb40bc44347ccd4998ac68",
+      "label": null,
+      "rationale": "Uncertain: initial 清/青 can also be a personal name followed by a valid predicate; missing name context is insufficient to label the expression unacceptable."
+    },
+    {
+      "query_id": "zh-network",
+      "candidate_index": 4,
+      "text_sha256": "d0638c39621e8b5689552eee988c1387b6b5a4dbc18a393320151d276ea0267d",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-password",
+      "candidate_index": 0,
+      "text_sha256": "d896c3283ae53ae1e9ec382f00531c2aac33d95a13f0ed6dbbe18f2f1fdb71fe",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-password",
+      "candidate_index": 1,
+      "text_sha256": "0b98325a5ffea0e3ed96dbb9db9caddbf2fcd24df2b9fef3ad5a75de8008550b",
+      "label": null,
+      "rationale": "Uncertain: initial 清/青 can also be a personal name followed by a valid predicate; missing name context is insufficient to label the expression unacceptable."
+    },
+    {
+      "query_id": "zh-password",
+      "candidate_index": 2,
+      "text_sha256": "1d157593db630601c19c87ad4759e4c8bbd471a1a7028799263934a8100ad633",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-password",
+      "candidate_index": 3,
+      "text_sha256": "cc18a9db2bc241e0992da672caa62ba6b50dcb64471b0089d112d26eaea6f138",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-password",
+      "candidate_index": 4,
+      "text_sha256": "72261451ea65f46ea5c026857de6d0e13a8e510b8720cb8cf62bfea525f08ddd",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-solve",
+      "candidate_index": 0,
+      "text_sha256": "9671c43992048c8cd892c539e99ad94559d12390274def71ee4ab024bcc388e8",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-solve",
+      "candidate_index": 1,
+      "text_sha256": "d538071cca03702b7d8f45f2b1317542f1efba29a56aac0124bfa7c7b3207cfe",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-solve",
+      "candidate_index": 2,
+      "text_sha256": "245c7fced80f36f8616f59a6f360b4c5f88f0df495ca6d4900d645a388ad4c99",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-solve",
+      "candidate_index": 3,
+      "text_sha256": "aea977624df53079b3ea35ed39b99b7b7f2a40a15911525bada494e9b78fdd09",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-solve",
+      "candidate_index": 4,
+      "text_sha256": "3820b590d22654e95fe669a7a240929131e9f76fc4d900e4c44bf6668f8c44a9",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-line",
+      "candidate_index": 0,
+      "text_sha256": "beffe6af92cf99fdd5851b5e30272e39e342ce38f68f534e35d06a59839d204b",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-line",
+      "candidate_index": 1,
+      "text_sha256": "302376630a4bbb03e5757ca9a06a7ad1eb352c8293cf502c2397830d77c3a83a",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-line",
+      "candidate_index": 2,
+      "text_sha256": "b55efaf80d6a3e9336a42190fd039c82f0b9ebe5186f73fcf69bb3ebac767faa",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "zh-line",
+      "candidate_index": 3,
+      "text_sha256": "198bee7e8dcfab7cd44e66aefecf724ac8ddc95de8a3128623db2013264933fb",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "zh-line",
+      "candidate_index": 4,
+      "text_sha256": "10b02454a671edb4dbd2ac9046eabed8b0ac006fd22ff641a110060140fd9f1c",
+      "label": null,
+      "rationale": "Uncertain: initial 清/青 can also be a personal name followed by a valid predicate; missing name context is insufficient to label the expression unacceptable."
+    },
+    {
+      "query_id": "en-file",
+      "candidate_index": 0,
+      "text_sha256": "da53a4900dc76d0695224924e033d6f20b5c5c7d0dce041796f5cdc06d849807",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "en-file",
+      "candidate_index": 1,
+      "text_sha256": "67192a692c871ede7e404f05468ac511b7c2ca6ad1c05f32c673ada5e3e78e14",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-file",
+      "candidate_index": 2,
+      "text_sha256": "3a91a10f01f0022b9315416c78bab2b96ab762309ee8f2de5acd8713c5028e4f",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-file",
+      "candidate_index": 3,
+      "text_sha256": "b7d8dede10911704246086dc7485ffa7d750a69de8c8553e10c8e47531501340",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-file",
+      "candidate_index": 4,
+      "text_sha256": "aecf4c935aa19d907999f4539565299424c786455d42ba2411d1c25ac31078df",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-page",
+      "candidate_index": 0,
+      "text_sha256": "87c75aabca8e38faa688d95fd6f0c68737168e37b83d43af0d171013fc9cdcd2",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-page",
+      "candidate_index": 1,
+      "text_sha256": "6ec7199d01b6fd309bd6a2a9840af2ca0ffb723863de79d0c39c0e573acd97ce",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "en-page",
+      "candidate_index": 2,
+      "text_sha256": "fa94d7878911b117602edd5f6cab74073a35347624125f8de6990fad506303fd",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-page",
+      "candidate_index": 3,
+      "text_sha256": "96e4fb4effdf6f062c599fb65337a8299abe97ca94dc1b866ee69e12301e2815",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-page",
+      "candidate_index": 4,
+      "text_sha256": "aaa9518367fc006a345d6a002f8a3d625c9f4b0196dd29239d222eb78e8c2dd0",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-receipt",
+      "candidate_index": 0,
+      "text_sha256": "0079b7f5deb61c5667875fce11784f0811cf1c3ae23f6dbf3da221750029b131",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "en-receipt",
+      "candidate_index": 1,
+      "text_sha256": "518701cf7a164cac674e5d4f4740998a4b223ce53de1bb5c5fbbe9e516cd0679",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-receipt",
+      "candidate_index": 2,
+      "text_sha256": "bb22423702906d51ac84f3289c60216affe1c11ff56b7f9baab7a03ddc39eaa5",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-receipt",
+      "candidate_index": 3,
+      "text_sha256": "4c2673a86fbc423360453b017f696ff731f6667f8d91303e605602599aa62cfa",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-receipt",
+      "candidate_index": 4,
+      "text_sha256": "11efd6127e4525bec4bb9c8f777bd0e9b74f5a0b6c57e928b01b10319e426e93",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-question",
+      "candidate_index": 0,
+      "text_sha256": "58883b49f2bd8f1b698a174929cdf43ece407d5a512cefae6e7c252542e3ae25",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "en-question",
+      "candidate_index": 1,
+      "text_sha256": "11033f2704346399f48ba286d648eb2a3b9cc25bc3982265cb98a54a00897871",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "en-question",
+      "candidate_index": 2,
+      "text_sha256": "6aed3c2722c413ca3ec63d1367cc70f026f6d60e220dbac9da5c5bd0b5e2a9f5",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "en-question",
+      "candidate_index": 3,
+      "text_sha256": "881f6152776551ca029a81477629c1864d3c1667973a80333702be041870bf1e",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "en-question",
+      "candidate_index": 4,
+      "text_sha256": "50cd68edab52a61b5dd456439ba6d4d8fd32cf67afb09ddff2fa619a283ccaed",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "en-save",
+      "candidate_index": 0,
+      "text_sha256": "8205afe6a6d5d08345c4a9cc0391fe52f47fd69fb8a78945da16028a50b311d4",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "en-save",
+      "candidate_index": 1,
+      "text_sha256": "9dedec21120e36293394e3d8d64f5629ab770a65f080ec074c05d4d500132b2e",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-save",
+      "candidate_index": 2,
+      "text_sha256": "338d175bfbef27a1442ea86c222e67331c15d8f034903e2d547b295dce0e93ed",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-save",
+      "candidate_index": 3,
+      "text_sha256": "daa94721103b62f9d2fd26c1543d9f8a21f1cbdbaa725e7c9d72fd1371a3373b",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "en-save",
+      "candidate_index": 4,
+      "text_sha256": "95d176d76b782ea08cade1574b4a17db5570c03604f4226b54825c4154db5391",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "en-ready",
+      "candidate_index": 0,
+      "text_sha256": "9eae4e766c451a24571b42723ccadf04ed604f45f62791b07a41ad384592b700",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "en-ready",
+      "candidate_index": 1,
+      "text_sha256": "ee14576fa435a706ae13dbdca2814339f9985a78a1c3b5be1a6e4ed55f8c4782",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-ready",
+      "candidate_index": 2,
+      "text_sha256": "6322b880114477a5a1a15c711e97fed0f2774486fcf82a8780cfcad0bc85ee97",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "en-ready",
+      "candidate_index": 3,
+      "text_sha256": "82bbae6620a547a129c9f3f89e3b5ec64d23d887e77ea43cc746338b10593064",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "en-ready",
+      "candidate_index": 4,
+      "text_sha256": "521c604d6f3dc9ec8fdb1129770e1bd268e77c9b5c0506f4bc98303f8f558906",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-docs",
+      "candidate_index": 0,
+      "text_sha256": "699aab105aaaaf471bee05a14d9838c1d4a6c0cbd5b57bddd0b94876b0ceaa43",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "en-docs",
+      "candidate_index": 1,
+      "text_sha256": "098879bea72c0c6d0f6f3d13129187b2e4a935f89496768c1b75a8680206166a",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-docs",
+      "candidate_index": 2,
+      "text_sha256": "d100264743abd0c3015e3a5631549d2828185c4a7477d2a3a427395432a4a119",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-docs",
+      "candidate_index": 3,
+      "text_sha256": "20179999646b9afe6651dd88ab575a570458d8f8c67f0558ff5694f81c4a930d",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-docs",
+      "candidate_index": 4,
+      "text_sha256": "1ad739f091e83dfa760377e69146931e2bc7a4047aef57f99f36166fa4ced15c",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-work",
+      "candidate_index": 0,
+      "text_sha256": "3ed6f33665b822c193818ef6914a48ae31c34a985be5fb3df6109a09965f94a1",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "en-work",
+      "candidate_index": 1,
+      "text_sha256": "0873f5470b504595e8af45010117d068d48e1ccf4833b8e5fa821dd09b9a8490",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-work",
+      "candidate_index": 2,
+      "text_sha256": "472ce5a3f9cd38ced0cd51d7cdf677efa8310f0e9ccc79ee97cf86cdca989cc2",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-work",
+      "candidate_index": 3,
+      "text_sha256": "e99b0fcda32c45e91f2602ca44a18098cfa3a52268a937dcdd6cffb3ddf585b3",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "en-work",
+      "candidate_index": 4,
+      "text_sha256": "a508e58f6783a221137cfe10b95f105c0446610477d33b367e509511e385b709",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "mixed-api",
+      "candidate_index": 0,
+      "text_sha256": "1c3bbf7a06d85fb0382f58713731105a9fb8031a26610499cf4b45a8e6d97293",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "mixed-api",
+      "candidate_index": 1,
+      "text_sha256": "c46257d0db853f4d8561d1586c770d810857bc0869d45916a718afcd80f49517",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "mixed-api",
+      "candidate_index": 2,
+      "text_sha256": "fd6eb087cd98766db25b937426c754220c8f59ccee60dab441ef14abc4109a4a",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "mixed-api",
+      "candidate_index": 3,
+      "text_sha256": "9384b72bfb3df9e29e585893746847207d6e422d101c469da254c3075541b6b8",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "mixed-api",
+      "candidate_index": 4,
+      "text_sha256": "ee20386cc80b8b5ac5cd6c3eb28a8c369b3c9d8295f032440f6b9ece6efc3626",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "mixed-api",
+      "candidate_index": 22,
+      "text_sha256": "dbb9f7df35c62c67230d1e3632108b0b8a680617913c08a8c4ca677d414d6eac",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "mixed-api",
+      "candidate_index": 39,
+      "text_sha256": "edc11c77e25e58c51d35d8ad27340c998d2eaaa669dbf87e9f093caa13bcd621",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "mixed-api",
+      "candidate_index": 41,
+      "text_sha256": "c310f27252eef2f1dc5bb926b12bb8186b80b89cc4773047571584e3b1bb71a7",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "mixed-api",
+      "candidate_index": 45,
+      "text_sha256": "88b7a54645e215986a79eb03b447457aa7132d24e230d0b9869789ccd6f1e1c3",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "mixed-json",
+      "candidate_index": 0,
+      "text_sha256": "d1f655f34b31ede7277eaffb6165a5691f90b9f9163a9c4a84d28226e6c31448",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "mixed-json",
+      "candidate_index": 1,
+      "text_sha256": "10a958bcdbf8940ce9ed2ad6b4fcaddb941c431072dca9e999207a8dc4f25306",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "mixed-json",
+      "candidate_index": 2,
+      "text_sha256": "5c5645b890fd3a18e109572993936b63703826a9f4c4b277e386199fe3cef69d",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "mixed-json",
+      "candidate_index": 3,
+      "text_sha256": "de0050b3b07b1139ecf2d3efe4ba2ea6b3c01ab3b4208ed84adcccfd2eb3992f",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "mixed-json",
+      "candidate_index": 4,
+      "text_sha256": "5e3ba183086cb317d557dd817deee7e0b0a8314fed2ee243d9237518b4ffd577",
+      "label": null,
+      "rationale": "Uncertain: initial 清/青 can also be a personal name followed by a valid predicate; missing name context is insufficient to label the expression unacceptable."
+    },
+    {
+      "query_id": "mixed-cache",
+      "candidate_index": 0,
+      "text_sha256": "9a4e2f3ed77446986780f160db96c0235b37bfc45756df34142be8c8306738f7",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "mixed-cache",
+      "candidate_index": 1,
+      "text_sha256": "2c9c7a94ddfccff809338ece27c9bfacf422977055a2cef39775106d41cb2b27",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "mixed-cache",
+      "candidate_index": 2,
+      "text_sha256": "8a4b8cadd5723b6d057fd962ae1dbb4347d4546afde7ddb8899facc9ad7f6fec",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "mixed-cache",
+      "candidate_index": 3,
+      "text_sha256": "2ec30eee376c60de3de9bd04014c3f1ba3b3999cfd6ea5bd83f2ea9f50072def",
+      "label": null,
+      "rationale": "Uncertain: initial 清/青 can also be a personal name followed by a valid predicate; missing name context is insufficient to label the expression unacceptable."
+    },
+    {
+      "query_id": "mixed-cache",
+      "candidate_index": 4,
+      "text_sha256": "81f8c0477d8938d9df31b7ce345d91cdf4ffc78a315ab7caec171ab83f594f32",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    },
+    {
+      "query_id": "mixed-swift",
+      "candidate_index": 0,
+      "text_sha256": "f9f122cd1bff21ba2eb285c3d9c06afc6e5aff32999e576bb124584d2bf0ff40",
+      "label": 1,
+      "rationale": "Accept an ordinary grammatical expression in the supplied context; a different pronoun, proper name, spelling variant or plausible alternative intent is not automatically an error."
+    },
+    {
+      "query_id": "mixed-swift",
+      "candidate_index": 1,
+      "text_sha256": "adf17f495661ecbb29fe1ce66a501642beaa069eb717da22618ba461efb2e250",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "mixed-swift",
+      "candidate_index": 2,
+      "text_sha256": "8e56b337069dcda0b12e28e8d1e043ac3999c9234b9873b6d4a964433574ea8c",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "mixed-swift",
+      "candidate_index": 3,
+      "text_sha256": "0c9b81e46dbfc0626631e2593a38e4bbe96df93b2e9553467ca127b927de7140",
+      "label": 0,
+      "rationale": "Reject the ordinary non-entity reading: an explicit orthographic/function-word error, broken lexical boundary or malformed predicate is present. Do not infer error from native rank."
+    },
+    {
+      "query_id": "mixed-swift",
+      "candidate_index": 4,
+      "text_sha256": "2beca719784e51499f4ae677ea286821c230590d4aa865ee08633d46c55a1314",
+      "label": null,
+      "rationale": "Uncertain: a fragment, named entity, code expression or alternative meaning could make this acceptable; exclude from binary labels."
+    }
+  ]
+}
