@@ -2,15 +2,13 @@
 public struct ChinesePunctuation: Sendable {
     private var closesSingleQuote = false
     private var closesDoubleQuote = false
-    private static let symbols: [String: String] = [
-        ",": "，", ".": "。", "/": "、", ";": "；", ":": "：", "!": "！", "?": "？",
-        "(": "（", ")": "）", "[": "【", "]": "】",
-    ]
 
     public init() {}
 
     /// Each quote key inserts one mark, alternating opening and closing marks independently.
-    public mutating func replacement(for text: String) -> String? {
+    public mutating func replacement(for text: String,
+                                     configuration: PunctuationConfiguration = .allChinese) -> String? {
+        guard configuration.style(for: text) == .chinese else { return nil }
         switch text {
         case "'":
             defer { closesSingleQuote.toggle() }
@@ -19,7 +17,7 @@ public struct ChinesePunctuation: Sendable {
             defer { closesDoubleQuote.toggle() }
             return closesDoubleQuote ? "”" : "“"
         default:
-            return Self.symbols[text]
+            return PunctuationSymbol(rawValue: text)?.chinese
         }
     }
 }

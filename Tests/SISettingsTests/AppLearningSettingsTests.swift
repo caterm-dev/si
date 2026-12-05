@@ -68,6 +68,93 @@ struct AppLearningSettingsTests {
         #expect(!FileManager.default.fileExists(atPath: root.path))
     }
 
+    @Test func perAppDisablingPersistsIndependentlyAndInvalidatesSampling() async throws {
+        let suite = "si-app-exclusions-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appending(path: suite)
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        let languages = LanguageSettings(defaults: defaults)
+        let store = AppLearningStore(root: root)
+        let settings = AppLearningSettings(defaults: defaults, store: store, checkPermission: { true })
+        let bundle = "org.example.one"
+        var changes = 0
+        settings.onConfigurationChanged = { changes += 1 }
+        #expect(settings.isEnabled(in: bundle))
+        #expect(settings.isEnabled(in: "org.example.two"))
+        let epoch = settings.generation
+        settings.setEnabled(false, for: bundle)
+        #expect(!settings.enabled)
+        #expect(settings.generation > epoch && changes == 1)
+        settings.setEnabled(false, for: bundle)
+        settings.setEnabled(false, for: "")
+        #expect(changes == 1)
+        settings.enabled = true
+        #expect(!settings.isEnabled(in: bundle))
+        #expect(settings.isEnabled(in: "org.example.two"))
+        #expect(settings.canSample && !settings.canSample(in: bundle, languages: languages))
+        #expect(settings.canSample(in: "org.example.two", languages: languages))
+        #expect(!languages.usesPassthrough(in: bundle))
+        #expect(!defaults.bool(forKey: "applicationMemory.enabled"))
+        #expect(!defaults.bool(forKey: "inputHistory.enabled"))
+        let restored = AppLearningSettings(defaults: defaults, store: store, checkPermission: { true })
+        #expect(restored.enabled && !restored.isEnabled(in: bundle))
+        #expect(!restored.canSample(in: bundle, languages: languages))
+        restored.enabled = false
+        restored.enabled = true
+        await restored.clear()
+        #expect(!restored.isEnabled(in: bundle))
+        restored.setEnabled(true, for: bundle)
+        #expect(restored.canSample(in: bundle, languages: languages))
+        let reloaded = AppLearningSettings(defaults: defaults, store: store, checkPermission: { true })
+        #expect(reloaded.disabledApplications.isEmpty)
+        #expect(reloaded.isEnabled(in: bundle))
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+    }
+
+    @Test func perAppDisablingRejectsPendingModelsKeepsDataAndPreservesGlobalModel() async throws {
+        let suite = "si-app-excluded-conversion-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appending(path: suite)
+        let globalPath = root.appendingPathExtension("si-user")
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: globalPath)
+        }
+        let store = AppLearningStore(root: root)
+        let bundle = "org.example.one"
+        _ = try await store.observe(bundle: bundle, paragraphs: ["你好 世界"])
+        _ = try await store.observe(bundle: "org.example.two", paragraphs: ["世界 你好"])
+        let saved = try await store.profiles()
+        #expect(saved.count == 2 && saved.allSatisfy { $0.words > 0 })
+        let globalStore = SentenceLearningStore(profile: globalPath)
+        _ = try await globalStore.edit(old: nil, new: UserLexiconEntry(text: "WzxGlobal", reading: "wzxglobal", index: 1, count: 10))
+        let global = try #require(try await globalStore.load().model)
+        let settings = AppLearningSettings(defaults: defaults, store: store, checkPermission: { true }, allowsConversion: { true })
+        settings.enabled = true
+        _ = settings.modelForInput(bundle: bundle, userModel: global)
+        let pending = settings.conversionLoad
+        settings.setEnabled(false, for: bundle)
+        await pending?.value
+        #expect(settings.modelForInput(bundle: bundle, userModel: global) === global)
+        #expect(settings.conversionLoad == nil)
+        #expect(has("WzxGlobal", spelling: "wzxglobal", model: global))
+        _ = settings.modelForInput(bundle: "org.example.two", userModel: global)
+        await settings.conversionLoad?.value
+        let other = try #require(settings.modelForInput(bundle: "org.example.two", userModel: global))
+        #expect(other !== global)
+        #expect(has("WzxGlobal", spelling: "wzxglobal", model: other))
+        settings.setEnabled(true, for: bundle)
+        _ = settings.modelForInput(bundle: bundle, userModel: global)
+        await settings.conversionLoad?.value
+        let restored = try #require(settings.modelForInput(bundle: bundle, userModel: global))
+        #expect(restored !== global)
+        #expect(has("WzxGlobal", spelling: "wzxglobal", model: restored))
+        settings.setEnabled(false, for: bundle)
+        #expect(settings.modelForInput(bundle: bundle, userModel: global) === global)
+        #expect(try await store.profiles() == saved)
+    }
+
     @Test func independentConsentRequiresAccessibilityAndDoesNotStartFromOtherFlags() async throws {
         let suite = "si-app-learning-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

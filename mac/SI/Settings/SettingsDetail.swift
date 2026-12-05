@@ -24,6 +24,8 @@ struct SettingsDetail: View {
             InputHistorySection(history: inputHistory)
         case .interface:
             UISettingsPage(settings: .shared)
+        case .punctuation:
+            PunctuationSettingsPage(settings: settings)
         case .permissions:
             ExperimentPermissionsSection()
         case .about:

@@ -449,3 +449,45 @@
 "The foreground application changed. Return to the app and export again." = "The foreground application changed. Return to the app and export again.";
 "The application did not expose a readable AX tree." = "The application did not expose a readable AX tree.";
 "The AX export exceeded the file size limit. No file was saved." = "The AX export exceeded the file size limit. No file was saved.";
+
+/* App Learning application management */
+"Manage Applications" = "Manage Applications";
+"Manage Applications…" = "Manage Applications…";
+"When App Learning is enabled, all apps are on by default. Turn off individual apps to stop sampling and use of their saved models. Saved data is kept." = "When App Learning is enabled, all apps are on by default. Turn off individual apps to stop sampling and use of their saved models. Saved data is kept.";
+"App Learning for %@, %@" = "App Learning for %@, %@";
+
+/* Shared application manager */
+"Show applications" = "Show applications";
+"Enabled" = "Enabled";
+"Disabled" = "Disabled";
+"Try another search or change the filter." = "Try another search or change the filter.";
+"%ld applications · %ld enabled" = "%ld applications · %ld enabled";
+"Clear search" = "Clear search";
+
+"Punctuation" = "Punctuation";
+"Punctuation style" = "Punctuation style";
+"Default punctuation" = "Default punctuation";
+"Choose Chinese or English punctuation during normal conversion. English mode always passes punctuation through." = "Choose Chinese or English punctuation during normal conversion. English mode always passes punctuation through.";
+"Customize punctuation" = "Customize punctuation";
+"Each key can follow the default or use its own style. Periods, slashes and Pinyin apostrophes remain editable during composition." = "Each key can follow the default or use its own style. Periods, slashes and Pinyin apostrophes remain editable during composition.";
+"Follow default" = "Follow default";
+"English (%@)" = "English (%@)";
+"Chinese (%@)" = "Chinese (%@)";
+"Chinese" = "Chinese";
+"Restore Default Punctuation" = "Restore Default Punctuation";
+"By default, comma and period use Chinese punctuation; all other symbols use English punctuation." = "By default, comma and period use Chinese punctuation; all other symbols use English punctuation.";
+"Comma" = "Comma";
+"Period" = "Period";
+"Slash / enumeration comma" = "Slash / enumeration comma";
+"Semicolon" = "Semicolon";
+"Colon" = "Colon";
+"Exclamation mark" = "Exclamation mark";
+"Question mark" = "Question mark";
+"Single quotes" = "Single quotes";
+"Double quotes" = "Double quotes";
+"Opening parenthesis" = "Opening parenthesis";
+"Closing parenthesis" = "Closing parenthesis";
+"Opening bracket" = "Opening bracket";
+"Closing bracket" = "Closing bracket";
+"Smart Punctuation" = "Smart Punctuation";
+"Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed.";

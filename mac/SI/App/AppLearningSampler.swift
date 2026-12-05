@@ -21,9 +21,11 @@ final class AppLearningSampler {
         previous?.cancel()
         let generation = settings.generation
         let reset = !settings.enabled
+        let disabledApplications = settings.disabledApplications
         timer = Task {
             await previous?.value
             if reset { await settings.store.resetSessions() }
+            else { await settings.store.resetSessions(in: disabledApplications) }
             guard !Task.isCancelled, !stopping else { return }
             guard settings.enabled else { return }
             var activity = AppLearningActivityGate(now: .now)

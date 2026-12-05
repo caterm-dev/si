@@ -31,6 +31,22 @@ struct AppLearningStoreTests {
         #expect(try await store.profiles().isEmpty)
     }
 
+    @Test func releasingDisabledAppSessionsKeepsModelsAndOtherAppSnapshotComparisons() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "si-app-release-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = AppLearningStore(root: root)
+        let paragraph = "你好 世界"
+        _ = try await store.observe(bundle: "org.example.one", paragraphs: [paragraph])
+        _ = try await store.observe(bundle: "org.example.two", paragraphs: [paragraph])
+        let profiles = try await store.profiles()
+        let snapshot = try await store.openData(bundle: "org.example.one")
+        await store.resetSessions(in: ["org.example.one"])
+        #expect(try await store.profiles() == profiles)
+        #expect(try await store.dataPage(snapshot, kind: .words).total > 0)
+        #expect(try await !store.observe(bundle: "org.example.two", paragraphs: [paragraph]))
+        #expect(try await store.observe(bundle: "org.example.one", paragraphs: [paragraph]))
+    }
+
     @Test func legacyMetadataCanBeViewedWithoutMigrationAndNextObservationUsesFixedFiles() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "si-app-legacy-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

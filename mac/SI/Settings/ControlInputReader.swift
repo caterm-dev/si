@@ -42,7 +42,7 @@ actor ControlInputReader {
         lastKey = nil
     }
 
-    func read(pid: Int32, launch: Date?, bundle: String, refreshIdentity: Bool) -> ControlInputSnapshot? {
+    func read(pid: Int32, launch: Date?, bundle: String) -> ControlInputSnapshot? {
         // SI's Settings controls must never register AX observers or issue AX requests to this process.
         guard pid != ProcessInfo.processInfo.processIdentifier else { stop(); return nil }
         guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { stop(); return nil }
@@ -59,7 +59,7 @@ actor ControlInputReader {
                 if AXObserverCreate(pid, controlInputAXChanged, &created) == .success, let created {
                     observer = created
                     for name in [kAXFocusedUIElementChangedNotification, kAXFocusedWindowChangedNotification] {
-                        // Unsupported notifications fall back to the focus service's bounded polling.
+                        // Unsupported notifications leave restoration to the next client/focus event.
                         _ = AXObserverAddNotification(created, app, name as CFString, nil)
                     }
                     CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .commonModes)
@@ -81,20 +81,16 @@ actor ControlInputReader {
             guard try string(control, kAXSubroleAttribute) != kAXSecureTextFieldSubrole as String,
                   try attribute(control, "AXProtectedContent") as? Bool != true else { return nil }
             let browser = BrowserControlInputIdentity.applies(to: bundle)
-            // Browsers can reuse AX objects across tabs, navigation and DOM replacements. Their
-            // origins and control structure are never reused from the previous background read.
-            let rebuild = browser || refreshIdentity || cachedIdentity == nil
-            if rebuild {
-                cachedIdentity = try identity(control: control, bundle: bundle)
-            }
+            // Each one-shot save/restore captures the current identity afresh.
+            cachedIdentity = try identity(control: control, bundle: bundle)
             if cachedIdentity != nil {
                 guard let pathWindow = identityElements.last, CFEqual(pathWindow, currentWindow) else {
                     throw Failure.unavailable
                 }
             }
-            // Generic hosts refresh titles independently of their structural cache. Browser
-            // captures contain empty titles and use the separate origin/metadata validation below.
-            let titles = rebuild ? cachedIdentity?.path.map(\.title) ?? [] : try pathTitles()
+            // Generic captures include path titles. Browser captures leave titles empty
+            // and use the separate origin/metadata validation below.
+            let titles = cachedIdentity?.path.map(\.title) ?? []
             var currentPath = cachedIdentity?.path ?? []
             guard currentPath.count == titles.count else { return nil }
             for index in currentPath.indices { currentPath[index].title = titles[index] }

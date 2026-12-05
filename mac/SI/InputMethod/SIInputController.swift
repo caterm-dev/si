@@ -41,7 +41,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private var keyEventGeneration: UInt64 = 0
     private var modifierTap = ModifierTap()
     private weak var modifierTapClient: AnyObject?
-    private var modifierTapSettingsGeneration: UInt64?
 
     // These are the same main-thread IMK UI callbacks as handle(_:client:).
     nonisolated override func recognizedEvents(_ sender: Any!) -> Int {
@@ -112,14 +111,12 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             modifierTap = ModifierTap()
             modifierTapClient = client as AnyObject
         }
-        if modifierTapSettingsGeneration != settings.configurationGeneration || IsSecureEventInputEnabled() {
-            modifierTap.cancel()
-            modifierTapSettingsGeneration = settings.configurationGeneration
-        }
+        if IsSecureEventInputEnabled() { modifierTap.cancel() }
         let isKeyboardEvent = [.keyDown, .keyUp, .flagsChanged].contains(event.type)
         let tapped = !IsSecureEventInputEnabled() && modifierTap.handle(type: event.type,
             keyCode: isKeyboardEvent ? event.keyCode : 0, modifiers: event.modifierFlags,
-            timestamp: event.timestamp, shortcut: settings.directInputShortcut, mouseButtons: NSEvent.pressedMouseButtons)
+            timestamp: event.timestamp, shortcut: settings.directInputShortcut, mouseButtons: NSEvent.pressedMouseButtons,
+            shortcutGeneration: settings.directInputShortcutGeneration)
         if event.type == .flagsChanged {
             if tapped { _ = toggleEnglishMode(for: client) }
             // Modifier presses and releases always remain available to the host.
@@ -227,8 +224,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             return append(text, to: client)
         }
         let punctuation = LanguageSettings.shared.punctuationBehavior
+        let punctuationConfiguration = LanguageSettings.shared.punctuationConfiguration
         if session.buffer.isEmpty, !IsSecureEventInputEnabled(),
-           let replacement = chinesePunctuation.replacement(for: text) {
+           let replacement = chinesePunctuation.replacement(for: text, configuration: punctuationConfiguration) {
             session.breakContext()
             insert(replacement, into: client)
             return true
@@ -243,7 +241,8 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         }
         let selected = currentCandidate
         let boundary = CompositionBoundary.resolve(text: text, selected: selected, explicitlySelected: explicitlyNavigated,
-                                                   behavior: punctuation, punctuation: &chinesePunctuation)
+                                                   behavior: punctuation, punctuation: &chinesePunctuation,
+                                                   configuration: punctuationConfiguration)
         if let candidate = boundary.candidate {
             let commit = session.commitResult(candidate, reason: .passthrough)
             apply(commit, suffix: boundary.replacement ?? "", to: client)

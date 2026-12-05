@@ -7,7 +7,7 @@ struct DirectInputShortcut: Codable, Equatable {
     let keyLabel: String
 
     static let relevantModifiers: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
-    static let `default` = Self(keyCode: 59, modifiers: 0, keyLabel: "Control")
+    static let `default` = Self(keyCode: 56, modifiers: 0, keyLabel: "Shift")
 
     static func modifier(for keyCode: UInt16) -> NSEvent.ModifierFlags? {
         switch keyCode {

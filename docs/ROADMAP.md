@@ -66,7 +66,7 @@ and [bridge checks](TESTING.md#automated-checks).
 - [x] Composition-caret movement and whole-character forward/backward deletion with UTF-16 marked offsets.
 - [x] Manual-only prefix confirmation; automatic stable-prefix confirmation and its setting/timer have been retired.
 - [ ] Native manual-prefix, focus and marked-remainder verification across representative hosts.
-- [x] Editable punctuation/symbols by default, opt-in, default-off language-labeled common punctuation candidates, optional punctuation confirmation, and no-learning delimiter commits.
+- [x] Editable composition symbols with confirmation safeguards and no-learning delimiter commits; General Settings offers default/per-key Chinese or English punctuation, initially Chinese comma/period and English elsewhere. Punctuation candidates remain library-only.
 - [ ] Real-host verification of punctuation, numbers, URLs, identifiers, and code entry.
 - [x] Opt-in direct key passthrough by client application, with searchable application discovery and persistent app rules.
 - [x] Separate explicit Accessibility/Screen Recording permission actions for future experiments, without changing input behavior.

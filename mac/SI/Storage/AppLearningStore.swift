@@ -101,6 +101,11 @@ public actor AppLearningStore {
 
     public func resetSessions() { epoch &+= 1; sessions.removeAll(); snapshots.removeAll() }
 
+    /// Release excluded apps' transient source snapshots without disturbing other apps' deduplication.
+    public func resetSessions(in applications: Set<String>) {
+        for application in applications { sessions[application] = nil }
+    }
+
     public func clear(bundle: String? = nil) throws {
         epoch &+= 1
         snapshots.removeAll()

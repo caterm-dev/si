@@ -5,11 +5,11 @@ import Testing
 
 @MainActor
 struct DirectInputShortcutTests {
-    @Test func defaultIsASingleControlTapAndOldCombinationsRemainValid() {
+    @Test func defaultIsASingleShiftTapAndOldCombinationsRemainValid() {
         #expect(DirectInputShortcut.default.isValid)
-        #expect(DirectInputShortcut.default.singleModifier == .control)
-        #expect(DirectInputShortcut.default.displayName == "Control")
-        #expect(!DirectInputShortcut.default.matches(keyCode: 59, modifiers: .control))
+        #expect(DirectInputShortcut.default.singleModifier == .shift)
+        #expect(DirectInputShortcut.default.displayName == "Shift")
+        #expect(!DirectInputShortcut.default.matches(keyCode: 56, modifiers: .shift))
         let shortcut = DirectInputShortcut(keyCode: 34,
             modifiers: NSEvent.ModifierFlags([.control, .shift]).rawValue, keyLabel: "I")
         #expect(shortcut.isValid)
@@ -78,10 +78,12 @@ struct DirectInputShortcutTests {
         let old = DirectInputShortcut(keyCode: 34,
             modifiers: NSEvent.ModifierFlags([.control, .shift]).rawValue, keyLabel: "I")
         defaults.set(try JSONEncoder().encode(old), forKey: LanguageSettings.directInputShortcutKey)
-        #expect(LanguageSettings(defaults: defaults).directInputShortcut == old)
-        let generation = settings.configurationGeneration
-        settings.directInputShortcut = .default
-        #expect(settings.configurationGeneration > generation)
+        let restored = LanguageSettings(defaults: defaults)
+        #expect(restored.directInputShortcut == old)
+        let generation = restored.configurationGeneration
+        restored.directInputShortcut = .default
+        #expect(restored.configurationGeneration > generation)
+        #expect(LanguageSettings(defaults: defaults).directInputShortcut == .default)
     }
 
     @Test func malformedStoredShortcutFallsBackToDefault() throws {

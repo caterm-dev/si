@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import Carbon
 
-/// Focus metadata only; composition and candidate state remain in the IMK controller.
+/// Current input mode and optional focus memory; composition stays in the IMK controller.
 @MainActor
 final class ControlInputFocus {
     struct Application: Equatable, Sendable {
@@ -13,7 +13,7 @@ final class ControlInputFocus {
     struct Environment {
         var application: () -> Application?
         var allowed: () -> Bool
-        var read: @Sendable (Application, Bool) async -> ControlInputSnapshot?
+        var read: @Sendable (Application) async -> ControlInputSnapshot?
         var stop: @Sendable () async -> Void
 
         static func live() -> Self {
@@ -22,15 +22,15 @@ final class ControlInputFocus {
                 guard let app = NSWorkspace.shared.frontmostApplication, let bundle = app.bundleIdentifier else { return nil }
                 return Application(pid: app.processIdentifier, launch: app.launchDate, bundle: bundle)
             }, allowed: { AXIsProcessTrusted() && !IsSecureEventInputEnabled() },
-            read: { await reader.read(pid: $0.pid, launch: $0.launch, bundle: $0.bundle, refreshIdentity: $1) },
+            read: { await reader.read(pid: $0.pid, launch: $0.launch, bundle: $0.bundle) },
             stop: { await reader.stop() })
         }
     }
     static let shared = ControlInputFocus()
     private let settings: LanguageSettings
     private let environment: Environment
-    private var timer: Task<Void, Never>?
     private var reading: Task<Void, Never>?
+    private var saving: Task<Void, Never>?
     private var settingsObserver: NSObjectProtocol?
     private weak var client: AnyObject?
     private var bundle: String?
@@ -39,27 +39,7 @@ final class ControlInputFocus {
     private var snapshotMemoryGeneration: UInt64 = 0
     private var lastInstance: UUID?
     private var lastKey: String?
-    private var temporaryDirectInput = false
-    private enum PendingMode {
-        case toggle
-        case set(Bool)
-
-        var toggled: Self? {
-            switch self {
-            case .toggle: nil
-            case .set(let value): .set(!value)
-            }
-        }
-
-        func resolve(current: Bool) -> Bool {
-            switch self {
-            case .toggle: !current
-            case .set(let value): value
-            }
-        }
-    }
-    private var pendingMode: PendingMode?
-    private var needsIdentityRead = true
+    private var temporaryMode: (enabled: Bool, generation: UInt64)?
     private var revision: UInt64 = 0
     private var onChange: ((Bool) -> Void)?
 
@@ -69,23 +49,16 @@ final class ControlInputFocus {
     }
 
     func start() {
-        guard timer == nil else { return }
+        guard settingsObserver == nil else { return }
         settingsObserver = NotificationCenter.default.addObserver(forName: LanguageSettings.controlInputDidChange,
             object: settings, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in self?.configurationChanged() }
         }
-        timer = Task { [weak self] in
-            while !Task.isCancelled {
-                self?.refresh()
-                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-            }
-        }
     }
 
     func stop() async {
-        timer?.cancel()
-        timer = nil
         invalidate()
+        temporaryMode = nil
         if let settingsObserver { NotificationCenter.default.removeObserver(settingsObserver) }
         settingsObserver = nil
         await environment.stop()
@@ -99,8 +72,8 @@ final class ControlInputFocus {
         bundle = application
         lastInstance = nil
         lastKey = nil
-        temporaryDirectInput = false
-        refresh()
+        temporaryMode = nil
+        restoreFocusedMode()
     }
 
     func unbind(client: AnyObject?) {
@@ -110,48 +83,56 @@ final class ControlInputFocus {
         bundle = nil
         lastInstance = nil
         lastKey = nil
-        temporaryDirectInput = false
+        temporaryMode = nil
         onChange = nil
         Task { await environment.stop() }
     }
 
     func usesDirectInput(in application: String?) -> Bool {
         if settings.usesPassthrough(in: application) { return true }
-        guard settings.rememberControlInput, let application, application == bundle, client != nil,
-              snapshot != nil, snapshotMemoryGeneration == settings.controlInputGeneration,
+        guard settings.rememberControlInput, let application, application == bundle, client != nil else { return false }
+        if let temporaryMode, temporaryMode.generation == settings.controlInputGeneration {
+            return temporaryMode.enabled
+        }
+        guard snapshot != nil, snapshotMemoryGeneration == settings.controlInputGeneration,
               environment.allowed(), environment.application() == snapshotApplication else { return false }
-        return temporaryDirectInput || settings.usesControlPassthrough(key: snapshot?.key)
+        return settings.usesControlPassthrough(key: snapshot?.key)
     }
 
-    /// Resolve focus again rather than saving a shortcut against a potentially stale cached control.
+    /// Apply the choice first. Identifying the area is only a best-effort, one-shot save.
     func toggle() {
-        guard settings.rememberControlInput else { return }
-        if let bundle, settings.usesPassthrough(in: bundle) {
-            // Application rules are editable mode choices, never a shortcut lock.
-            settings.setPassthrough(false, for: bundle)
-            pendingMode = .set(false)
-        } else if let pendingMode {
-            self.pendingMode = pendingMode.toggled
-        } else {
-            pendingMode = .toggle
+        guard settings.rememberControlInput, client != nil, let bundle, !bundle.isEmpty else { return }
+        let enabled = !usesDirectInput(in: bundle)
+        if settings.usesPassthrough(in: bundle) { settings.setPassthrough(false, for: bundle) }
+        if snapshot == nil, temporaryMode == nil {
+            lastInstance = nil
+            lastKey = nil
         }
-        refresh(toggle: true)
+        invalidate()
+        temporaryMode = (enabled, settings.controlInputGeneration)
+        let version = revision
+        onChange?(false)
+        guard version == revision else { return }
+        rememberOnce(enabled)
     }
 
     func focusMayHaveChanged(process: Int32? = nil) {
         guard settings.rememberControlInput,
               process == nil || process == environment.application()?.pid else { return }
         invalidate()
-        refresh()
+        // A notification or failed read alone does not establish that the control changed.
+        restoreFocusedMode()
     }
 
     private func configurationChanged() {
         invalidate()
-        temporaryDirectInput = false
+        temporaryMode = nil
         onChange?(false)
+        let version = revision
         Task {
             await environment.stop()
-            refresh()
+            guard version == revision else { return }
+            restoreFocusedMode()
         }
     }
 
@@ -161,80 +142,74 @@ final class ControlInputFocus {
         snapshotApplication = nil
         reading?.cancel()
         reading = nil
-        pendingMode = nil
-        needsIdentityRead = true
+        saving?.cancel()
+        saving = nil
         settings.controlInputContextDidChange()
     }
 
-    private func refresh(toggle: Bool = false) {
+    private func eligibleApplication() -> Application? {
         guard settings.rememberControlInput, environment.allowed(), client != nil,
               let bundle, let app = environment.application(), app.bundle == bundle,
               app.pid != ProcessInfo.processInfo.processIdentifier,
               bundle != Bundle.main.bundleIdentifier,
-              bundle != "com.caterm.inputmethod.si", bundle != "com.caterm.si" else {
-            if snapshot != nil || reading != nil {
-                invalidate()
-                temporaryDirectInput = false
-                onChange?(false)
-                Task { await environment.stop() }
-            }
-            pendingMode = nil
-            return
-        }
-        if toggle {
-            reading?.cancel()
-            reading = nil
-            revision &+= 1
-        }
-        guard reading == nil else { return }
+              bundle != "com.caterm.inputmethod.si", bundle != "com.caterm.si" else { return nil }
+        return app
+    }
+
+    private func isCurrent(_ app: Application, version: UInt64, memoryGeneration: UInt64,
+                           clientID: ObjectIdentifier?) -> Bool {
+        !Task.isCancelled && version == revision && settings.rememberControlInput
+            && settings.controlInputGeneration == memoryGeneration && environment.allowed()
+            && client.map(ObjectIdentifier.init) == clientID && bundle == app.bundle
+            && environment.application() == app
+    }
+
+    private func rememberOnce(_ enabled: Bool) {
+        guard let app = eligibleApplication() else { return }
         let version = revision
         let memoryGeneration = settings.controlInputGeneration
-        let requestedMode = pendingMode
-        let modeGeneration = settings.configurationGeneration
-        let refreshIdentity = toggle || needsIdentityRead
+        let shortcutGeneration = settings.directInputShortcutGeneration
+        let clientID = client.map(ObjectIdentifier.init)
+        let read = environment.read
+        saving = Task { [weak self] in
+            let result = await read(app)
+            guard let self else { return }
+            defer { if version == revision { saving = nil } }
+            guard isCurrent(app, version: version, memoryGeneration: memoryGeneration, clientID: clientID),
+                  settings.directInputShortcutGeneration == shortcutGeneration,
+                  let result, let key = result.key else { return }
+            settings.setControlPassthrough(enabled, key: key)
+            temporaryMode = (enabled, settings.controlInputGeneration)
+            snapshot = result
+            snapshotApplication = app
+            snapshotMemoryGeneration = settings.controlInputGeneration
+            lastInstance = result.instance
+            lastKey = key
+        }
+    }
+
+    private func restoreFocusedMode() {
+        guard reading == nil, saving == nil, let app = eligibleApplication() else { return }
+        let version = revision
+        let memoryGeneration = settings.controlInputGeneration
         let clientID = client.map(ObjectIdentifier.init)
         let read = environment.read
         reading = Task { [weak self] in
-            let result = await read(app, refreshIdentity)
-            defer {
-                if let self, version == self.revision {
-                    self.reading = nil
-                    self.pendingMode = nil
-                }
-            }
-            guard let self, !Task.isCancelled, version == revision,
-                  settings.rememberControlInput, settings.controlInputGeneration == memoryGeneration, environment.allowed(),
-                  self.client.map(ObjectIdentifier.init) == clientID, self.bundle == bundle,
-                  environment.application() == app else { return }
-            if requestedMode != nil, settings.configurationGeneration != modeGeneration { return }
-            reading = nil
-            pendingMode = nil
-            let changed = result.map { next in
-                lastInstance != nil && (lastInstance != next.instance
-                    || (lastKey != nil && next.key != nil && lastKey != next.key))
-            } ?? false
-            let previousKey = snapshot?.key
-            let previousInstance = snapshot?.instance
+            let result = await read(app)
+            guard let self else { return }
+            defer { if version == revision { reading = nil } }
+            guard isCurrent(app, version: version, memoryGeneration: memoryGeneration, clientID: clientID),
+                  let result else { return }
+            let changed = lastInstance != nil && (lastInstance != result.instance
+                || (lastKey != nil && result.key != nil && lastKey != result.key))
             snapshot = result
-            needsIdentityRead = result == nil
-            snapshotApplication = result == nil ? nil : app
-            if changed || result == nil { temporaryDirectInput = false }
-            if let result {
-                lastInstance = result.instance
-                lastKey = result.key
-            }
-            if let requestedMode, let result {
-                if let key = result.key {
-                    settings.setControlPassthrough(requestedMode.resolve(current: settings.usesControlPassthrough(key: key)), key: key)
-                } else {
-                    temporaryDirectInput = requestedMode.resolve(current: temporaryDirectInput)
-                }
-            }
-            snapshotMemoryGeneration = settings.controlInputGeneration
-            if toggle || changed || previousKey != result?.key || previousInstance != result?.instance {
-                settings.controlInputContextDidChange()
-                onChange?(changed)
-            }
+            snapshotApplication = app
+            snapshotMemoryGeneration = memoryGeneration
+            if changed { temporaryMode = nil }
+            lastInstance = result.instance
+            lastKey = result.key
+            settings.controlInputContextDidChange()
+            onChange?(changed)
         }
     }
 }

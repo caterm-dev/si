@@ -23,6 +23,7 @@ final class AppLearningSettings {
             onConfigurationChanged?()
         }
     }
+    private(set) var disabledApplications: Set<String>
     private(set) var permissionGranted = false
     private(set) var generation: UInt64 = 0
     private(set) var dataRevision: UInt64 = 0
@@ -55,14 +56,27 @@ final class AppLearningSettings {
         self.checkPermission = checkPermission
         self.allowsConversion = allowsConversion
         enabled = defaults.bool(forKey: "appLearning.enabled")
+        disabledApplications = Set(defaults.stringArray(forKey: "appLearning.disabledApplications") ?? [])
         refreshPermission()
+    }
+
+    func isEnabled(in application: String) -> Bool { !disabledApplications.contains(application) }
+
+    func setEnabled(_ enabled: Bool, for application: String) {
+        guard !application.isEmpty, enabled != isEnabled(in: application) else { return }
+        if enabled { disabledApplications.remove(application) }
+        else { disabledApplications.insert(application) }
+        defaults.set(disabledApplications.sorted(), forKey: "appLearning.disabledApplications")
+        generation &+= 1
+        invalidateConversion()
+        onConfigurationChanged?()
     }
 
     var canSample: Bool { enabled && permissionGranted && !isClearing && errorMessage == nil }
 
     /// Window sampling follows application rules, independently of the focused control's input mode.
     func canSample(in application: String, languages: LanguageSettings = .shared) -> Bool {
-        canSample && application != Bundle.main.bundleIdentifier
+        canSample && isEnabled(in: application) && application != Bundle.main.bundleIdentifier
             && application != "com.caterm.inputmethod.si" && application != "com.caterm.si"
             && !languages.usesPassthrough(in: application)
     }
@@ -70,7 +84,7 @@ final class AppLearningSettings {
     /// Returns immediately. One active-app decoder is prepared on the storage actor;
     /// typing keeps the global model until a current load completes. AX trust only gates capture.
     func modelForInput(bundle: String?, userModel: SentenceLearningModel?) -> SentenceLearningModel? {
-        guard enabled, !isClearing, errorMessage == nil, allowsConversion(), let bundle, !bundle.isEmpty else {
+        guard enabled, !isClearing, errorMessage == nil, allowsConversion(), let bundle, !bundle.isEmpty, isEnabled(in: bundle) else {
             invalidateConversion()
             return userModel
         }
@@ -90,7 +104,7 @@ final class AppLearningSettings {
             do {
                 let loaded = try await store.conversionModel(bundle: bundle, userModel: userModel)
                 guard !Task.isCancelled, conversionRequest == request, generation == epoch,
-                      dataRevision == revision, enabled, !isClearing else { return }
+                      dataRevision == revision, enabled, !isClearing, isEnabled(in: bundle) else { return }
                 guard allowsConversion() else { invalidateConversion(); return }
                 conversionModel = loaded
             } catch {

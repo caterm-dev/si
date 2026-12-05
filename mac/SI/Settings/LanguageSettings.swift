@@ -11,6 +11,7 @@ final class LanguageSettings {
         CandidateEngine.prepareRankingModel(enabled: $0, useLargeModel: $1)
     })
     static let punctuationKey = "typing.punctuationBehavior"
+    static let punctuationConfigurationKey = "typing.punctuationConfiguration.v1"
     static let pinyinCorrectionKey = "typing.pinyinCorrection"
     static let largeModelKey = "typing.useLargeModel"
     static let localModelRankingKey = "typing.localModelRanking"
@@ -26,6 +27,7 @@ final class LanguageSettings {
             defaults.set(rememberControlInput, forKey: Self.rememberControlInputKey)
             controlInputGeneration &+= 1
             configurationGeneration &+= 1
+            directInputShortcutGeneration &+= 1
             NotificationCenter.default.post(name: Self.controlInputDidChange, object: self)
         }
     }
@@ -53,6 +55,7 @@ final class LanguageSettings {
         defaults.removeObject(forKey: Self.controlInputKeysKey)
         controlInputGeneration &+= 1
         configurationGeneration &+= 1
+        directInputShortcutGeneration &+= 1
         NotificationCenter.default.post(name: Self.controlInputDidChange, object: self)
     }
 
@@ -62,6 +65,7 @@ final class LanguageSettings {
         didSet {
             guard directInputShortcut != oldValue else { return }
             configurationGeneration &+= 1
+            directInputShortcutGeneration &+= 1
             if let data = try? JSONEncoder().encode(directInputShortcut) {
                 defaults.set(data, forKey: Self.directInputShortcutKey)
             }
@@ -77,6 +81,8 @@ final class LanguageSettings {
     }
 
     private(set) var configurationGeneration: UInt64 = 0
+    // Background recognition and saved-area updates must not cancel a modifier tap.
+    private(set) var directInputShortcutGeneration: UInt64 = 0
     private(set) var passthroughApplications: Set<String>
 
     func usesPassthrough(in applicationID: String?) -> Bool {
@@ -89,6 +95,7 @@ final class LanguageSettings {
         else { passthroughApplications.remove(applicationID) }
         defaults.set(passthroughApplications.sorted(), forKey: Self.passthroughApplicationsKey)
         configurationGeneration &+= 1
+        directInputShortcutGeneration &+= 1
     }
 
     var pinyinCorrectionEnabled: Bool {
@@ -118,6 +125,16 @@ final class LanguageSettings {
         }
     }
 
+    var punctuationConfiguration: PunctuationConfiguration {
+        didSet {
+            guard punctuationConfiguration != oldValue else { return }
+            if let data = try? JSONEncoder().encode(punctuationConfiguration) {
+                defaults.set(data, forKey: Self.punctuationConfigurationKey)
+            }
+            configurationGeneration &+= 1
+        }
+    }
+
     var punctuationBehavior: PunctuationBehavior {
         didSet {
             defaults.set(punctuationBehavior.rawValue, forKey: Self.punctuationKey)
@@ -138,6 +155,9 @@ final class LanguageSettings {
 
     init(defaults: UserDefaults = .standard, prepareRankingModel: @escaping (Bool, Bool) -> Void = { _, _ in }) {
         self.defaults = defaults
+        punctuationConfiguration = defaults.data(forKey: Self.punctuationConfigurationKey)
+            .flatMap { try? JSONDecoder().decode(PunctuationConfiguration.self, from: $0) }
+            ?? PunctuationConfiguration()
         updateRankingModel = prepareRankingModel
         rememberControlInput = defaults.bool(forKey: Self.rememberControlInputKey)
         var seenControlKeys = Set<String>()

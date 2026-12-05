@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppLearningSettingsPage: View {
     @Bindable var settings: AppLearningSettings = .shared
+    @State private var showsApplications = false
     @State private var clearAll = false
     @State private var deleting: String?
     @State private var confirmDelete = false
@@ -29,6 +30,12 @@ struct AppLearningSettingsPage: View {
                 if let date = settings.lastSample { Text(date, style: .time).font(.caption).foregroundStyle(.secondary) }
             }
         }
+        SettingsGroup("Applications") {
+            Text("When App Learning is enabled, all apps are on by default. Turn off individual apps to stop sampling and use of their saved models. Saved data is kept.")
+                .font(.callout).foregroundStyle(.secondary)
+            Button("Manage Applications…") { showsApplications = true }
+        }
+        .sheet(isPresented: $showsApplications) { AppLearningApplicationsView(settings: settings) }
         SettingsGroup("Saved App Data") {
             Text("Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and use of saved models, keeping the files.")
                 .font(.callout).foregroundStyle(.secondary)

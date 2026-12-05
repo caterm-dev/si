@@ -449,3 +449,45 @@
 "The foreground application changed. Return to the app and export again." = "前台应用已更改。请返回原应用后重新导出。";
 "The application did not expose a readable AX tree." = "此应用没有提供可读取的 AX 树。";
 "The AX export exceeded the file size limit. No file was saved." = "AX 导出超过文件大小限制，未保存文件。";
+
+/* App Learning application management */
+"Manage Applications" = "管理应用";
+"Manage Applications…" = "管理应用…";
+"When App Learning is enabled, all apps are on by default. Turn off individual apps to stop sampling and use of their saved models. Saved data is kept." = "启用应用学习后，所有应用默认开启。你可以逐个关闭应用，停止采样和使用其已保存的模型。已保存的数据会保留。";
+"App Learning for %@, %@" = "%@（%@）的应用学习";
+
+/* Shared application manager */
+"Show applications" = "显示应用";
+"Enabled" = "已开启";
+"Disabled" = "已关闭";
+"Try another search or change the filter." = "请尝试其他搜索词或更改筛选条件。";
+"%ld applications · %ld enabled" = "%ld 个应用 · %ld 个已开启";
+"Clear search" = "清除搜索";
+
+"Punctuation" = "标点符号";
+"Punctuation style" = "标点样式";
+"Default punctuation" = "默认标点";
+"Choose Chinese or English punctuation during normal conversion. English mode always passes punctuation through." = "选择常规转换时使用中文或英文标点。英文模式始终直接输入原始符号。";
+"Customize punctuation" = "自定义标点";
+"Each key can follow the default or use its own style. Periods, slashes and Pinyin apostrophes remain editable during composition." = "每个标点键可跟随默认设置，也可单独选择样式。组词时，句点、斜杠和拼音分隔符仍保留在可编辑的输入中。";
+"Follow default" = "跟随默认";
+"English (%@)" = "英文（%@）";
+"Chinese (%@)" = "中文（%@）";
+"Chinese" = "中文";
+"Restore Default Punctuation" = "恢复默认标点设置";
+"By default, comma and period use Chinese punctuation; all other symbols use English punctuation." = "默认情况下，逗号和句号使用中文标点，其余符号使用英文标点。";
+"Comma" = "逗号";
+"Period" = "句号";
+"Slash / enumeration comma" = "斜杠 / 顿号";
+"Semicolon" = "分号";
+"Colon" = "冒号";
+"Exclamation mark" = "感叹号";
+"Question mark" = "问号";
+"Single quotes" = "单引号";
+"Double quotes" = "双引号";
+"Opening parenthesis" = "左圆括号";
+"Closing parenthesis" = "右圆括号";
+"Opening bracket" = "左方括号";
+"Closing bracket" = "右方括号";
+"Smart Punctuation" = "智能标点";
+"Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "常用标点和 Tab 键会确认完整的中文或混合候选。中文结尾使用你设置的标点样式。英文句点和不触发确认的符号仍可编辑。未主动选择的英文补全和未输完的个人输入码不会被确认。";
