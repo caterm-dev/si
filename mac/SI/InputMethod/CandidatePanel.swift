@@ -66,6 +66,12 @@ final class CandidatePanel: NSPanel {
         list.render(selection, prediction: prediction, predictionStatus: predictionStatus)
     }
 
+    /// Retire rendered controls before a host call can reenter.
+    func clear() {
+        list.render(CandidateSelection())
+        orderOut(nil)
+    }
+
     func holdForCandidateUpdate() {
         guard ownsPresentation else { return }
         list.holdForCandidateUpdate()

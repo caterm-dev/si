@@ -521,8 +521,20 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         updateAISelection(to: client)
     }
 
+    private func clearCandidatePresentation() {
+        selection.update([])
+        explicitlyNavigated = false
+        candidatePanel.clear()
+    }
+
     private func refreshCandidatePanel(to client: any IMKTextInput) {
-        guard candidatePanel.ownsPresentation, markedTextState.text != nil else { return }
+        guard candidatePanel.ownsPresentation else { return }
+        guard !session.buffer.isEmpty else {
+            markedTextState.reset()
+            clearCandidatePresentation()
+            return
+        }
+        guard markedTextState.text != nil else { return }
         // Retain the last published card while the new revision is pending.
         // Its rows are disabled until current choices replace them in place.
         guard session.pendingCandidateRequest == nil || session.hasCandidatePreview else {
@@ -556,7 +568,8 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let clientObject = client as AnyObject
         func isCurrent() -> Bool {
             revision == presentationRevision && placementRevision == candidatePlacementRevision
-                && candidatePanel.ownsPresentation && !candidatePanel.list.isUpdatingCandidates && markedTextState.text != nil
+                && candidatePanel.ownsPresentation && !session.buffer.isEmpty
+                && !candidatePanel.list.isUpdatingCandidates && markedTextState.text != nil
                 && (candidateClient as AnyObject?) === clientObject
                 && !ControlInputFocus.shared.usesDirectInput(in: applicationID)
         }
@@ -610,6 +623,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             memoryClient = nil
             applicationID = nil
             candidatePanel.claimPresentation()
+            if session.buffer.isEmpty {
+                clearCandidatePresentation()
+            }
             if let client = client() { prepareApplicationMemory(for: client) }
         }
     }
@@ -687,6 +703,10 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             candidatePanel.orderOut(nil)
         }
         candidateClient = client
+        // Clear an ended composition before setMarkedText can service nested callbacks.
+        if session.buffer.isEmpty {
+            clearCandidatePresentation()
+        }
         if session.pendingCandidateRequest != nil, !session.hasCandidatePreview {
             candidatePanel.holdForCandidateUpdate()
         }
@@ -713,7 +733,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         selection.update(session.candidates)
         if session.buffer.isEmpty {
             markedTextState.reset()
-            candidatePanel.orderOut(nil)
+            clearCandidatePresentation()
         } else {
             refreshCandidatePanel(to: client)
             guard revision == presentationRevision, candidatePanel.ownsPresentation else { return }
@@ -949,11 +969,11 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         if !keepsStart { candidateClient = nil }
         // Re-mark the remainder; its next panel update samples the new inline start.
         markedTextState.reset(preservingCandidateStart: keepsStart)
+        // Host insertion can synchronously activate a client or begin a new composition.
+        // Retire old controls first; a superseded insertion must leave newer UI alone.
+        clearCandidatePresentation()
         client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
         guard revision == presentationRevision else { return false }
-        selection.update([])
-        explicitlyNavigated = false
-        candidatePanel.orderOut(nil)
         return true
     }
 

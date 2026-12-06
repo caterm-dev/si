@@ -629,6 +629,24 @@ highlighted for each edited composition.
 
 ## Candidate positioning
 
+`CandidateCommitPresentationTests` checks that clearing published or pending
+choices removes selection, rendered rows and AI controls; queued old clicks and
+late show/reclaim calls cannot reuse them. Fresh choices remain usable after the
+clear. Whole/prefix submissions reject the old preview/final result, and only
+the prefix's exact remainder can repopulate the panel. These exercise the shared
+panel/session components; `SIInputController` remains excluded from package tests.
+
+In representative installed hosts, confirm a whole Chinese sentence with Space,
+a number and a mouse click. After full insertion there must be no old candidate
+card or actionable stale row. Include synthetic
+`qingqingxidegaosuwo` → `请清晰的告诉我` when that candidate is available, rapid
+typing followed by Space, and focus/activation changes around insertion. Check
+that a new composition immediately after submission retains its own candidates.
+Choose `你好` from `nihaopengyou` and verify that only `pengyou` stays marked and
+its candidates replace the submitted choices. Native nested-callback routing
+and host compatibility require manual verification; component tests do not
+establish them.
+
 `CandidatePlacementTests` covers fresh inline-start samples across host layout and
 screen changes, stable placement when the reported start does not change,
 supplementary/right-to-left spelling, unavailable geometry and recovery, prefix
