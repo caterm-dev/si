@@ -447,6 +447,7 @@
 "Allow SI in macOS Accessibility settings before exporting AX data." = "请先在 macOS 辅助功能设置中允许 SI，再导出 AX 数据。";
 "AX export is unavailable during secure input." = "安全输入期间无法导出 AX 数据。";
 "The foreground application changed. Return to the app and export again." = "前台应用已更改。请返回原应用后重新导出。";
+"The focused window or control changed. Keep the input area focused and export again." = "焦点窗口或控件已更改。请保持输入区域处于焦点状态后重新导出。";
 "The application did not expose a readable AX tree." = "此应用没有提供可读取的 AX 树。";
 "The AX export exceeded the file size limit. No file was saved." = "AX 导出超过文件大小限制，未保存文件。";
 

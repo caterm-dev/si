@@ -447,6 +447,7 @@
 "Allow SI in macOS Accessibility settings before exporting AX data." = "Allow SI in macOS Accessibility settings before exporting AX data.";
 "AX export is unavailable during secure input." = "AX export is unavailable during secure input.";
 "The foreground application changed. Return to the app and export again." = "The foreground application changed. Return to the app and export again.";
+"The focused window or control changed. Keep the input area focused and export again." = "The focused window or control changed. Keep the input area focused and export again.";
 "The application did not expose a readable AX tree." = "The application did not expose a readable AX tree.";
 "The AX export exceeded the file size limit. No file was saved." = "The AX export exceeded the file size limit. No file was saved.";
 

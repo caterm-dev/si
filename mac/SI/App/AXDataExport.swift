@@ -70,6 +70,7 @@ private enum AXExportFailure: String, Error {
     case permission = "Allow SI in macOS Accessibility settings before exporting AX data."
     case secureInput = "AX export is unavailable during secure input."
     case applicationChanged = "The foreground application changed. Return to the app and export again."
+    case focusChanged = "The focused window or control changed. Keep the input area focused and export again."
     case unavailable = "The application did not expose a readable AX tree."
     case tooLarge = "The AX export exceeded the file size limit. No file was saved."
 }
@@ -86,8 +87,7 @@ private actor AXExportWorker {
     private var elements: [AXUIElement] = []
     private var identifiers: [CFHashCode: [Int]] = [:]
     private var truncations: Set<String> = []
-    private var initialWindow: AXUIElement?
-    private var initialControl: AXUIElement?
+    private var focus = AXExportFocusState<AXUIElement>(equal: { CFEqual($0, $1) })
 
     init(target: AXExportTarget) { self.target = target }
 
@@ -95,14 +95,17 @@ private actor AXExportWorker {
         try await target.validate()
         let root = AXUIElementCreateApplication(target.pid)
         _ = reference(root)
-        initialWindow = try focusAttribute(root, kAXFocusedWindowAttribute)
-        initialControl = try focusAttribute(root, kAXFocusedUIElementAttribute)
-        try validateFocus(root)
+        // IMK can invoke the action before its input menu has finished dismissing.
+        // Wait for three matching samples, without activating any app or reading its tree.
+        while try !validateFocus(root) {
+            try await Task.sleep(for: .milliseconds(100))
+            try await target.validate()
+        }
         var nodes: [[String: Any]] = []
         while nodes.count < elements.count {
             try Task.checkCancellation()
             try await target.validate()
-            try validateFocus(root)
+            _ = try validateFocus(root)
             guard hasTime else { break }
             guard remainingValues > 0 else {
                 truncations.insert("valueLimit")
@@ -132,7 +135,7 @@ private actor AXExportWorker {
         let data = try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         guard data.count <= 32 * 1_024 * 1_024 else { throw AXExportFailure.tooLarge }
         try await target.validate()
-        try validateFocus(root)
+        _ = try validateFocus(root)
         try Task.checkCancellation()
         let directory = URL.applicationSupportDirectory.appending(path: "SI/AXExports", directoryHint: .isDirectory)
         let timestamp = Date.now.formatted(.iso8601).replacingOccurrences(of: ":", with: "-")
@@ -165,19 +168,16 @@ private actor AXExportWorker {
         return true
     }
 
-    private func validateFocus(_ root: AXUIElement) throws {
+    private func validateFocus(_ root: AXUIElement) throws -> Bool {
         guard !IsSecureEventInputEnabled() else { throw AXExportFailure.secureInput }
         let window = try focusAttribute(root, kAXFocusedWindowAttribute)
         let control = try focusAttribute(root, kAXFocusedUIElementAttribute)
-        func same(_ a: AXUIElement?, _ b: AXUIElement?) -> Bool {
-            switch (a, b) {
-            case (nil, nil): true
-            case let (a?, b?): CFEqual(a, b)
-            default: false
-            }
-        }
-        guard same(window, initialWindow), same(control, initialControl) else { throw AXExportFailure.applicationChanged }
         if let control, isSecure(control) != false { throw AXExportFailure.secureInput }
+        switch focus.observe(window: window, control: control) {
+        case .waiting: return false
+        case .ready: return true
+        case .changed, .unstable: throw AXExportFailure.focusChanged
+        }
     }
 
     private func focusAttribute(_ element: AXUIElement, _ name: String) throws -> AXUIElement? {
