@@ -1079,14 +1079,6 @@ same ranking into a vertically scrolling grid. Space, numbers and mouse clicks c
 the displayed global first choice stays neutral for Personal Learning. Pending
 engine searches disable stale rows until revision-checked results arrive.
 
-`SIInputController.insert` clears the client-local selection and rendered panel
-controls and hides the panel before calling the host's `insertText`. That call
-can service nested IMK callbacks. The presentation-revision check after insertion
-stops a superseded submission without clearing a newer composition's controls.
-Empty-composition activation and refresh paths also clear old presentation;
-deferred placement requires a nonempty current composition. Prefix insertion
-preserves its eligible anchor and rebuilds presentation from the exact remainder.
-
 ## Manual prefix confirmation and alignment
 
 Only explicit Space, number or mouse selection confirms a candidate prefix.

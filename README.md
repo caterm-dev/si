@@ -249,12 +249,6 @@ Candidate positioning follows Squirrel's inline geometry path: after marked-text
 
 Inline spelling uses InputMethodKit's thin, unselected underline style, with display-only spaces between decoded syllables or words. The spelling remains a composition until confirmation, so candidates, caret editing and cancellation remain available. Hosts control the final appearance and any suggestions or autocomplete during composition; live behavior in ChatGPT and browser address bars requires verification. See [inline composition checks](docs/TESTING.md#inline-composition-presentation).
 
-Submitting a candidate clears and hides its old candidate controls before calling
-the host to insert text. A nested host callback cannot skip that cleanup, and
-the returning submission leaves any newer composition's presentation alone.
-Prefix submissions rebuild candidates for the exact remaining spelling.
-Host callback behavior still requires native verification.
-
 ## Input languages
 
 Chinese (Simplified) and English are always enabled together, including mixed conversion. Settings and the input menu have no input-language switches. Previous language-enable preferences are ignored. Per-application English mode still takes precedence; to convert in an app such as Terminal, first turn off its English mode rule under Typing. Interface display language remains a separate preference.
