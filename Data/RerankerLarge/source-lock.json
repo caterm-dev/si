@@ -311,5 +311,15 @@
     "engine_config_sha256": "9480d2a8d9774b36593c6cf72b0e2822e5533273207b5940a1900d6af47b45e3",
     "producer_sha256": "d054945f17e3a901a33ed8bc9face2bc0e27c33b440934294b575f9d967ee127",
     "code_identity": "97c8b0ae6fe8aaa46eb027041bb968f900ff47780832833dcd7c5b8fb8689344"
+  },
+  "score_retention": {
+    "parent_weights_sha256": "79a762bbe1adbe5cad3d7eae70a68ac84a78de767f6491b243e48097c0cbe0da",
+    "checkpoint_sha256": "7e0de60b207a5d8c4b1e8f4cdee02193234affe2ff8909f112ff1d74ed44b2c3",
+    "dataset_manifest_sha256": "c32a0fa5c7a0f5c875802ab6014b9ca1cd0f361e52187630956211900526c6ab",
+    "new_data": "140 agent-authored synthetic intentions; not independent human gold",
+    "old_data": "1024 existing attributed candidate pools plus existing train-only LM replay",
+    "new_teacher_inference": false,
+    "personal_history_used": false,
+    "metadata": "metadata/score-retention-v1/data.json"
   }
 }

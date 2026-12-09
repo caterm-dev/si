@@ -7945,9 +7945,9 @@
     "挲"
   ],
   "length_penalty": 1.0,
-  "checkpoint_sha256": "562ca419d17a8d96d23e27d044881b603074c656739da17282f264f1c81f38c0",
+  "checkpoint_sha256": "7e0de60b207a5d8c4b1e8f4cdee02193234affe2ff8909f112ff1d74ed44b2c3",
   "dataset_id": "5f72dc2724cc804ce75325cdf3b9fb647a89c37dcd3eefc90e4ef9413659714a",
-  "step": 0,
+  "step": 60,
   "tensors": {
     "blocks.0.fc.bias": [
       1536
@@ -8259,5 +8259,6 @@
     }
   },
   "weight_format": "f16",
-  "compute_precision": "fp16"
+  "compute_precision": "fp16",
+  "adaptation_dataset_sha256": "c32a0fa5c7a0f5c875802ab6014b9ca1cd0f361e52187630956211900526c6ab"
 }

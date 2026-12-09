@@ -26,10 +26,10 @@ bridge the app uses, including bilingual results, exact UTF-8 spans, personal
 phrases, confirmation evidence and token preferences.
 SwiftPM uses a separate dictionary generated from the tracked CSVs.
 The Release build and its package check use the locally generated lexicon
-and tracked word grams under `Data/Engine/`. The verifier checks the packaged
-small reranker and rejects obsolete LambdaRank resources in incremental builds.
-The selected scorer is the step-11,000 checkpoint from the first 20-million-target
-chat continuation stage. Its manifest includes current and inherited attribution;
+and tracked word grams under `Data/Engine/`. The verifier checks both packaged
+rerankers and rejects obsolete LambdaRank resources in incremental builds.
+The selected Small scorer is the step-11,000 checkpoint from the first
+20-million-target chat continuation stage. Its manifest includes current and inherited attribution;
 resource checks verify every declared file. See the
 [selected model identity](../Data/RerankerSmall/README.md).
 
@@ -446,10 +446,12 @@ office app. Include ordinary and secure fields, using dummy input.
   mouse click; expect `中文 hello` without a trailing space in all three cases.
   After `hello`, confirm Chinese `中文`; expect `hello 中文`. Repeat after an
   existing space, full-width space, tab/newline, emoji, punctuation, digit and a
-  supplementary Han character. Only adjacent Chinese/English boundaries should
-  gain a separator. Check same-language boundaries and field starts remain
-  unchanged. Repeat with the composition caret in the middle, mixed candidates,
-  prefix remainders and explicit literal choices. Return/shortcuts must keep exact
+  supplementary Han character. English beginning with an ASCII letter should
+  gain a separator after every non-whitespace character, including English,
+  digits, punctuation and emoji: `hello` + `world` becomes `hello world`.
+  Chinese should gain a separator only after English. Existing whitespace and
+  field starts remain unchanged. Repeat with the composition caret in the middle,
+  mixed candidates, prefix remainders and explicit literal choices. Return/shortcuts must keep exact
   spelling, and punctuation candidates receive no decoration. Recheck focus
   changes, secure/direct input and hosts without surrounding-text support. With
   Input History independently enabled, only SI-inserted spaces belong to submitted
@@ -1282,6 +1284,39 @@ After an intentionally requested install, check Small/Large/off switching during
 synthetic composition, stale-result rejection, exact prefix/literal commits,
 context changes and normal fallback. Native host behavior and portable/Intel
 throughput remain unverified; these memory and precision checks make no latency claim.
+
+### Selected Large score-retention checkpoint (December 10, 2026)
+
+`Data/RerankerLarge/` now packages the top-two-layer score-retention arm at step
+60. The tokenizer, seven-block architecture, FP16 compute policy, statistical
+fusion and candidate limits retain their previous values. Only blocks 5 and 6
+(zero-based) were updated; packaging verifies every other stored parameter
+against the prior FP16 weight edit. The user explicitly promoted this alternate
+arm after final diagnostic review; it was not the experiment's validation winner.
+The recorded test metrics are retrospective, not blind promotion evidence.
+
+With current resources and the production Rust context/BOS policy, the 985
+historical supplied pools retain their per-case correctness: 426/543 context-free
+and 338/442 contextual first-choice hits. Eleven context-free pools exceed the
+model token bound and count as misses in that raw-score report. The seen
+`zhenjitiaoshi` repair changes the model margin for `真机调试` from -1.489231 to
++0.525402 bits; native conversion already placed it first before this replacement.
+Across 428 old preservation pools, two raw and two fused first choices change;
+mean relative-score drift is 0.043910 bits. Preservation is not a correctness label.
+
+The newly authored 48-case test retains 34 raw-model and 44 native-window
+first-choice hits; the reused 40-case test retains 31 raw and 30 native-window
+hits. All 17 window-regression first choices retain their prior results. New
+labels are agent-authored intentions without independent human review. These
+small offline checks establish neither broad quality improvement nor host/UI
+compatibility. See the [selected bundle](../Data/RerankerLarge/README.md) and its
+hashed `metadata/score-retention-v1/` records for exact identities and scope.
+
+Reproduce the selected package into a fresh directory using
+`llm/reranker_large/scripts/package_retention_fp16.py`. Verify both model
+manifests with the app resource verifier and load the new bundle through the
+Rust CLI. The old `package_large_fp16.py` command remains a historical parent
+reproduction command. This resource promotion does not install or publish SI.
 
 The [15.6M student workspace](../llm/reranker_large/README.md) has explicit
 `./llm/reranker_large/scripts/size.sh`, `check.sh` and `smoke.sh` commands.

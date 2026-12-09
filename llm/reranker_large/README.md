@@ -20,17 +20,45 @@ scoring, candidate-level distillation, strict resume, evaluation and export
 are implemented. Tiny CPU regressions use authored synthetic documents and a
 synthetic teacher. No formal corpus selection/preparation, bulk Qwen scoring,
 15.6M training, production-quality evidence or app replacement is supplied by
-these checks. The app defaults to Small and can select the FP16 weight edit in
-`Data/RerankerLarge/`. Reproduce that bundle from the verified local export
-using a fresh output directory:
+these checks. The app defaults to Small and can select the FP16 score-retention
+checkpoint in `Data/RerankerLarge/`: the top-two-layer arm at step 60, explicitly
+promoted after review of its final diagnostic. Its architecture, tokenizer and
+inference policy retain the parent weight edit. See the
+[selected bundle](../../Data/RerankerLarge/README.md) for lineage, limitations
+and the distinction between experiment selection and the later promotion.
+Reproduce the bundle from the preserved local experiment in a fresh directory:
 
 ```sh
-llm/.venv/bin/python llm/reranker_large/scripts/package_large_fp16.py \
-  llm/reranker_large/exports/weight-edit-v1 /tmp/SI-RerankerLarge
+llm/.venv/bin/python llm/reranker_large/scripts/package_retention_fp16.py \
+  .build/reranker-retention-20261210-v2 /tmp/SI-RerankerLarge
 ```
+
+`scripts/package_large_fp16.py` still reproduces the historical parent weight
+edit from `exports/weight-edit-v1`; it does not reproduce the current bundle.
 
 A full-size random-initialization export/parity regression also checks the
 selected architecture without training it.
+
+## Retraining and the retention experiment
+
+The existing CLI provides separate data preparation, pretraining, distillation,
+resume, evaluation and export stages. `pretrain.sh` starts from random weights;
+the sequence-KL wrapper uses its explicitly frozen teacher pools and archived
+pretrained initialization. Neither command discovers new examples automatically.
+
+The promoted retention checkpoint came from a local experiment under
+`.build/reranker-retention-20261210-v2/`. Its 140 new training examples and
+score-preserving trainer remain ignored experiment artifacts. They contributed
+to the packaged weights, but have not been merged into the standard prepared LM
+or teacher-pool datasets. The packaging command above recreates inference files;
+it does not retrain a model or incorporate new examples.
+
+Reusable continuation from the current packaged model still needs a maintained
+retention-training entry point and versioned authored-example sources. That
+workflow must explicitly prepare a new dataset containing the additions, pair it
+with old-score preservation pools, and use fresh run/output directories. Existing
+frozen runs reject changed data identities; replacing model resources alone does
+not update a training dataset or make the local pilot directly resumable.
 
 ## Independent stages
 

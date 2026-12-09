@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "kind": "si-character-lm-rust-inference",
-  "checkpoint_sha256": "562ca419d17a8d96d23e27d044881b603074c656739da17282f264f1c81f38c0",
+  "checkpoint_sha256": "7e0de60b207a5d8c4b1e8f4cdee02193234affe2ff8909f112ff1d74ed44b2c3",
   "weight_edit": {
     "parents": [
       {
@@ -36,9 +36,36 @@
       "rust/weights.f32": "09351f871623d907059c60deadb9469f12e221cd4566d5e591a7107db64746f2"
     }
   },
+  "score_retention": {
+    "arm": "top-two",
+    "step": 60,
+    "parent_manifest_sha256": "eb1fb962694dca340515614e00bac4b4018c63f3a9368ed2cc221b1a93d35087",
+    "parent_weights_sha256": "79a762bbe1adbe5cad3d7eae70a68ac84a78de767f6491b243e48097c0cbe0da",
+    "experiment_files": {
+      "manifest.json": "c32a0fa5c7a0f5c875802ab6014b9ca1cd0f361e52187630956211900526c6ab",
+      "run.json": "206852c02d3c6389e9dd4813536791fed3b5b89b51ab441b203a5c927e76358b",
+      "top-two-final-diagnostic.json": "06d1d40721eb84375fb15fe9b7b4ddeb0308745e8b532a74095f645198f95cc1",
+      "runtime-seal.json": "df7a7fcba9fa1feb39d4c0354e3616aa4ac0b5556387fca82d2a9763bbc62ab5"
+    },
+    "selected_weights_sha256": "9fc9ac685dd3d776f3d4e418525d358035d2c058ad655b52575641cf2eab7d87"
+  },
+  "promotion": {
+    "reason": "Explicit user request after alternate-arm final diagnostic review",
+    "original_validation_winner": "full step 60",
+    "selected_for_packaging": "top-two step 60",
+    "broad_accuracy_improvement_established": false
+  },
   "files": {
-    "NOTICE.md": "4eb8f2aa338e2f83dd291d6c6a9e04d2e01abbf3aaca5f31e0df932282512def",
-    "model.json": "d5e5a61eade38b834f83e49479d613dc14df3c36fa9761aab3d810f5695c7e33",
+    "NOTICE.md": "66e4f0b62ac5befe28d320102460e52f5168c6edd7d6bddbb5edb7090b0e65ba",
+    "README.md": "acaa41e309db698696d8b4e92210b28313be3f09178cdf64e182c68df56f10dd",
+    "metadata/lineage/weight-edit-v1/NOTICE.md": "4eb8f2aa338e2f83dd291d6c6a9e04d2e01abbf3aaca5f31e0df932282512def",
+    "metadata/lineage/weight-edit-v1/manifest.json": "eb1fb962694dca340515614e00bac4b4018c63f3a9368ed2cc221b1a93d35087",
+    "metadata/lineage/weight-edit-v1/model.json": "d5e5a61eade38b834f83e49479d613dc14df3c36fa9761aab3d810f5695c7e33",
+    "metadata/lineage/weight-edit-v1/source-lock.json": "460e9f1509005088c36ff34efd97a68ecf9b711130fcc4a63036474047833e89",
+    "metadata/score-retention-v1/data.json": "56507054b43dd710f56105619e5787bb21cba0a08f988bdac1c66a04047633e7",
+    "metadata/score-retention-v1/evaluation.json": "e2664a63e236065faddb7de13fa89116ed30e7ef4acb07fc205c26b5edb6f1c9",
+    "metadata/score-retention-v1/training.json": "ad019d21885d7ea3fa2372f16fb4fef9e260c8e61c2c16aa37230a7c9127ccef",
+    "model.json": "de28a8f44f0d79bcc10054cd681ad3a8eedf1f2c45cf57e0a71897d436842cf2",
     "notices/Qwen-LICENSE.txt": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
     "notices/corpus/dialogue/input-manifest.json": "289c7f494f875c01bfdd09bf71f07a769cc7064529cc2101af1184eda1d1873b",
     "notices/corpus/dialogue/licenses/crosswoz-LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
@@ -63,7 +90,7 @@
     "notices/distillation-inventory.json": "d24205ca895768eeb9ddf6e05bc9edb0f3020da32c1fe2f974c67b2115cddba6",
     "notices/distillation.md": "f619c283b231e2451e2307486f3c5e38457b82ca3b4734df3df2ac6af8eba59d",
     "notices/pretraining.md": "a499d10aef5ffa4b5d34aa97adcbc84f4ff5617a570ab94c09d8cd4f894929f7",
-    "source-lock.json": "460e9f1509005088c36ff34efd97a68ecf9b711130fcc4a63036474047833e89",
-    "weights.f16": "79a762bbe1adbe5cad3d7eae70a68ac84a78de767f6491b243e48097c0cbe0da"
+    "source-lock.json": "663fe64b98cec56592e4e2c8d6323d7823ab4fb5b64790870fd68c0c062b7491",
+    "weights.f16": "9fc9ac685dd3d776f3d4e418525d358035d2c058ad655b52575641cf2eab7d87"
   }
 }

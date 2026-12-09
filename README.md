@@ -97,8 +97,10 @@ acceptance; Return still submits the original spelling.
 
 **Local model ranking** is on by default and can be turned off under Typing.
 Small is the default. Its FP16 weight file is 14,838,784 bytes. Enable
-**Use large ranking model** in the same pane to use the 15.6M weight-edited
-student, whose FP16 weight file is 31,184,640 bytes. Both use FP16 matrix
+**Use large ranking model** in the same pane to use the 15.6M score-retention
+student (top-two-layer checkpoint, step 60), whose FP16 weight file is
+31,184,640 bytes. See the [selected Large model](Data/RerankerLarge/README.md)
+for its parent lineage and limited offline checks. Both use FP16 matrix
 operands with FP32 outputs on Apple Silicon. Normalization and attention
 reductions retain FP32 precision; candidate log probabilities accumulate in FP64.
 Rust retains one copy of each matrix in its file precision. Requested embedding
@@ -599,13 +601,15 @@ keeps its original spelling.
 | Tab | Apply the configured composition-boundary behavior |
 | A shortcut | Commit original spelling and pass the event through |
 
-Space, number and mouse confirmation insert one leading space only at a Chinese–English
-boundary: English after Chinese, or Chinese after English. SI checks the actual
-first character of the submitted text and the adjacent preceding host character,
-including mixed, prefix and explicitly confirmed literal choices. Existing spaces,
-same-language boundaries, punctuation, digits and the beginning of a field are left
-alone. Confirmation never adds a trailing space. Return and shortcuts still submit
-the exact original spelling. Boundary reads are transient and skipped for secure/direct
+Space, number and mouse confirmation insert one leading space when submitted text
+starts with an ASCII English letter and the adjacent preceding host character is
+not whitespace. This includes English after English, Chinese, digits, punctuation
+or symbols. Chinese after an English letter also receives one leading space.
+SI checks the actual output boundaries, including mixed, prefix and explicitly
+confirmed literal choices. Existing whitespace and the beginning of a field are
+left alone; punctuation candidates receive no decoration. Confirmation never adds
+a trailing space. Return and shortcuts still submit the exact original spelling.
+Boundary reads are transient and skipped for secure/direct
 input. Hosts that expose native text and a document caret can use a validated
 readback even when the marked range is unavailable. With a known marked range,
 SI reads only the preceding boundary and does not require the host to expose the

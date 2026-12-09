@@ -1,0 +1,50 @@
+{
+  "arm": "top-two",
+  "step": 60,
+  "primary_margin_bits": 0.5254021828716517,
+  "old_retention": {
+    "rows": 428,
+    "raw_flips": 2,
+    "final_flips": 2,
+    "mean_gap_drift_bits": 0.043909528522209
+  },
+  "previous_test": {
+    "rows": 40,
+    "raw_top1": 31,
+    "final_top1": 30
+  },
+  "fresh_test": {
+    "rows": 48,
+    "raw_top1": 34,
+    "final_top1": 44
+  },
+  "historical_top1": 764,
+  "historical_suites": {
+    "context-free.jsonl": 426,
+    "context.jsonl": 338
+  },
+  "gained": [],
+  "lost": [],
+  "actual_native_windows": {
+    "previous_test": {
+      "rows": 40,
+      "top1": 30
+    },
+    "fresh_test": {
+      "rows": 48,
+      "top1": 44
+    },
+    "regression": {
+      "rows": 17,
+      "top1": 10
+    }
+  },
+  "generic_lm_test": {
+    "loss": 3.329563159495592,
+    "tokens": 16384
+  },
+  "role": "Final alternate-arm diagnostic, reviewed before explicit user promotion",
+  "independent_human_gold": false,
+  "broad_accuracy_improvement_established": false,
+  "host_ui_verified": false
+}
