@@ -486,16 +486,21 @@ class ReleaseTests(unittest.TestCase):
 
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("missing SIEngine/RerankerSmall/manifest.json", result.stderr)
-        model = engine / "RerankerSmall"
-        shutil.copytree(ROOT / "Data/RerankerSmall", model)
-        shutil.copytree(ROOT / "Data/RerankerLarge", engine / "RerankerLarge")
+        self.assertIn("missing SIEngine/RerankerLarge/manifest.json", result.stderr)
+        model = engine / "RerankerLarge"
+        shutil.copytree(ROOT / "Data/RerankerLarge", model)
         subprocess.run(command, check=True, capture_output=True)
+        small = engine / "RerankerSmall"
+        small.mkdir()
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("obsolete SIEngine/RerankerSmall resources", result.stderr)
+        small.rmdir()
         obsolete = model / "weights.f32"
         obsolete.write_bytes(b"old weights")
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("obsolete SIEngine/RerankerSmall/weights.f32", result.stderr)
+        self.assertIn("obsolete SIEngine/RerankerLarge/weights.f32", result.stderr)
         obsolete.unlink()
         ranking = engine / "Ranking"
         ranking.mkdir()
@@ -511,7 +516,7 @@ class ReleaseTests(unittest.TestCase):
         (model / "weights.f16").write_bytes(b"invalid")
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Checksum differs for SIEngine/RerankerSmall/weights.f16", result.stderr)
+        self.assertIn("Checksum differs for SIEngine/RerankerLarge/weights.f16", result.stderr)
 
     def test_rejected_notarization_does_not_expose_final_image(self):
         output = self.directory / "failed"

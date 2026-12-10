@@ -1,6 +1,6 @@
 # Selected Large ranking model
 
-The packaged 15.6M model is the score-retention top-two-layer checkpoint at step 60. It retains the seven-block, width-384 architecture, tokenizer, FP16 precision and current statistical fusion. Small remains the application default.
+The packaged 15.6M model is the score-retention top-two-layer checkpoint at step 60. It retains the seven-block, width-384 architecture, tokenizer, FP16 precision and current statistical fusion. This is the only model packaged by the application; AI ranking defaults on.
 
 The final native FP16 diagnostic repairs the seen `zhenjitiaoshi` example: `真机调试` leads its strongest model competitor by 0.525402 bits. The 985 historical supplied pools retain their original per-case correctness (764 first-choice hits). New authored test accuracy remains 44/48 after native conversion. Across 428 old preservation pools, two raw and two fused first choices change; mean relative-score drift is 0.043910 bits. These are limited offline measurements, not representative quality or live host verification.
 

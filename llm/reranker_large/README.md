@@ -12,7 +12,7 @@ The implementation reuses `reranker_small`'s model, tokenizer, verified LM
 windows and checkpoint loader, and the shared Rust exporter. Existing small
 model code, checkpoints and historical reports are retained. This directory
 has independent configuration, code identities, runs and command defaults.
-`large` describes the comparison with the packaged 7.4M scorer; it does not
+`large` describes the comparison with the historical 7.4M scorer; it does not
 mean the Qwen teacher is deployed, or that pause-time scheduling exists.
 
 **Status:** configuration, raw-text-v2 source adaptation/sampling, explicit preparation, pretraining, local Qwen
@@ -20,7 +20,7 @@ scoring, candidate-level distillation, strict resume, evaluation and export
 are implemented. Tiny CPU regressions use authored synthetic documents and a
 synthetic teacher. No formal corpus selection/preparation, bulk Qwen scoring,
 15.6M training, production-quality evidence or app replacement is supplied by
-these checks. The app defaults to Small and can select the FP16 score-retention
+these checks. The app packages only the FP16 score-retention
 checkpoint in `Data/RerankerLarge/`: the top-two-layer arm at step 60, explicitly
 promoted after review of its final diagnostic. Its architecture, tokenizer and
 inference policy retain the parent weight edit. See the

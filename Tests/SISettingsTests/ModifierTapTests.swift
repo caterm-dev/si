@@ -86,7 +86,7 @@ struct ModifierTapTests {
             switch update {
             case "focus": settings.controlInputContextDidChange()
             case "rememberedChoice": settings.setControlPassthrough(true, key: "v4:" + String(repeating: "a", count: 64))
-            default: settings.localModelRankingEnabled.toggle()
+            default: settings.aiRankingEnabled.toggle()
             }
             #expect(settings.configurationGeneration != oldConversionGeneration)
             let release = tap.handle(type: .flagsChanged, keyCode: 56, modifiers: [], timestamp: 1.1,

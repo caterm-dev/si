@@ -9,8 +9,7 @@ struct RustConversionIntegrationTests {
         guard let path = ProcessInfo.processInfo.environment["SI_ENGINE_RESOURCE_DIRECTORY"] else { return nil }
         let directory = URL(fileURLWithPath: path, isDirectory: true)
         return RustConversion(lexicon: directory.appending(path: "main.silex"),
-                              reranker: directory.appending(path: "RerankerSmall"),
-                              largeReranker: directory.appending(path: "RerankerLarge"))
+                              reranker: directory.appending(path: "RerankerLarge"))
     }()
 
     private static func rankingMemory() throws -> ApplicationMemorySnapshot {
@@ -43,35 +42,35 @@ struct RustConversionIntegrationTests {
         #expect(session.candidates.last?.isLiteral == true)
     }
 
-    @Test func switchingModelRefreshesCompositionAndRejectsOldScores() throws {
+    @Test func disablingAIRankingRefreshesCompositionAndRejectsOldScores() throws {
         let languages: Set<InputLanguage> = [.simplifiedChinese]
         let memory = try Self.rankingMemory()
         var session = InputSession(candidateGeneration: .deferred)
         session.configure(languages: languages, applicationMemory: memory, rerankingEnabled: true)
         session.setPrecedingText("看视频时请打开")
         session.append("zimu")
-        let small = try #require(session.pendingCandidateRequest).generate()
-        session.configure(languages: languages, applicationMemory: memory, rerankingEnabled: true, useLargeModel: true)
-        let large = try #require(session.pendingCandidateRequest).generate()
-        let acceptedOld = session.accept(small)
-        #expect(!acceptedOld)
-        let smallBonuses = Dictionary(uniqueKeysWithValues: small.candidates.map { ($0.id, $0.rerankingBonus) })
-        #expect(large.candidates.contains { $0.rerankingBonus < 0 && smallBonuses[$0.id] != $0.rerankingBonus })
-        session.configure(languages: languages, applicationMemory: memory, useLargeModel: true)
+        let ranked = try #require(session.pendingCandidateRequest).generate()
+        #expect(ranked.candidates.contains { $0.rerankingBonus < 0 })
+        session.configure(languages: languages, applicationMemory: memory)
         let disabled = try #require(session.pendingCandidateRequest).generate()
+        let acceptedOld = session.accept(ranked)
+        #expect(!acceptedOld)
         #expect(disabled.candidates.allSatisfy { $0.rerankingBonus == 0 })
+        session.configure(languages: languages, applicationMemory: memory, rerankingEnabled: true)
+        let enabled = try #require(session.pendingCandidateRequest).generate()
+        #expect(enabled.candidates == ranked.candidates)
     }
 
     @Test func localModelReordersWholeCandidatesIndependentlyOfCorrection() throws {
         let languages = Set(InputLanguage.allCases)
         let memory = try Self.rankingMemory()
-        let spelling = "xianzaitianjiazimu"
+        let spelling = "zimu"
         var session = InputSession(engine: CandidateEngine(usesCoverageAdjustedOrder: false), candidateGeneration: .deferred)
         session.configure(languages: languages, applicationMemory: memory)
-        session.setPrecedingText("视频里面只有声音没有文字所以我想")
+        session.setPrecedingText("看视频时请打开")
         session.append(spelling)
         let baseline = try #require(session.pendingCandidateRequest).generate()
-        #expect(baseline.candidates.first?.text == "现在添加字母")
+        #expect(baseline.candidates.first?.text == "字母")
 
         session.configure(languages: languages, applicationMemory: memory, rerankingEnabled: true)
         let request = try #require(session.pendingCandidateRequest)
@@ -80,7 +79,7 @@ struct RustConversionIntegrationTests {
         #expect(request.generatePreview().candidates.allSatisfy { $0.rerankingBonus == 0 })
         let ranked = request.generate()
         let promoted = try #require(ranked.candidates.first)
-        #expect(promoted.text == "现在添加字幕")
+        #expect(promoted.text == "字幕")
         #expect(promoted.rerankingBonus >= -6.4 && promoted.rerankingBonus <= 0)
         #expect(Set(ranked.candidates.map(\.id)) == Set(baseline.candidates.map(\.id)))
         let baselineScores = Dictionary(uniqueKeysWithValues: baseline.candidates.map { ($0.id, $0.statisticalScore) })
@@ -92,7 +91,7 @@ struct RustConversionIntegrationTests {
         #expect(ranked.candidates.contains { $0.rerankingBonus < 0 })
         let shortlist = CandidateShortlist.candidates(from: ranked.candidates)
         #expect(shortlist.first?.id == promoted.id)
-        #expect(shortlist.contains { $0.text == "现在添加字母" && !$0.isPartial })
+        #expect(shortlist.contains { $0.text == "字母" && !$0.isPartial })
         #expect(shortlist.last?.isLiteral == true && shortlist.last?.text == spelling)
 
         session.configure(languages: languages, applicationMemory: memory,
@@ -106,7 +105,7 @@ struct RustConversionIntegrationTests {
         let accepted = session.accept(withCorrection)
         #expect(accepted)
         let commit = session.commitResult(promoted, reason: .defaultAcceptance)
-        #expect(commit.text.utf8.elementsEqual("现在添加字幕".utf8))
+        #expect(commit.text.utf8.elementsEqual("字幕".utf8))
         #expect(commit.input == spelling && commit.remainingInput.isEmpty)
     }
 

@@ -439,8 +439,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                           compositionLearningEnabled: !secureInput,
                           punctuationCandidatesEnabled: false,
                           pinyinCorrectionMode: languages.pinyinCorrectionEnabled && !secureInput ? .conservative : .off,
-                          rerankingEnabled: languages.localModelRankingEnabled && !secureInput,
-                          useLargeModel: languages.useLargeModel)
+                          rerankingEnabled: languages.aiRankingEnabled && !secureInput)
         session.resumeCandidateGeneration()
         return true
     }

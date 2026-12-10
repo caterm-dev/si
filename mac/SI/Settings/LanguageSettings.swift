@@ -8,12 +8,12 @@ import SICore
 @Observable
 final class LanguageSettings {
     static let shared = LanguageSettings(defaults: SettingsDefaults.shared, prepareRankingModel: {
-        CandidateEngine.prepareRankingModel(enabled: $0, useLargeModel: $1)
+        CandidateEngine.prepareRankingModel(enabled: $0)
     })
     static let punctuationKey = "typing.punctuationBehavior"
     static let punctuationConfigurationKey = "typing.punctuationConfiguration.v1"
     static let pinyinCorrectionKey = "typing.pinyinCorrection"
-    static let largeModelKey = "typing.useLargeModel"
+    // Preserve saved on/off choices from the former Local model ranking label.
     static let localModelRankingKey = "typing.localModelRanking"
     static let passthroughApplicationsKey = "typing.passthroughApplications"
     static let directInputShortcutKey = "typing.directInputShortcut"
@@ -105,20 +105,10 @@ final class LanguageSettings {
         }
     }
 
-    var useLargeModel: Bool {
+    var aiRankingEnabled: Bool {
         didSet {
-            defaults.set(useLargeModel, forKey: Self.largeModelKey)
-            if oldValue != useLargeModel {
-                configurationGeneration &+= 1
-                prepareRankingModel()
-            }
-        }
-    }
-
-    var localModelRankingEnabled: Bool {
-        didSet {
-            defaults.set(localModelRankingEnabled, forKey: Self.localModelRankingKey)
-            if oldValue != localModelRankingEnabled {
+            defaults.set(aiRankingEnabled, forKey: Self.localModelRankingKey)
+            if oldValue != aiRankingEnabled {
                 configurationGeneration &+= 1
                 prepareRankingModel()
             }
@@ -143,17 +133,17 @@ final class LanguageSettings {
     }
 
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let updateRankingModel: (Bool, Bool) -> Void
+    @ObservationIgnored private let updateRankingModel: (Bool) -> Void
 
     var enabledLanguages: Set<InputLanguage> {
         [.english, .simplifiedChinese]
     }
 
     func prepareRankingModel() {
-        updateRankingModel(localModelRankingEnabled, useLargeModel)
+        updateRankingModel(aiRankingEnabled)
     }
 
-    init(defaults: UserDefaults = .standard, prepareRankingModel: @escaping (Bool, Bool) -> Void = { _, _ in }) {
+    init(defaults: UserDefaults = .standard, prepareRankingModel: @escaping (Bool) -> Void = { _ in }) {
         self.defaults = defaults
         punctuationConfiguration = defaults.data(forKey: Self.punctuationConfigurationKey)
             .flatMap { try? JSONDecoder().decode(PunctuationConfiguration.self, from: $0) }
@@ -178,14 +168,13 @@ final class LanguageSettings {
         ])
         for key in ["typing.aiComparison", "typing.aiContext", "typing.aiWeight",
                     "development.kenLMRanking", "development.fullCoverageFirst", "typing.automaticConfirmation",
-                    "typing.punctuationCandidates"] {
+                    "typing.punctuationCandidates", "typing.useLargeModel"] {
             defaults.removeObject(forKey: key)
         }
         // Both legacy enabled modes map to the single switch.
         let savedCorrection = defaults.integer(forKey: Self.pinyinCorrectionKey)
         pinyinCorrectionEnabled = savedCorrection == 1 || savedCorrection == 2
-        useLargeModel = defaults.bool(forKey: Self.largeModelKey)
-        localModelRankingEnabled = defaults.bool(forKey: Self.localModelRankingKey)
+        aiRankingEnabled = defaults.bool(forKey: Self.localModelRankingKey)
         if let saved = defaults.string(forKey: Self.punctuationKey) {
             punctuationBehavior = PunctuationBehavior(rawValue: saved) ?? .smart
         } else {

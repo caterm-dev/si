@@ -4,8 +4,8 @@ This directory contains the FP16 Rust inference derivation of the
 7,419,392-parameter small character model. The selected checkpoint is
 **small-chat-unused-v3, step 11,000**, from its first 20-million-target stage.
 It retains four width-256 Transformer blocks, four attention heads and a
-256-token context. macOS SI bundles these files for on-device Local model
-ranking, enabled by default and configurable under Typing.
+256-token context. These files remain available for offline experiments. macOS SI packages only
+Large for the default-on AI ranking option; Small is not an app resource.
 [Runtime policy](../../docs/ranking-architecture.md#local-model-ranking)
 
 | File | Contents |
@@ -73,9 +73,9 @@ Keep the selected checkpoint identity, three-stage lineage and verified
 per-stage attribution together when preparing a replacement resource manifest.
 The resource manifest hashes every packaged file except itself.
 
-The app packaging script copies this directory into
-SI.app/Contents/Resources/SIEngine/RerankerSmall/. Rebuild the app to
-package a changed bundle; these source files do not update an installed app.
+The app packaging script does not copy this directory and removes stale
+SI.app/Contents/Resources/SIEngine/RerankerSmall/ resources on incremental builds.
+Use the standalone tools below for Small experiments.
 
 ## Integration checks
 

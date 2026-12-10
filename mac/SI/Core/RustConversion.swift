@@ -35,8 +35,7 @@ final class RustConversion: @unchecked Sendable {
 
     typealias PinyinCorrectionMode = CandidateEngine.PinyinCorrectionMode
 
-    init?(lexicon: URL, grams: URL? = nil, correctionMode: PinyinCorrectionMode = .off, reranker: URL? = nil,
-          largeReranker: URL? = nil) {
+    init?(lexicon: URL, grams: URL? = nil, correctionMode: PinyinCorrectionMode = .off, reranker: URL? = nil) {
         guard let handle = lexicon.withUnsafeFileSystemRepresentation({ lexiconPath in
             if let grams {
                 return grams.withUnsafeFileSystemRepresentation { si_engine_open(lexiconPath, $0) }
@@ -48,10 +47,7 @@ final class RustConversion: @unchecked Sendable {
             return nil
         }
         if let reranker {
-            _ = reranker.withUnsafeFileSystemRepresentation { si_engine_load_reranker(handle, $0) }
-        }
-        if let largeReranker {
-            _ = largeReranker.withUnsafeFileSystemRepresentation { si_engine_load_model(handle, $0, 2) }
+            _ = reranker.withUnsafeFileSystemRepresentation { si_engine_load_model(handle, $0, 2) }
         }
         engine = handle
         self.correctionMode = correctionMode
@@ -69,8 +65,8 @@ final class RustConversion: @unchecked Sendable {
     /// Selection does no I/O. Only startup/Settings call this, never candidate generation.
     /// Repeated selections share existing work; a failed load retries after a selection change.
     @discardableResult
-    func prepareRankingModel(enabled: Bool, useLargeModel: Bool) -> Task<Bool, Never>? {
-        let model: UInt8 = enabled ? (useLargeModel ? 2 : 1) : 0
+    func prepareRankingModel(enabled: Bool) -> Task<Bool, Never>? {
+        let model: UInt8 = enabled ? 2 : 0
         let revision = si_engine_select_model(engine, model)
         guard revision != 0 else { return nil }
         return Task.detached(priority: .utility) {
@@ -85,7 +81,7 @@ final class RustConversion: @unchecked Sendable {
                 return si_engine_load_selected_model(conversion.engine, nil, model, revision)
             }
             let directory = conversion.resourceDirectory.appendingPathComponent(
-                model == 2 ? "RerankerLarge" : "RerankerSmall", isDirectory: true)
+                "RerankerLarge", isDirectory: true)
             return directory.withUnsafeFileSystemRepresentation {
                 si_engine_load_selected_model(conversion.engine, $0, model, revision)
             }
@@ -178,7 +174,7 @@ final class RustConversion: @unchecked Sendable {
                     context: CandidateContext? = nil, precedingText: String? = nil,
                     precedingTextCache: PrecedingTextCache? = nil,
                     correctionMode: PinyinCorrectionMode? = nil, rerankingEnabled: Bool = false,
-                    useLargeModel: Bool = false, work: CandidateWork? = nil) -> [InputCandidate] {
+                    work: CandidateWork? = nil) -> [InputCandidate] {
         let mode = correctionMode ?? self.correctionMode
         var mask: UInt8 = 0
         if languages.contains(.simplifiedChinese) { mask |= 1 }
@@ -202,7 +198,7 @@ final class RustConversion: @unchecked Sendable {
                                 hasPrecedingText ? preceding.baseAddress ?? empty : nil, preceding.count,
                                 mask, preview, phrases.baseAddress, phrases.count,
                                 tokens.baseAddress, tokens.count, paths.baseAddress, paths.count,
-                                mode.rawValue, rerankingEnabled ? (useLargeModel ? 2 : 1) : 0, precedingTextCache?.handle, work?.handle)
+                                mode.rawValue, rerankingEnabled ? 2 : 0, precedingTextCache?.handle, work?.handle)
                         }
                     }
                 }

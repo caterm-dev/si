@@ -59,8 +59,9 @@ Validate the pair with `si-cli check-resources` after updates.
 Review snapshot changes together with their
 vocabulary or corpus changes and existing source notices.
 
-The selected small character scorer's FP16 inference bundle is tracked in
-`Data/RerankerSmall/` with its checkpoint identity and selected-source notices.
+The app's Large FP16 inference bundle is tracked in `Data/RerankerLarge/` with
+its checkpoint identity and selected-source notices. `Data/RerankerSmall/` remains
+an offline experiment resource and is not packaged in the app.
 Keep its weights, tokenizer metadata and provenance together when updating it.
 Use `scripts/convert-reranker-fp16.py` on a verified FP32 resource bundle to
 reproduce the FP16 derivation; preserve source checksums and report ranking changes.

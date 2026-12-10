@@ -25,7 +25,7 @@ secure/direct input skips reads. Boundary snippets stay transient and are not
 logged, recorded, used for learning or sent to a service. Independently enabled
 Input History records only the actual submission, including a leading space SI adds.
 
-The optional Local model ranking switch also uses a short suffix of the
+The default-on AI ranking switch also uses a short suffix of the
 already available preceding text and a bounded pool of current candidates.
 Its on-device scores and inputs stay transient. Secure and direct input skip
 inference. The switch grants no recording consent or network access.

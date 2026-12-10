@@ -340,7 +340,7 @@ bridge prepares the lookup index when the base or user engine opens, and queries
 can enable correction without mutating the shared engine. Secure input disables
 suggestions.
 
-The independent Local model ranking switch defaults on. After statistical
+The independent AI ranking switch defaults on and always uses the bundled Large model. After statistical
 search it scores up to 16 eligible whole-input candidates. Rust computes the
 summed sequence log probability conditioned on the preceding fragment and
 converts it to bits. Internal candidate dependencies are independent of lexical
@@ -373,8 +373,8 @@ A model-owned 4,096-entry exact-string LRU holds only unconditional log scores,
 never host context or typed source. Locks are short and nonblocking; inference
 runs outside the cache lock. Model reload/drop starts/releases its cache.
 The base engine opens without ranking weights. After starting the IMK server,
-`AppDelegate` requests only the enabled, selected scorer through `LanguageSettings`.
-Enabling ranking or changing models requests background preparation; candidate
+`AppDelegate` requests the enabled Large scorer through `LanguageSettings`.
+Enabling ranking requests background preparation; candidate
 generation never loads weights. A dedicated Swift actor serializes loading and
 weight preparation. The bridge shares one model slot across the base engine and
 all user snapshots, including snapshots created before loading completes.
@@ -385,20 +385,22 @@ own scorer reference until completion. Locks cover only slot changes/reference
 copies, never file I/O or inference. Disabled ranking releases the slot without
 loading a replacement. Unavailable/loading/failed models use statistical ranking;
 repeated selections and ordinary typing do not retry failures. Toggle ranking
-off/on, switch models or restart to retry. Both model bundles remain packaged.
+off/on or restart to retry. Only the Large model bundle is packaged.
 Loading completion does not refresh an existing candidate list; the next
-generation can use the ready model. The per-request selection (off, small or large)
-uses the session configuration captured for that candidate request. Switching
-models invalidates outstanding results. Explicit library fixtures can still load
-scorers synchronously before publishing their engine.
+generation can use the ready model. The per-request selection (off or Large)
+uses the session configuration captured for that candidate request. Toggling
+ranking invalidates outstanding results. The existing ranking preference key is
+retained, preserving saved off/on choices; `typing.useLargeModel` is removed.
+Explicit library fixtures can still load scorers synchronously before publishing
+their engine.
 
 The selected Large resource is the score-retention top-two-layer checkpoint at
 step 60. It updates only the final two Transformer blocks from the prior weight
 edit; architecture, tokenizer and inference policy retain their existing values.
 Its parent manifest, attribution and limited offline diagnostics are preserved
-in [the resource bundle](../Data/RerankerLarge/README.md). Small remains the default.
+in [the resource bundle](../Data/RerankerLarge/README.md). Large is the only app ranking model.
 
-Both packaged scorers store little-endian binary16 weights and declare
+The packaged scorer stores little-endian binary16 weights and declares
 `compute_precision: "fp16"`. Immutable `WeightMatrix` storage is separate from
 FP32 activation `Matrix` storage. FP16 file loading keeps matrix weights as
 `u16` bits, including Q/K/V splits and the tied embedding/output projection.
@@ -420,10 +422,10 @@ Precision comparison results are separate from the source model's old reports.
 Each scorer owns its BOS cache.
 The bridge uses the selected scorer and returns the signed adjustment separately from lexical and
 contextual scores. Secure input disables inference, and the engine falls back
-to statistical ordering if the model cannot score the pool. The tracked app
-bundle in `Data/RerankerSmall/` selects step 11,000 from the first
-20-million-target `small-chat-unused-v3` stage, with inherited v1/chat-v2
-source notices and checkpoint lineage preserved alongside the weights.
+to statistical ordering if the model cannot score the pool. The app bundles
+`Data/RerankerLarge/` only. `Data/RerankerSmall/` retains the
+historical step-11,000 checkpoint and provenance for offline experiments; it is
+not copied into the app or selected by the Swift bridge.
 `resources::EngineConfig` contains immutable, validated settings for local model
 ranking, statistical scoring, spelling costs, Pinyin correction and candidate
 search. Defaults are parsed from the compile-time embedded `config/si.conf`.
@@ -1298,7 +1300,7 @@ This policy inspects existing candidate metadata only. It adds no score-gap,
 word-frequency eligibility, contextual-support or completion-stem filters, and
 needs no additional decoder/bridge evidence. Lexical scoring, field-context
 adjustments, enabled-language identity and source/output bytes keep their existing
-contracts. Local model ranking continues to affect incoming order, while the
+contracts. AI ranking continues to affect incoming order, while the
 window adds only a display-count restriction. UI state remains per client.
 
 The controller consumes navigation and number-selection events while composing. `CandidateSelection.action` maps the first Down Arrow while collapsed to expansion without advancing selection, and otherwise maps event key codes/characters to moves or numbered choices; digit lookup reads the active row at its fitted one-to-six column count. Left/Right selects in the collapsed strip and changes columns when expanded. Expanded Up/Down moves by one row across the entire list and scrolls just enough to keep the active row visible. Page Up/Down moves one row when collapsed or up to five rows when expanded, preserving the column where possible. There is no `IMKCandidates` instance or dependency on its selection-key display, identifiers, or callbacks. Out-of-range row numbers do not commit another candidate. Shortcuts retain literal passthrough, and outside composition these keys pass through. Candidate edits/reset invalidate the previous selection. Mouse buttons return candidate identities and use the same current-candidate validation/learning path as digit keys.

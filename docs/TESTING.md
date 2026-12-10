@@ -26,14 +26,14 @@ bridge the app uses, including bilingual results, exact UTF-8 spans, personal
 phrases, confirmation evidence and token preferences.
 SwiftPM uses a separate dictionary generated from the tracked CSVs.
 The Release build and its package check use the locally generated lexicon
-and tracked word grams under `Data/Engine/`. The verifier checks both packaged
-rerankers and rejects obsolete LambdaRank resources in incremental builds.
-The selected Small scorer is the step-11,000 checkpoint from the first
-20-million-target chat continuation stage. Its manifest includes current and inherited attribution;
-resource checks verify every declared file. See the
-[selected model identity](../Data/RerankerSmall/README.md).
+and tracked word grams under `Data/Engine/`. The verifier checks the packaged Large
+scorer and rejects obsolete Small and LambdaRank resources in incremental builds.
+The selected Large scorer is the score-retention top-two-layer checkpoint at
+step 60. Its manifest includes current and inherited attribution; resource checks
+verify every declared file. See the
+[selected model identity](../Data/RerankerLarge/README.md).
 
-For the selected chat checkpoint, resource checks and seven Rust/PyTorch
+For the historical Small chat checkpoint, resource checks and seven Rust/PyTorch
 scoring parity cases pass. The former
 `small_reranker_preserves_model_gaps_across_large_statistical_gaps` failure
 described a retired scoring policy; current focused tests cover bounded
@@ -507,28 +507,52 @@ office app. Include ordinary and secure fields, using dummy input.
 
 ### Local model ranking in a host
 
+On December 10, 2026, the Large-only AI ranking change passed 54 focused
+loading, session, settings, modifier and localization tests, 33 release-script
+tests, nine installer-script tests, localization/project plist validation and
+the unsigned universal Release build. The app resource verifier passed and the
+incremental build contained only `RerankerLarge`; Small was removed. Both retained
+source model manifests passed their declared-file checksum checks. The Small
+bundle remains available for offline experiments, with no weight changes.
+The production Typing views were rendered in an isolated 760×900 preview with
+synthetic settings/permission models, in Simplified Chinese/light and
+English/dark, and visually inspected. No IMK server was started by that preview.
+
+The full shared run did not pass: Input History storage, App Learning settings/data
+browsing, candidate presentation and vocabulary/ranking checks failed, including
+a storage array-bounds trap. A Small-specific integration fixture initially
+failed after switching to Large; the focused rerun passed after using the
+synthetic `zimu`/`看视频时请打开` Large integration case. The separate four-test
+production-resource window run had 18 assertions in correction-tail and window
+reference-position checks, including ranking-disabled paths. These failures were
+not repaired by changing ranking policy or expected window positions; no full
+baseline comparison establishes exact equivalence. No installation, native host
+typing/focus, keyboard navigation or VoiceOver verification was performed.
+
+
 Run `./scripts/test.sh --disable-sandbox --filter 'RankingModelLoadingTests|LanguageSettingsTests|RustConversionIntegrationTests'`
 for lazy-loading lifecycle, Settings requests, missing-model fallback, shared
-preexisting user snapshots, model switching and superseded jobs. Ranking-quality
-fixtures explicitly load their scorers rather than depending on startup timing.
-On a normal launch, use Instruments to check that only the selected model's
-weights load after server startup, off the main thread. Launch with ranking off
-and verify neither model loads. Enable ranking and switch models while typing
-synthetic input; loading must preserve statistical conversion and the displayed
-selection. Model readiness alone must not reorder the list. The next generation
-may use the model. Rapidly switch Small/Large/off and confirm obsolete loads do
-not reactivate ranking. Check that old weights are released after in-flight
-scoring, including with Sentence Learning enabled and an existing user snapshot.
-Missing weights must preserve typing; toggle ranking off/on to retry. Automated
+preexisting user snapshots, ranking toggles and superseded jobs. Ranking-quality
+fixtures explicitly load Large rather than depending on startup timing.
+On a normal launch, use Instruments to check that only Large's weights load
+after server startup, off the main thread. Launch with ranking off and verify no
+model loads. Enable AI ranking while typing synthetic input; loading must preserve
+statistical conversion and the displayed selection. Model readiness alone must
+not reorder the list. The next generation may use the model. Rapidly toggle AI
+ranking on/off and confirm obsolete loads do not reactivate it. Check that weights
+are released after in-flight scoring, including with Sentence Learning enabled
+and an existing user snapshot. Missing Large weights must preserve typing without
+loading a retired Small directory; toggle ranking off/on to retry. Automated
 checks do not establish low-end-device startup, memory or host responsiveness.
 
-With fresh preferences, verify Local model ranking starts on and its saved
-Typing choice survives restart. Under Typing, **Use large ranking model** starts off.
-Toggle it during a composition in TextEdit and in a browser field. Check that the
-marked spelling and caret survive, fresh selections match the chosen model and a
-stale window selection cannot commit. Restart and check the saved choice. Turn
-local ranking off and back on to check the selection is retained. Check both
-labels and the disabled state using the keyboard and VoiceOver. Empty or unavailable preceding context uses
+With fresh preferences, verify **AI ranking** starts on and its saved Typing
+choice survives restart, including existing `typing.localModelRanking` choices.
+No Small/Large selector should appear in Settings or search. Toggle AI ranking
+during a composition in TextEdit and in a browser field. Check that marked spelling
+and caret survive and a stale window selection cannot commit. Check the label and
+toggle using the keyboard and VoiceOver. Build over a resource directory containing
+Small and verify it is removed; the app resource verifier must reject any leftover
+`SIEngine/RerankerSmall` directory. Empty or unavailable preceding context uses
 bounded BOS-only summed-score adjustments when ranking is enabled; disabling
 ranking restores the statistical order. With an isolated synthetic
 field, compare `shu` after `院子太晒最好沿着围墙多种几棵` with ranking off/on.
@@ -1227,7 +1251,7 @@ preserve the source and existing destinations, validate signed zero and rounding
 and distinguish original FP32 validation from new FP16 validation. Run
 `python3 -m unittest discover -s Tests/ScriptTests -p 'test_convert_reranker_fp16.py' -v`
 and `python3 -m unittest discover -s Tests/RankingEvalTests -v`.
-Resource checks require `weights.f16` for both packaged scorers and reject stale
+Resource checks require `weights.f16` for the packaged Large scorer and reject stale
 `weights.f32`; incremental preparation removes old weight files before copying.
 The original standalone FP32 exporter remains available for comparison and
 Pinyin experiments. Follow [Small regeneration](../Data/RerankerSmall/README.md#validation-and-regeneration)

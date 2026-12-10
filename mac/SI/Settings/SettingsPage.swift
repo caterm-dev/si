@@ -67,7 +67,7 @@ enum SettingsPage: Hashable {
     private var searchKeys: [String] {
         switch self {
         case .typing:
-            ["Local model ranking", "Use large ranking model",
+            ["AI ranking",
              "Punctuation during composition",
              "English Mode", "English Mode by Application", "Configure Applications…", "Applications", "Terminal",
              "English Mode Shortcut", "Record Shortcut…", "Automatically Remember English Mode",

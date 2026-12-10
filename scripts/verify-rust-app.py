@@ -28,7 +28,9 @@ def verify(resources: Path) -> None:
     ranking = resources / "SIEngine/Ranking"
     if ranking.exists() or ranking.is_symlink():
         raise ValueError("App contains obsolete SIEngine/Ranking resources")
-    verify_reranker(resources / "SIEngine/RerankerSmall", "weights.f16")
+    small = resources / "SIEngine/RerankerSmall"
+    if small.exists() or small.is_symlink():
+        raise ValueError("App contains obsolete SIEngine/RerankerSmall resources")
     verify_reranker(resources / "SIEngine/RerankerLarge", "weights.f16")
 
 

@@ -90,7 +90,7 @@ public struct InputSession: Sendable {
                                    compositionLearningEnabled: Bool = false,
                                    punctuationCandidatesEnabled: Bool = false,
                                    pinyinCorrectionMode: CandidateEngine.PinyinCorrectionMode = .off,
-                                   rerankingEnabled: Bool = false, useLargeModel: Bool = false) {
+                                   rerankingEnabled: Bool = false) {
         if self.compositionLearningEnabled != compositionLearningEnabled || self.languages != languages
             || self.contextGeneration != contextGeneration || self.dictionary != dictionary
             || self.configurationGeneration != configurationGeneration {
@@ -106,7 +106,6 @@ public struct InputSession: Sendable {
                 || self.configurationGeneration != configurationGeneration
                 || engine.punctuationCandidatesEnabled != punctuationCandidatesEnabled
                 || engine.pinyinCorrectionMode != pinyinCorrectionMode
-                || engine.useLargeModel != useLargeModel
                 || engine.rerankingEnabled != rerankingEnabled
                 || self.applicationMemory != applicationMemory else { return }
         generationCache = nil
@@ -119,7 +118,6 @@ public struct InputSession: Sendable {
         self.configurationGeneration = configurationGeneration
         engine.punctuationCandidatesEnabled = punctuationCandidatesEnabled
         engine.pinyinCorrectionMode = pinyinCorrectionMode
-        engine.useLargeModel = useLargeModel
         engine.rerankingEnabled = rerankingEnabled
         if !usesContext || languagesChanged || contextChanged { recentContext = nil }
         refresh(now: now)

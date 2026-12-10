@@ -20,7 +20,8 @@ The app prepares an immutable current-app decoder on its storage actor. Base/use
 
 ## Local model ranking
 
-**Local model ranking** is a separate Typing option enabled by default. With it on,
+**AI ranking** is a separate Typing option enabled by default. The app packages
+and loads only Large; no model selector is exposed. With it on,
 Rust evaluates the first 16 eligible ordinary whole-input candidates in statistical
 order, without a score-gap cutoff. Completions, verbatim paths, personal phrases
 and spelling corrections are not sent to model inference. Candidates use at most
@@ -98,21 +99,21 @@ use `candidates --model` for final language-aware ranking. Historical frozen
 training caches and Python scoring protocols retain their recorded mapping;
 they do not automatically adopt this new postprocessing cap.
 
-After server startup the app loads only the enabled, selected model in the
-background: both Small and Large from FP16. The model slot is shared with
-existing and future user-dictionary snapshots. Settings changes request a new
-selection; disabled ranking releases the old weights. Loads are serialized and
+After server startup the app loads the enabled Large model from FP16 in the
+background. The model slot is shared with existing and future user-dictionary
+snapshots. Enabling AI ranking requests Large; disabling it releases the weights.
+Loads are serialized and
 revision-checked; typing never loads weights, and loading/failure uses statistical
 ranking until a subsequent candidate generation can use the ready model.
-Loading completion does not change an already displayed list. A request selects
-at most one model. Both use FP16 matrix operands with FP32 outputs on Apple
-Silicon; their other operations retain FP32, with log probabilities accumulated
+Loading completion does not change an already displayed list. A request enables
+Large or skips model ranking. It uses FP16 matrix operands with FP32 outputs on Apple
+Silicon; its other operations retain FP32, with log probabilities accumulated
 in FP64. FP16 matrices have one retained representation; embedding access and
 the bounded FP32 fallback widen only requested rows or 64-row tiles.
 Secure input and provisional preview skip
 inference. Missing or invalid weights, an unscorable pool or inference errors
 use the statistical results. All scoring runs locally and transiently.
-[Model provenance](../Data/RerankerSmall/README.md)
+[Model provenance](../Data/RerankerLarge/README.md)
 
 The following historical measurements used the former per-scalar BOS reward
 and model weight 1.0, before the summed-score adjustment and 0.8 default.
@@ -127,9 +128,10 @@ not an independent quality estimate. For `chiyoushijian` without preceding text,
 are -23.682805 and -23.908164 respectively. The model's preference between
 these two is small; the gram-backoff change supplies most of their separation.
 
-The historical measurements below used the original v1 checkpoint. The current
-bundled selection and its isolated fixed-pool results are recorded in the
-[model provenance](../Data/RerankerSmall/README.md).
+The historical measurements below used the original v1 checkpoint. The historical Small
+selection and its isolated fixed-pool results are recorded in the
+[Small provenance](../Data/RerankerSmall/README.md); the app now packages
+[Large](../Data/RerankerLarge/README.md) only.
 
 An in-process Release comparison on macOS 27.0.1 arm64 used the original
 four-candidate limit, two-bit margin and 0.5 model weight, with empty personal

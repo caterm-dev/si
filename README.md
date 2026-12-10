@@ -95,33 +95,30 @@ completions must also beat ordinary whole-input completions by the correction
 confidence margin. They keep exact typed source spans and require explicit
 acceptance; Return still submits the original spelling.
 
-**Local model ranking** is on by default and can be turned off under Typing.
-Small is the default. Its FP16 weight file is 14,838,784 bytes. Enable
-**Use large ranking model** in the same pane to use the 15.6M score-retention
-student (top-two-layer checkpoint, step 60), whose FP16 weight file is
-31,184,640 bytes. See the [selected Large model](Data/RerankerLarge/README.md)
-for its parent lineage and limited offline checks. Both use FP16 matrix
-operands with FP32 outputs on Apple Silicon. Normalization and attention
-reductions retain FP32 precision; candidate log probabilities accumulate in FP64.
-Rust retains one copy of each matrix in its file precision. Requested embedding
-rows become FP32 states, and fallback computation widens at most 64 weight rows
-at a time. Small normalization/bias vectors remain FP32. Other platforms and
-portable builds use that bounded FP32 fallback. No full FP32 matrix copy remains
-resident for FP16 bundles.
-Both models use the same statistical fusion and candidate limits. [Large model provenance](Data/RerankerLarge/NOTICE.md)
+**AI ranking** is on by default and can be turned off under Typing. The app
+packages only the 15.6M Large score-retention student (top-two-layer checkpoint,
+step 60), whose FP16 weight file is 31,184,640 bytes. There is no model selector.
+See the [selected Large model](Data/RerankerLarge/README.md) for its parent lineage
+and limited offline checks. It uses FP16 matrix operands with FP32 outputs on
+Apple Silicon. Normalization and attention reductions retain FP32 precision;
+candidate log probabilities accumulate in FP64. Rust retains one copy of each
+matrix in its file precision. Requested embedding rows become FP32 states, and
+fallback computation widens at most 64 weight rows at a time. Small normalization
+and bias vectors remain FP32. Other platforms and portable builds use that bounded
+FP32 fallback. No full FP32 matrix copy remains resident.
+[Large model provenance](Data/RerankerLarge/NOTICE.md)
 
-After the input-method server starts, SI loads only the selected ranking model
-on a background worker, and only when Local model ranking is enabled. Enabling
-ranking or changing the model in Settings requests the selected model again;
-ordinary typing never loads weights. Until loading succeeds, conversion uses
-statistical ranking. Switching models or disabling ranking releases the previous
-weights on the worker after any in-flight scoring finishes. Obsolete loads cannot
-become active. Completion does not reorder an already displayed list; the model
-is used on the next candidate generation. A failed load keeps statistical ranking;
-toggle ranking off/on or restart SI to retry. Both bundles remain packaged.
+After the input-method server starts, SI loads Large on a background worker,
+and only when AI ranking is enabled. Enabling ranking in Settings requests it
+again; ordinary typing never loads weights. Until loading succeeds, conversion
+uses statistical ranking. Disabling ranking releases weights on the worker after
+any in-flight scoring finishes. Obsolete loads cannot become active. Completion
+does not reorder an already displayed list; the model is used on the next
+candidate generation. A failed load keeps statistical ranking; toggle ranking
+off/on or restart SI to retry. Existing saved ranking on/off choices survive the
+rename; the retired Small/Large selection preference is removed.
 
-The [bundled small character model](Data/RerankerSmall/README.md) is the step-11,000
-checkpoint from the first 20-million-target chat continuation stage. It scores up to 16 eligible whole-input
+The model scores up to 16 eligible whole-input
 candidates in statistical order, without a score-gap cutoff. The setting is independent
 of Pinyin correction. With preceding text, it scores each complete candidate's
 summed conditional log2 probability `s = log2 P(candidate | context)`, preserving

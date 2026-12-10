@@ -63,9 +63,9 @@ else
     rm -f "$library_dir/lexicon-inputs"
 fi
 # Incremental builds may reuse a resource directory from an older app build.
-rm -rf "$resource_dir/Ranking"
+rm -rf "$resource_dir/Ranking" "$resource_dir/RerankerSmall"
 rm -f "$resource_dir/main.sigram"
-for model in RerankerSmall RerankerLarge; do
+for model in RerankerLarge; do
     mkdir -p "$resource_dir/$model"
     rm -f "$resource_dir/$model/weights.f32" "$resource_dir/$model/weights.f16"
     cp -R "Data/$model/." "$resource_dir/$model/"

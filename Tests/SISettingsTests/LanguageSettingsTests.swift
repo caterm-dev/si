@@ -10,45 +10,50 @@ struct LanguageSettingsTests {
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(false, forKey: LanguageSettings.localModelRankingKey)
-        defaults.set(true, forKey: LanguageSettings.largeModelKey)
-        var requests: [String] = []
-        let settings = LanguageSettings(defaults: defaults, prepareRankingModel: { enabled, large in
-            requests.append(enabled ? (large ? "large" : "small") : "off")
-        })
+        var requests: [Bool] = []
+        let settings = LanguageSettings(defaults: defaults, prepareRankingModel: { requests.append($0) })
         #expect(requests.isEmpty)
         settings.prepareRankingModel() // Startup, after the base resources and server are ready.
-        #expect(requests == ["off"])
-        settings.localModelRankingEnabled = true
-        settings.useLargeModel = false
-        settings.useLargeModel = false
+        #expect(requests == [false])
+        settings.aiRankingEnabled = true
+        settings.aiRankingEnabled = true
         settings.pinyinCorrectionEnabled = false
-        #expect(requests == ["off", "large", "small"])
-        settings.localModelRankingEnabled = false
-        #expect(requests.last == "off")
+        #expect(requests == [false, true])
+        settings.aiRankingEnabled = false
+        #expect(requests == [false, true, false])
     }
 
-    @Test func localModelRankingPersistsIndependentlyOfPinyinCorrection() throws {
-        let name = "SI.LocalModelRankingTests.\(UUID().uuidString)"
+    @Test func aiRankingDefaultsOnAndPreservesSavedChoiceIndependentlyOfPinyinCorrection() throws {
+        let name = "SI.AIRankingTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = LanguageSettings(defaults: defaults)
-        #expect(!settings.useLargeModel)
-        let beforeSelection = settings.configurationGeneration
-        settings.useLargeModel = true
-        #expect(settings.configurationGeneration == beforeSelection + 1)
-        #expect(settings.localModelRankingEnabled)
+        #expect(settings.aiRankingEnabled)
         settings.pinyinCorrectionEnabled = false
-        #expect(LanguageSettings(defaults: defaults).localModelRankingEnabled)
+        #expect(LanguageSettings(defaults: defaults).aiRankingEnabled)
 
         let generation = settings.configurationGeneration
-        settings.localModelRankingEnabled = false
+        settings.aiRankingEnabled = false
         let restored = LanguageSettings(defaults: defaults)
-        #expect(restored.useLargeModel)
-        #expect(!restored.localModelRankingEnabled && !restored.pinyinCorrectionEnabled)
+        #expect(!restored.aiRankingEnabled && !restored.pinyinCorrectionEnabled)
         #expect(settings.configurationGeneration == generation + 1)
-        settings.localModelRankingEnabled = true
-        #expect(LanguageSettings(defaults: defaults).localModelRankingEnabled)
+        settings.aiRankingEnabled = true
+        #expect(LanguageSettings(defaults: defaults).aiRankingEnabled)
         #expect(settings.configurationGeneration == generation + 2)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func retiredModelSelectionIsRemovedWithoutChangingRankingChoice(large: Bool, enabled: Bool) throws {
+        let name = "SI.RetiredModelSelectionTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(large, forKey: "typing.useLargeModel")
+        defaults.set(enabled, forKey: LanguageSettings.localModelRankingKey)
+        for _ in 0..<2 {
+            let settings = LanguageSettings(defaults: defaults)
+            #expect(settings.aiRankingEnabled == enabled)
+            #expect(defaults.object(forKey: "typing.useLargeModel") == nil)
+        }
     }
 
     @Test func pinyinCorrectionSettingPersistsAndDefaultsOn() throws {

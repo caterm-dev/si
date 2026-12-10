@@ -10,7 +10,7 @@ struct WindowRankingRegressionTests {
         let directory = URL(fileURLWithPath: path, isDirectory: true)
         return RustConversion(lexicon: directory.appending(path: "main.silex"),
                               grams: directory.appending(path: "words.sigram"),
-                              reranker: directory.appending(path: "RerankerSmall"))
+                              reranker: directory.appending(path: "RerankerLarge"))
     }()
 
     private static func memory(reranking: Bool) throws -> ApplicationMemorySnapshot {

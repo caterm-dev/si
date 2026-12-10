@@ -65,7 +65,7 @@ exec /bin/mv "$@"
         resources.mkdir(parents=True)
         (resources / "main.silex").write_bytes(b"SILEX\0\x04\0synthetic lexicon")
         (resources / "words.sigram").write_bytes(b"SIGRAM\x05\0synthetic word grams")
-        for model, weight in (("RerankerSmall", "weights.f16"), ("RerankerLarge", "weights.f16")):
+        for model, weight in (("RerankerLarge", "weights.f16"),):
             reranker = resources / model
             reranker.mkdir()
             files = {}

@@ -11,21 +11,12 @@ struct TypingSettingsPage: View {
             ApplicationPassthroughSection(settings: settings)
             SettingsGroup("Composition") {
                 SettingsRow(
-                    title: Text("Local model ranking"),
+                    title: Text("AI ranking"),
                     detail: Text("Use preceding text to help rank whole-input candidates on this Mac.")
                 ) {
-                    Toggle("Local model ranking", isOn: $settings.localModelRankingEnabled)
+                    Toggle("AI ranking", isOn: $settings.aiRankingEnabled)
                         .labelsHidden()
                 }
-                Divider()
-                SettingsRow(
-                    title: Text("Use large ranking model"),
-                    detail: Text("Turn off to use the small model.")
-                ) {
-                    Toggle("Use large ranking model", isOn: $settings.useLargeModel)
-                        .labelsHidden()
-                }
-                .disabled(!settings.localModelRankingEnabled)
                 Divider()
                 SettingsRow(
                     title: Text("Pinyin correction"),

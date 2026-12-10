@@ -349,7 +349,7 @@
 "Spelling correction" = "Spelling correction";
 "Spelling correction · %@" = "Spelling correction · %@";
 "Pinyin correction" = "Pinyin correction";
-"Local model ranking" = "Local model ranking";
+"AI ranking" = "AI ranking";
 "Use preceding text to help rank whole-input candidates on this Mac." = "Use preceding text to help rank whole-input candidates on this Mac.";
 "Offer spelling suggestions. Press Space to accept a correction highlighted in first place." = "Offer spelling suggestions. Press Space to accept a correction highlighted in first place.";
 
@@ -391,8 +391,6 @@
 "This deletes app vocabulary, word grams and metadata. Other personal data is kept." = "This deletes app vocabulary, word grams and metadata. Other personal data is kept.";
 
 "Delete this app’s learning data?" = "Delete this app’s learning data?";
-"Use large ranking model" = "Use large ranking model";
-"Turn off to use the small model." = "Turn off to use the small model.";
 
 /* App Learning data browser */
 "App Learning Data — %@" = "App Learning Data — %@";

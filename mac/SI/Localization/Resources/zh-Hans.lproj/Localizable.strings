@@ -349,7 +349,7 @@
 "Spelling correction" = "拼写纠错";
 "Spelling correction · %@" = "拼写纠错 · %@";
 "Pinyin correction" = "拼音纠错";
-"Local model ranking" = "本地模型排序";
+"AI ranking" = "AI 排序";
 "Use preceding text to help rank whole-input candidates on this Mac." = "利用前文在本机辅助排列完整输入候选。";
 "Offer spelling suggestions. Press Space to accept a correction highlighted in first place." = "提供拼写建议。按空格确认高亮的首位纠错候选。";
 
@@ -391,8 +391,6 @@
 "This deletes app vocabulary, word grams and metadata. Other personal data is kept." = "这将删除应用词汇、词组统计和元数据，其他个人数据会保留。";
 
 "Delete this app’s learning data?" = "删除此应用的学习数据？";
-"Use large ranking model" = "使用大排序模型";
-"Turn off to use the small model." = "关闭后使用小模型。";
 
 /* App Learning data browser */
 "App Learning Data — %@" = "应用学习数据 — %@";

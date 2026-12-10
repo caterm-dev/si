@@ -110,7 +110,7 @@ Ordinary conversion is local. Optional AI Completion has its own consent and an 
 - [x] Offline 15.6M character-student configuration, explicit source-linked document/pool preparation, local Qwen 0.5B scoring, candidate-level distillation, strict CPU-tested resume and Python/Rust export; only tiny synthetic workflows are verified.
 - [ ] Reviewed 15.6M student datasets, formal pretraining/distillation, device validation and independent ranking/typing-latency evidence.
 - [x] Local 30,000-step small checkpoint and explicit offline FP32 Core ML conversion.
-- [x] Optional bounded small-model reranking during macOS conversion, independent of Pinyin correction.
+- [x] Default-on bounded Large AI ranking during macOS conversion, independent of Pinyin correction.
 - [ ] Redesign native AI integration; the former original/AI comparison is removed.
 - [ ] Independent ranking-quality evidence, hard-negative fine-tuning, quantization and native host/VoiceOver verification for future native AI integration.
 - [x] Independent from-scratch encoder-decoder framework with training/resume, train-only tokenizer, evaluation/comparison and inference export, with a 19.7M model preset for explicit Pinyin syllables and optional context.

@@ -2,16 +2,15 @@ import Foundation
 
 public struct CandidateEngine: Sendable {
     public static var precedingTextUTF16Limit: Int { RustConversion.precedingTextUTF16Limit }
-    /// Start/release only the selected local scorer in the background, after base resources open.
-    public static func prepareRankingModel(enabled: Bool, useLargeModel: Bool) {
-        RustConversion.loaded?.prepareRankingModel(enabled: enabled, useLargeModel: useLargeModel)
+    /// Start/release the Large AI ranking scorer in the background, after base resources open.
+    public static func prepareRankingModel(enabled: Bool) {
+        RustConversion.loaded?.prepareRankingModel(enabled: enabled)
     }
     public enum PinyinCorrectionMode: UInt8, CaseIterable, Sendable {
         case off, conservative, higherRecall
     }
 
     var pinyinCorrectionMode: PinyinCorrectionMode = .off
-    var useLargeModel = false
     var rerankingEnabled = false
     private let providers: [any CandidateProvider]?
     private let usesCoverageAdjustedOrder: Bool
@@ -66,7 +65,7 @@ public struct CandidateEngine: Sendable {
                 dictionary: dictionary, includesConfirmation: includesConfirmation, learning: learning, now: now,
                 context: context, precedingText: precedingText, precedingTextCache: precedingTextCache,
                 correctionMode: pinyinCorrectionMode,
-                rerankingEnabled: rerankingEnabled, useLargeModel: useLargeModel, work: work)
+                rerankingEnabled: rerankingEnabled, work: work)
                 ?? dictionary.candidates(for: input, languages: languages)
         }
         var entries = generated
