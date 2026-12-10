@@ -1320,6 +1320,32 @@ reproduction command. This resource promotion does not install or publish SI.
 
 The [15.6M student workspace](../llm/reranker_large/README.md) has explicit
 `./llm/reranker_large/scripts/size.sh`, `check.sh` and `smoke.sh` commands.
+The [cumulative retention workflow](../llm/reranker_large/README.md#retrain-with-cumulative-authored-examples)
+has a focused check:
+
+```sh
+llm/.venv/bin/python -m unittest llm.reranker_large.tests.test_retention -v
+```
+
+It checks inclusion of 100 authored batches, atomic registration/conflict
+rejection, source checksums, family split isolation, frozen runtime imports,
+schedule growth, complete shuffled passes and language-aware capped fusion.
+On December 10, 2026, this suite and the existing App scoring suite passed
+17 tests. A real current-bundle MPS smoke run prepared 140 train, 32 validation
+and 88 previously evaluated test intentions with 1,024/256/428 old pools.
+Continuous three-step training and two steps plus resume to three produced
+identical final model tensors and sampler state. Explicit test evaluation,
+FP16 export and resource-manifest verification passed; check-only created no
+run, and formal Large weights remained unchanged. At three steps the authored
+test remained 65/88 raw and 74/88 fused, with zero old raw/fused first-choice
+flips. These are workflow checks, not evidence of a useful training budget or
+broad quality gains. The recovered authored test is not blind or independently
+human-reviewed. Local artifacts are under
+`llm/reranker_large/{data/prepared/retention-cumulative-v3,runs/retention-framework-v3*,reports/retention-framework-v3.json,exports/retention-framework-v3}`.
+The sandbox blocked PyTorch subprocess shared-memory initialization; the local
+tests and MPS smoke used the normal host environment. No app build, install or
+host compatibility check was part of this offline workflow change.
+
 Its `tests/test_distillation_data.py` uses authored synthetic conversations to
 check pinned source selection/tamper rejection, ambiguous readings, reproducible
 context/target/input variants, template grouping, idempotent generation resume,

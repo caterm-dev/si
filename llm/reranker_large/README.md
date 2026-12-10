@@ -39,26 +39,105 @@ edit from `exports/weight-edit-v1`; it does not reproduce the current bundle.
 A full-size random-initialization export/parity regression also checks the
 selected architecture without training it.
 
-## Retraining and the retention experiment
+## Retrain with cumulative authored examples
 
 The existing CLI provides separate data preparation, pretraining, distillation,
 resume, evaluation and export stages. `pretrain.sh` starts from random weights;
 the sequence-KL wrapper uses its explicitly frozen teacher pools and archived
 pretrained initialization. Neither command discovers new examples automatically.
 
-The promoted retention checkpoint came from a local experiment under
-`.build/reranker-retention-20261210-v2/`. Its 140 new training examples and
-score-preserving trainer remain ignored experiment artifacts. They contributed
-to the packaged weights, but have not been merged into the standard prepared LM
-or teacher-pool datasets. The packaging command above recreates inference files;
-it does not retrain a model or incorporate new examples.
+`scripts/retention.sh` provides a separate, cumulative continuation workflow.
+The [authored catalog](data/authored/retention/README.md) preserves the local
+experiment's 260 examples as maintained source: 140 train, 32 validation and
+88 test. The test examples were evaluated previously; they are diagnostic
+intentions, not a blind final test or independently human-reviewed gold.
 
-Reusable continuation from the current packaged model still needs a maintained
-retention-training entry point and versioned authored-example sources. That
-workflow must explicitly prepare a new dataset containing the additions, pair it
-with old-score preservation pools, and use fresh run/output directories. Existing
-frozen runs reject changed data identities; replacing model resources alone does
-not update a training dataset or make the local pilot directly resumable.
+Add an explicitly labelled JSONL batch beside that catalog, then register it:
+
+```sh
+llm/reranker_large/scripts/retention.sh register \
+  --id round-002 \
+  --file llm/reranker_large/data/authored/retention/round-002.jsonl \
+  --origin 'Explicitly authored synthetic ranking examples'
+llm/reranker_large/scripts/retention.sh catalog
+```
+
+Registration checks the union for duplicate IDs, conflicting spelling/context
+answers and families crossing train/validation/test. It records file checksums;
+later edits require an explicit catalog update. Registering 100 batches includes
+all 100 in the next preparation. It never reads live input or Input History.
+
+From the repository root, with the existing student environment, Rust toolchain,
+generated `Data/Engine/main.silex` and verified old sequence-KD pools available:
+
+```sh
+# Freeze every catalog batch, the current formal Large bundle, native candidate
+# pools, old-score pools, config and the Python/native runtime in a fresh path.
+llm/reranker_large/scripts/retention.sh prepare \
+  --output llm/reranker_large/data/prepared/retention-round-001
+
+# Inspect without creating a training run, then explicitly start training.
+llm/reranker_large/scripts/retention.sh train \
+  --data llm/reranker_large/data/prepared/retention-round-001 \
+  --run llm/reranker_large/runs/retention-round-001 --check-only
+llm/reranker_large/scripts/retention.sh train \
+  --data llm/reranker_large/data/prepared/retention-round-001 \
+  --run llm/reranker_large/runs/retention-round-001 --device mps
+
+# Resume an interrupted run with the same immutable data and device.
+llm/reranker_large/scripts/retention.sh train \
+  --data llm/reranker_large/data/prepared/retention-round-001 \
+  --run llm/reranker_large/runs/retention-round-001 --device mps --resume
+```
+
+Preparation defaults to `Data/RerankerLarge` as the base; `--base-bundle` selects
+another verified compatible inference bundle. `--old-pools` defaults to
+`data/prepared/student-15m-v1/teacher-app-v4-sequence-kd-v1`; recreate those
+attributed artifacts with the [sequence-KD preparation](#sequence-kl-with-unchanged-app-v4-inference)
+if unavailable. Preparation performs local candidate/model inference, but no
+training or downloads. Missing/unscorable train targets are errors; this scorer
+cannot teach the decoder to generate an absent candidate.
+
+The [config](configs/retention.json) freezes a learning rate of 3e-6, the top two
+Transformer blocks, new-target margin loss, old relative-score preservation and
+old-first-choice preservation. Lower blocks and embeddings remain byte-identical.
+Hard cases are prioritized without replacement within each shuffled pass. The
+schedule grows to at least three complete passes over all train examples, with
+a minimum of 120 updates; `--steps` can intentionally shorten a smoke run.
+This reusable recipe preserves old candidate scores directly. It does not
+reproduce the original pilot's additional generic-LM replay loss or establish
+generic-LM retention.
+
+Every 20 steps and at a requested stopping point, native FP16 validation gates
+checkpoint selection on new validation/train fit and old validation stability
+(at most two raw/fused first-choice flips and mean relative-gap drift at most
+0.15 bits by default). `result.json` states whether any checkpoint qualified.
+Old-score preservation is not a correctness label. Test data does not select
+checkpoints. Evaluate and export an explicitly chosen checkpoint separately:
+
+```sh
+llm/reranker_large/scripts/retention.sh evaluate \
+  --data llm/reranker_large/data/prepared/retention-round-001 \
+  --checkpoint llm/reranker_large/runs/retention-round-001/best.pt \
+  --output llm/reranker_large/reports/retention-round-001.json
+llm/reranker_large/scripts/retention.sh export \
+  --data llm/reranker_large/data/prepared/retention-round-001 \
+  --checkpoint llm/reranker_large/runs/retention-round-001/best.pt \
+  --report llm/reranker_large/reports/retention-round-001.json \
+  --output llm/reranker_large/exports/retention-round-001
+```
+
+Exports preserve inherited attribution, parent metadata, batch identities and
+checksums. They do not replace the repository's formal model or install SI.
+Review regressions before any separate promotion. If no checkpoint qualifies,
+keep the base model and inspect `metrics.jsonl` rather than promoting `last.pt`.
+
+After adding more batches, use a **new prepared path and new run**. Resume uses
+the old snapshot and restores optimizer, sample position and RNG; it does not
+absorb later catalog additions. Keep maintained source batches in Git and back
+up ignored prepared snapshots/runs locally if exact resume matters. The pinned
+`package_retention_fp16.py` command above only reproduces the historical promoted
+checkpoint; use this workflow's `export` for newly trained checkpoints.
 
 ## Independent stages
 
@@ -82,6 +161,7 @@ Smoke intentionally chains tiny synthetic stages in a temporary directory.
 | `scripts/distill-pilot.sh` | Use the selected continued-step-019167 archive and existing Qwen pilot cache for 1,000 updates |
 | `scripts/prepare-app-teacher.sh` | Export native App statistical scores/model masks and supplement Qwen conditional/BOS likelihoods |
 | `scripts/distill-app.sh` | Retrain from continued-step-019167 with the matched App score/fusion protocol |
+| `scripts/retention.sh` | Register cumulative authored batches; explicitly prepare, train/resume, evaluate or export |
 | `scripts/resume.sh --stage pretrain` | Resume the unchanged pretraining run |
 | `scripts/resume.sh --stage distill` | Resume the unchanged distillation run |
 | `scripts/validation.sh`, `scripts/test.sh` | Explicit held-out LM token-loss evaluation |

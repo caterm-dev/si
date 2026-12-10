@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "seed": 20261210,
+  "steps": 120,
+  "learning_rate": 0.000003,
+  "warmup": 5,
+  "check_every": 20,
+  "top_layers": 2,
+  "new_batch": 4,
+  "new_epochs": 3,
+  "old_batch": 12,
+  "old_train_pools": 1024,
+  "old_validation_pools": 256,
+  "new_rank_weight": 0.5,
+  "old_gap_weight": 2.0,
+  "old_order_weight": 2.0,
+  "margin_bits": 1.0,
+  "hard_sampling_weight": 4.0,
+  "huber_beta_bits": 0.1,
+  "old_flip_budget": 2,
+  "gap_drift_limit_bits": 0.15
+}

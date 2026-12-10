@@ -1512,6 +1512,23 @@ experiment, not a model-promotion policy or evidence of independent human
 accuracy; the new intentions still need human review. See the
 [replay commands](../llm/reranker_large/README.md#matched-lm-replay-experiment).
 
+The Large workspace's separate `scripts/retention.sh` registers cumulative
+authored JSONL batches with explicit answers, provenance, families and splits.
+Preparation freezes the entire catalog, native candidate pools, a verified base
+bundle, disjoint old-score pools, config and runtime. Training updates only the
+top two blocks by default, combines new-target margins with old relative-score
+and first-choice preservation, and grows its schedule with the number of new
+examples. Each shuffled pass visits every train row; hard cases receive earlier
+priority without replacement. Checkpoints retain optimizer, both sample cursors
+and RNG state; resume executes the frozen runtime and cannot absorb catalog
+changes. Train/validation checks select eligible native FP16 snapshots; test
+evaluation and attributed inference export are separate commands. Export does
+not promote or install a model. This workflow neither reads Input History nor
+infers labels from observed submissions. Its recovered initial test intentions
+were evaluated before catalog adoption and are not blind gold. It preserves old
+candidate scores directly rather than reproducing the original pilot's generic
+LM replay. See [cumulative retraining](../llm/reranker_large/README.md#retrain-with-cumulative-authored-examples).
+
 The independent `scripts/prepare-distillation.sh` producer adds pinned local SI
 dialogues without changing that LM bundle or its tokenizer. It retains selected
 external documents in the pool's checksummed metadata registry. Dictionary-derived

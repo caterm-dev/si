@@ -154,6 +154,11 @@ The separate [15.6M student workspace](llm/reranker_large/README.md) prepares
 offline pretraining and Qwen 0.5B candidate-level distillation. Synthetic tests
 and local offline experiments are recorded separately; representative typing
 quality and live host responsiveness require additional verification.
+Its [cumulative authored-example workflow](llm/reranker_large/README.md#retrain-with-cumulative-authored-examples)
+registers persistent example batches and freezes their union for explicit
+continuation from a verified Large bundle, with old-score preservation,
+resume, separate evaluation and export. New batches require a new dataset/run;
+existing runs retain their frozen inputs. Exports do not promote or install a model.
 Its [distillation sample generator](llm/reranker_large/README.md#source-linked-candidate-pools)
 accepts frozen corpus documents and a pinned local SI dialogue inventory,
 and reports context-free, short/long-context, partial-input and typo cases.

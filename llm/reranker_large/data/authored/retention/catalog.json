@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "kind": "si-authored-retention-catalog",
+  "batches": [
+    {
+      "id": "2026-12-10-initial",
+      "path": "2026-12-10-initial.jsonl",
+      "sha256": "7e4182325e13ee61b5e4ec7d163525167f8879219fed14ff107811b241e811fe",
+      "origin": "Agent-authored synthetic intentions from the reviewed local retention experiment",
+      "human_reviewed": false,
+      "test_status": "These test examples were evaluated before catalog adoption; not blind final-test gold"
+    }
+  ]
+}
