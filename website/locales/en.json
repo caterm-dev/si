@@ -24,9 +24,9 @@
   "english": "English",
   "asTyped": "As typed",
   "demoEditorLabel": "SI input animation",
-  "demoAccessible": "Typing shi offers Chinese and English choices alongside the original input. Typing woxiangyaodeploy illustrates the mixed candidate 我想要deploy. Typing SI_build42 illustrates preserving the exact identifier with Return. Each example is a separate composition.",
+  "demoAccessible": "The candidate window starts as a horizontal strip with numbered choices and a blue selected pill. Down arrow expands an aligned grid; numbers restart on each row. Language identities remain in candidate descriptions. Typing shi illustrates Chinese and English choices with the original input last. Typing woxiangyaodeploy illustrates 我想要deploy. The Aa mark identifies the exact original; Return preserves SI_build42. Each example is a separate composition.",
   "scene1Title": "Let languages meet.",
-  "scene1Body": "Type shi. Chinese matches, English completions, and the exact original share one list.",
+  "scene1Body": "Type shi. Chinese matches and English completions share a compact strip. Expand the grid to see more choices and the original input.",
   "scene2Title": "Mix as you think.",
   "scene2Body": "Type woxiangyaodeploy. A bounded Chinese/English path can bring 我想要deploy together.",
   "scene3Title": "Keep every character.",
@@ -102,5 +102,9 @@
   "feature5Title": "Shortcuts for your own phrases.",
   "feature5Body": "Give frequent expressions your own input codes. Edit, import, export, or delete them in Settings. Personal phrases are independent of optional Personal Learning, with data managed locally.",
   "feature6Title": "The original is always an option.",
-  "feature6Body": "Keep capitalization, identifiers, and unfamiliar words exactly as entered. Your original input always remains a candidate; Return commits it as typed."
+  "feature6Body": "Keep capitalization, identifiers, and unfamiliar words exactly as entered. Your original input always remains a candidate; Return commits it as typed.",
+  "releaseChecking": "Checking the latest version…",
+  "releaseCheckFailed": "Could not confirm the latest version. Showing the saved release; reload to retry.",
+  "mixed": "Chinese + English",
+  "expandHint": "Down arrow to expand"
 }

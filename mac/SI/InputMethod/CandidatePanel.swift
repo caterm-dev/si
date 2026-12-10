@@ -12,6 +12,7 @@ final class CandidatePanel: NSPanel {
     var ownsPresentation: Bool { Self.presentationOwner === self }
     var onLosePresentation: (() -> Void)?
     var onInterfaceLanguageChange: (() -> Void)?
+    var onCandidateAppearanceChange: (() -> Void)?
 
     func claimPresentation() {
         if let previous = Self.presentationOwner, previous !== self {
@@ -28,6 +29,7 @@ final class CandidatePanel: NSPanel {
 
     let list = CandidateListView()
     private let appearanceSettings: AppearanceSettings
+    private var lastAnchor: CandidateAnchor?
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
@@ -35,6 +37,7 @@ final class CandidatePanel: NSPanel {
         self.appearanceSettings = appearanceSettings
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         appearance = appearanceSettings.appearance.appKitAppearance
+        list.applyStyle(CandidateStyle(appearance: appearanceSettings.candidateAppearance))
         contentView = list
         isReleasedWhenClosed = false
         isFloatingPanel = true
@@ -48,6 +51,15 @@ final class CandidatePanel: NSPanel {
                                                name: InterfaceLanguageSettings.didChange, object: InterfaceLanguageSettings.shared)
         NotificationCenter.default.addObserver(self, selector: #selector(updateAppearance),
                                                name: AppearanceSettings.didChange, object: appearanceSettings)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateCandidateAppearance),
+                                               name: AppearanceSettings.candidateDidChange, object: appearanceSettings)
+    }
+
+    @objc private func updateCandidateAppearance() {
+        list.applyStyle(CandidateStyle(appearance: appearanceSettings.candidateAppearance))
+        if ownsPresentation { onCandidateAppearanceChange?() }
+        // Pending rows stay disabled, but their new font still needs a fitted frame.
+        if isVisible, let lastAnchor { _ = updateLayout(at: lastAnchor) }
     }
 
     @objc private func updateAppearance() {
@@ -90,6 +102,7 @@ final class CandidatePanel: NSPanel {
     }
 
     private func updateLayout(at anchor: CandidateAnchor) -> Bool {
+        lastAnchor = anchor
         let size = list.preferredSize(constrainedTo: CandidatePlacement.availableWidth(at: anchor))
         guard let frame = CandidatePlacement.frame(preferredSize: size, anchor: anchor) else {
             orderOut(nil)

@@ -490,3 +490,17 @@
 "Closing bracket" = "Closing bracket";
 "Smart Punctuation" = "Smart Punctuation";
 "Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed.";
+"Candidate window" = "Candidate window";
+"Font" = "Font";
+"Candidate font" = "Candidate font";
+"System font" = "System font";
+"Font size" = "Font size";
+"Candidate font size" = "Candidate font size";
+"Custom candidate colors" = "Custom candidate colors";
+"Background" = "Background";
+"Text color" = "Text color";
+"Selection background" = "Selection background";
+"Selected text" = "Selected text";
+"Changes apply immediately. Default colors follow the color scheme. Missing fonts use the system font." = "Changes apply immediately. Default colors follow the color scheme. Missing fonts use the system font.";
+"Restore Candidate Defaults" = "Restore Candidate Defaults";
+"Candidate appearance preview" = "Candidate appearance preview";

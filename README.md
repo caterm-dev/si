@@ -275,6 +275,8 @@ Interface language is independent of the fixed Chinese/English conversion config
 
 Open **SI Settings → General Settings → Appearance → Theme** and choose **System**, **Dark**, or **Light** under **Color scheme**. System is the default and follows macOS, including automatic appearance changes. Dark and Light override the appearance of SI's Settings, data windows and candidate panel immediately. The choice is saved for future launches and is independent of display/input languages and learning/history consent. Returning to System removes the override. The candidate panel keeps its content, selection, page and position when appearance changes.
 
+Under **Appearance → Candidate window**, choose an installed font and a 12–32 point size. Enable **Custom candidate colors** to set the background, text, selection background and selected text. The inline preview and candidate panel update immediately; window sizing and page fitting use the selected font. Default colors follow the chosen color scheme. Missing fonts fall back to the system font, and **Restore Candidate Defaults** restores the system font at 15 points and automatic colors. These settings persist across launches and do not change the host field’s font or colors.
+
 ## Vocabulary maintenance
 
 The English vocabulary includes Nasdaq-listed securities symbols with
@@ -1143,7 +1145,7 @@ A small [contextual smoke fixture](llm/pinyin_to_text/README.md#contextual-pinyi
 
 ## Website
 
-The static website supports English and Simplified Chinese, with dedicated Privacy and Terms pages and an accessible scripted input demonstration. It highlights offline, on-device typing while explaining the separate user-initiated update connection and independently opted-in local data. Its download section offers separate Apple Silicon (arm64) and Intel (x86_64) images from the published R2 channels, each with its matching checksum and source archive. Build it with `node scripts/build-website.mjs`; see [website development and GitHub Pages deployment](docs/WEBSITE.md) for preview, localization, download updates, and custom-domain setup.
+The static website supports English and Simplified Chinese, with dedicated Privacy and Terms pages and an accessible scripted input demonstration with the current horizontal candidate strip and expandable grid. It highlights offline, on-device typing while explaining the separate user-initiated update connection and independently opted-in local data. Its download section offers separate Apple Silicon (arm64) and Intel (x86_64) images from the published R2 channels, each with its matching checksum and source archive. Each page opening fetches the latest versions directly from those channels; a saved release remains available without JavaScript or when the check fails. Build it with `node scripts/build-website.mjs`; see [website development and GitHub Pages deployment](docs/WEBSITE.md) for preview, localization, download updates, and custom-domain setup.
 
 ## Contributing
 

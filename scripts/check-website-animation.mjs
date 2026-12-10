@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 const script = await readFile(new URL('../website/assets/demo.js', import.meta.url), 'utf8');
-function fixture(reduce = false) {
+function fixture(reduce = false, narrow = false) {
     class Element {
         dataset = {};
         attributes = {};
@@ -13,17 +13,24 @@ function fixture(reduce = false) {
         textContent = '';
         hidden = false;
         disabled = true;
-        style = { setProperty() {} };
+        style = { properties: {}, setProperty(key, value) { this.properties[key] = value; } };
         classList = { toggle() {}, add() {} };
         setAttribute(key, value) { this.attributes[key] = value; }
         addEventListener(event, handler) { this.listeners[event] = handler; }
-        replaceChildren(child) { this.child = child; }
+        replaceChildren(child) {
+            this.child = child;
+            this.elements = { '[data-candidate]': Array.from({ length: [12, 2, 1][child.scene] }, () => {
+                const candidate = new Element();
+                candidate.elements = { '[data-candidate-number]': new Element() };
+                return candidate;
+            }) };
+        }
         querySelector(selector) { return this.elements[selector]; }
         querySelectorAll(selector) { return this.elements[selector]; }
         click() { this.listeners.click(); }
     }
     const demo = new Element();
-    const elements = Object.fromEntries(['[data-composition]', '[data-committed]', '[data-candidates]', '[data-toggle]', '[data-scene-status]', '[data-key-hint]', '[data-space-key]', '[data-replay]', '[data-playback]', '[data-toggle-label]', '[data-toggle-icon]'].map(key => [key, new Element()]));
+    const elements = Object.fromEntries(['[data-composition]', '[data-committed]', '[data-candidates]', '[data-candidate-grid]', '[data-toggle]', '[data-scene-status]', '[data-key-hint]', '[data-space-key]', '[data-replay]', '[data-playback]', '[data-toggle-label]', '[data-toggle-icon]'].map(key => [key, new Element()]));
     const buttons = Array.from({ length: 3 }, (_, index) => {
         const button = new Element();
         button.elements = { '[data-scene-title]': { textContent: `Scene ${index}` }, '[data-scene-description]': { textContent: 'Description' } };
@@ -32,11 +39,13 @@ function fixture(reduce = false) {
     elements['[data-scene]'] = buttons;
     elements['[data-scene-candidates]'] = buttons.map((_, scene) => ({ content: { cloneNode: () => ({ scene }) } }));
     demo.elements = elements;
-    demo.dataset = { pauseLabel: 'Pause', playLabel: 'Play', keyHint: 'Space', literalHint: 'Return', resultHint: 'Committed' };
+    demo.dataset = { pauseLabel: 'Pause', playLabel: 'Play', keyHint: 'Space', literalHint: 'Return', resultHint: 'Committed', expandHint: 'Expand' };
     const documentListeners = {};
     const document = { hidden: false, querySelector: () => demo, querySelectorAll: () => [], addEventListener: (event, handler) => { documentListeners[event] = handler; } };
     let motionListener;
     const motion = { matches: reduce, addEventListener: (_, handler) => { motionListener = handler; } };
+    let layoutListener;
+    const layout = { matches: narrow, addEventListener: (_, handler) => { layoutListener = handler; } };
     let frame;
     let clock = 0;
     const observers = [];
@@ -46,7 +55,7 @@ function fixture(reduce = false) {
         unobserve() {}
     }
     vm.runInNewContext(script, {
-        window: { matchMedia: () => motion, IntersectionObserver }, document, IntersectionObserver,
+        window: { matchMedia: query => query.includes('reduced-motion') ? motion : layout, IntersectionObserver }, document, IntersectionObserver,
         requestAnimationFrame: handler => { frame = handler; return 1; }, cancelAnimationFrame: () => { frame = undefined; },
     });
     return {
@@ -54,6 +63,7 @@ function fixture(reduce = false) {
         advance(milliseconds) { clock += milliseconds; const handler = frame; frame = undefined; handler?.(clock); },
         hasFrame: () => !!frame,
         setMotion(value) { motion.matches = value; motionListener(); },
+        setNarrow(value) { layout.matches = value; layoutListener(); },
         setHidden(value) { document.hidden = value; documentListeners.visibilitychange(); },
         setVisible(value) { observers.find(observer => observer.target === demo).callback([{ isIntersecting: value }]); },
     };
@@ -64,7 +74,7 @@ for (const [index, input, result, key] of [[0, 'shi', '', 'space'], [1, 'woxiang
     state.buttons[index].click();
     assert.equal(state.elements['[data-composition]'].textContent, input);
     assert.equal(state.elements['[data-candidates]'].hidden, false, 'Manual steps must show complete candidates');
-    assert.equal(state.elements['[data-candidates]'].child.scene, index);
+    assert.equal(state.elements['[data-candidate-grid]'].child.scene, index);
     assert.equal(state.elements['[data-space-key]'].textContent, key);
     assert.equal(state.hasFrame(), false, 'Manual steps stay still');
     assert.equal(state.buttons[index].attributes['aria-pressed'], 'true');
@@ -95,4 +105,30 @@ reduced.buttons[1].click();
 assert.equal(reduced.elements['[data-composition]'].textContent, 'woxiangyaodeploy');
 reduced.elements['[data-toggle]'].click();
 assert.equal(reduced.hasFrame(), true, 'Explicit playback remains available with reduced motion');
-console.log('Verified three manual scenes, exact commits, pause/replay, reduced motion, and hidden/offscreen suspension.');
+
+const strip = fixture();
+strip.advance(0);
+strip.advance(1000);
+const card = strip.elements['[data-candidates]'];
+const choices = () => strip.elements['[data-candidate-grid]'].querySelectorAll('[data-candidate]');
+assert.equal(card.dataset.expanded, 'false');
+assert.equal(choices().filter(choice => !choice.hidden).length, 6);
+assert.equal(strip.elements['[data-space-key]'].textContent, '↓');
+strip.advance(1900);
+assert.equal(card.dataset.expanded, 'true');
+assert.equal(choices().filter(choice => !choice.hidden).length, 12);
+assert.deepEqual(choices().map(choice => choice.querySelector('[data-candidate-number]').textContent), ['1', '2', '3', '4', '5', '6', '1', '2', '3', '4', '5', '6']);
+assert.equal(choices()[6].dataset.keyboardRow, 'false');
+strip.setNarrow(true);
+assert.equal(card.style.properties['--candidate-columns'], 3);
+assert.deepEqual(choices().slice(0, 6).map(choice => choice.querySelector('[data-candidate-number]').textContent), ['1', '2', '3', '1', '2', '3']);
+strip.buttons[1].click();
+assert.equal(card.style.properties['--candidate-columns'], 1);
+assert.deepEqual(choices().map(choice => choice.querySelector('[data-candidate-number]').textContent), ['1', '1']);
+strip.buttons[2].click();
+assert.equal(strip.elements['[data-space-key]'].textContent, 'return');
+assert.equal(card.dataset.expanded, 'false');
+const staticDemo = fixture(true, true);
+assert.equal(staticDemo.elements['[data-candidates]'].dataset.expanded, 'true');
+assert.equal(staticDemo.hasFrame(), false);
+console.log('Verified compact/expanded candidate grids, responsive row numbering, three manual scenes, exact commits, pause/replay, reduced motion, and visibility suspension.');

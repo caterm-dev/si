@@ -18,6 +18,7 @@ final class CandidateRowButton: NSButton {
     private var configuredBundleURL: URL?
     private var usesBadge = false
     private var hasSourceIndicator = false
+    private var style = CandidateStyle()
 
     override var acceptsFirstResponder: Bool { false }
 
@@ -90,11 +91,25 @@ final class CandidateRowButton: NSButton {
         toolTip = "\(candidate.text) — \(description)"
         setAccessibilityLabel("\(number), \(candidate.text), \(description)")
         setAccessibilityValue(selected ? L10n.text("Selected", bundle: bundle) : "")
-        candidateLabel.textColor = selected ? CandidateStyle.selectionText : .labelColor
-        numberLabel.textColor = selected ? CandidateStyle.selectionText : .secondaryLabelColor
-        numberLabel.alphaValue = keyboardRow || CandidateStyle.usesHighContrast ? 1 : 0.6
-        detailLabel.textColor = selected ? CandidateStyle.selectionText : .secondaryLabelColor
-        sourceIndicator.contentTintColor = selected ? CandidateStyle.selectionText : .tertiaryLabelColor
+        updateColors()
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    func applyStyle(_ style: CandidateStyle) {
+        self.style = style
+        candidateLabel.font = style.font
+        updateColors()
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    private func updateColors() {
+        candidateLabel.textColor = isCurrent ? style.selectionText : style.text
+        numberLabel.textColor = isCurrent ? style.selectionText : style.secondaryText
+        numberLabel.alphaValue = isKeyboardRow || CandidateStyle.usesHighContrast ? 1 : 0.6
+        detailLabel.textColor = isCurrent ? style.selectionText : style.secondaryText
+        sourceIndicator.contentTintColor = isCurrent ? style.selectionText : style.indicatorText
         needsLayout = true
         needsDisplay = true
     }
@@ -102,13 +117,14 @@ final class CandidateRowButton: NSButton {
     override func layout() {
         super.layout()
         let width = min(bounds.width, preferredWidth)
+        let textHeight = max(22, candidateLabel.intrinsicContentSize.height)
         let tight = isCompact && bounds.width < 64
         let textStart: CGFloat = tight ? 19 : 22
         numberLabel.frame = NSRect(x: tight ? 7 : 10, y: (bounds.height - 14) / 2, width: 11, height: 14)
         if usesBadge, !detailLabel.isHidden {
             let badgeWidth = min(punctuationBadgeWidth, max(0, width - 25))
             let textWidth = max(0, min(candidateLabel.intrinsicContentSize.width + 4, width - 35 - badgeWidth))
-            candidateLabel.frame = NSRect(x: textStart, y: (bounds.height - 22) / 2, width: textWidth, height: 22)
+            candidateLabel.frame = NSRect(x: textStart, y: (bounds.height - textHeight) / 2, width: textWidth, height: textHeight)
             detailLabel.frame = NSRect(x: candidateLabel.frame.maxX + 3, y: (bounds.height - 14) / 2,
                                       width: badgeWidth, height: 14)
             sourceIndicator.frame = .zero
@@ -120,7 +136,7 @@ final class CandidateRowButton: NSButton {
         let indicatorWidth: CGFloat = sourceIndicator.isHidden ? 0 : 12
         let trailing: CGFloat = detailWidth > 0 ? detailWidth + 20 : indicatorWidth > 0 ? indicatorWidth + 14 : tight ? 6 : 10
         let textWidth = max(0, width - textStart - trailing)
-        candidateLabel.frame = NSRect(x: textStart, y: (bounds.height - 22) / 2, width: textWidth, height: 22)
+        candidateLabel.frame = NSRect(x: textStart, y: (bounds.height - textHeight) / 2, width: textWidth, height: textHeight)
         detailLabel.frame = NSRect(x: width - detailWidth - 10, y: (bounds.height - 14) / 2,
                                    width: detailWidth, height: 14)
         sourceIndicator.frame = NSRect(x: max(textStart, width - indicatorWidth - 9), y: (bounds.height - 12) / 2,
@@ -141,24 +157,24 @@ final class CandidateRowButton: NSButton {
 
     override func draw(_ dirtyRect: NSRect) {
         if isCurrent {
-            CandidateStyle.selection.setFill()
+            style.selection.setFill()
             let radius: CGFloat = isCompact ? bounds.height / 2 : 8
             let content = NSRect(x: 0, y: 0, width: min(bounds.width, preferredWidth), height: bounds.height)
             let highlight = NSBezierPath(roundedRect: content.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
             highlight.fill()
             if CandidateStyle.usesHighContrast {
-                CandidateStyle.selectionText.setStroke()
+                style.selectionText.setStroke()
                 highlight.lineWidth = 1
                 highlight.stroke()
             }
         }
         if usesBadge, !detailLabel.isHidden {
             let badge = NSBezierPath(roundedRect: detailLabel.frame, xRadius: 4, yRadius: 4)
-            let badgeColor = isCurrent ? CandidateStyle.selectionText : NSColor.labelColor
+            let badgeColor = isCurrent ? style.selectionText : style.text
             badgeColor.withAlphaComponent(CandidateStyle.usesHighContrast ? 0.15 : 0.07).setFill()
             badge.fill()
             if CandidateStyle.usesHighContrast {
-                (isCurrent ? CandidateStyle.selectionText : NSColor.secondaryLabelColor).setStroke()
+                (isCurrent ? style.selectionText : style.secondaryText).setStroke()
                 badge.lineWidth = 0.5
                 badge.stroke()
             }

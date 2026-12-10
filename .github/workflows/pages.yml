@@ -8,6 +8,7 @@ on:
       - scripts/build-website.mjs
       - scripts/check-website.py
       - scripts/check-website-animation.mjs
+      - scripts/check-website-releases.mjs
       - .github/workflows/pages.yml
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - scripts/build-website.mjs
       - scripts/check-website.py
       - scripts/check-website-animation.mjs
+      - scripts/check-website-releases.mjs
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -34,14 +36,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Check animation script
-        run: node --check website/assets/demo.js
+      - name: Check browser scripts
+        run: |
+          node --check website/assets/demo.js
+          node --check website/assets/releases.js
       - name: Generate static pages and validate translations
         run: node scripts/build-website.mjs
-      - name: Check page links and animation behavior
+      - name: Check page links and browser behavior
         run: |
           python3 scripts/check-website.py
           node scripts/check-website-animation.mjs
+          node scripts/check-website-releases.mjs
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v4

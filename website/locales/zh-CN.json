@@ -24,9 +24,9 @@
   "english": "英文",
   "asTyped": "原始输入",
   "demoEditorLabel": "SI 输入演示动画",
-  "demoAccessible": "输入 shi，可看到中文、英文和原始输入。输入 woxiangyaodeploy，展示混合候选“我想要deploy”。输入 SI_build42，展示用回车原样保留标识符。每个例子都是独立的一次组合输入。",
+  "demoAccessible": "候选框以横向条呈现，带数字快捷键和蓝色圆角选中态。向下箭头展开对齐网格，每行从 1 重新编号。候选说明保留语言身份。输入 shi，展示中文、英文候选和末尾的原始输入；输入 woxiangyaodeploy，展示“我想要deploy”。Aa 标记原始输入，按回车原样提交 SI_build42。每个例子都是独立的一次组合输入。",
   "scene1Title": "让语言一起出现。",
-  "scene1Body": "输入 shi，中文匹配、英文补全和原始输入，在同一份候选列表里相遇。",
+  "scene1Body": "输入 shi，中文和英文候选在横向候选条里相遇。展开网格，查看更多候选和原始输入。",
   "scene2Title": "想到哪种，就写哪种。",
   "scene2Body": "输入 woxiangyaodeploy，有限的中英混合解码可以组合出“我想要deploy”。",
   "scene3Title": "每个字符，都算数。",
@@ -102,5 +102,9 @@
   "feature5Title": "常用表达，变成个人短语。",
   "feature5Body": "为常用文字设置自己的输入码，在设置里编辑、导入、导出或删除。个人短语与可选的个人学习相互独立，数据由你在本机管理。",
   "feature6Title": "你的原文，始终可选。",
-  "feature6Body": "大小写、标识符和陌生词，都可以按原样保留。原始输入始终是独立候选，按回车即可原样上屏。"
+  "feature6Body": "大小写、标识符和陌生词，都可以按原样保留。原始输入始终是独立候选，按回车即可原样上屏。",
+  "releaseChecking": "正在获取最新版本…",
+  "releaseCheckFailed": "未能确认最新版本，当前显示保存的发布版本。请刷新重试。",
+  "mixed": "中英混合",
+  "expandHint": "向下箭头展开候选"
 }

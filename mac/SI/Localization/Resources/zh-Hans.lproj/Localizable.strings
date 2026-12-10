@@ -490,3 +490,17 @@
 "Closing bracket" = "右方括号";
 "Smart Punctuation" = "智能标点";
 "Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "常用标点和 Tab 键会确认完整的中文或混合候选。中文结尾使用你设置的标点样式。英文句点和不触发确认的符号仍可编辑。未主动选择的英文补全和未输完的个人输入码不会被确认。";
+"Candidate window" = "候选框";
+"Font" = "字体";
+"Candidate font" = "候选框字体";
+"System font" = "系统字体";
+"Font size" = "字号";
+"Candidate font size" = "候选框字号";
+"Custom candidate colors" = "自定义候选框颜色";
+"Background" = "背景颜色";
+"Text color" = "文字颜色";
+"Selection background" = "选中背景颜色";
+"Selected text" = "选中文字颜色";
+"Changes apply immediately. Default colors follow the color scheme. Missing fonts use the system font." = "更改立即生效。默认颜色跟随外观模式。字体不可用时使用系统字体。";
+"Restore Candidate Defaults" = "恢复候选框默认设置";
+"Candidate appearance preview" = "候选框外观预览";

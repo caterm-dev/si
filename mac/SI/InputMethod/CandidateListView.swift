@@ -15,7 +15,8 @@ final class CandidateListView: NSView {
     let predictionButton = NSButton(title: "", target: nil, action: nil)
     private var predictionHeight: CGFloat { predictionButton.isHidden ? 0 : rowHeight + 6 }
     var onToggleExpansion: (() -> Void)?
-    private let rowHeight = CandidateStyle.rowHeight
+    private var style = CandidateStyle()
+    private var rowHeight: CGFloat { style.rowHeight }
     private var keyboardLine = 0
     private var columnsPerRow = CandidateSelection.pageSize
     private let measurementRow = CandidateRowButton()
@@ -44,6 +45,18 @@ final class CandidateListView: NSView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    func applyStyle(_ style: CandidateStyle) {
+        self.style = style
+        measurementRow.applyStyle(style)
+        rows.forEach { $0.applyStyle(style) }
+        predictionButton.font = style.font
+        predictionButton.contentTintColor = style.text
+        expandButton.contentTintColor = style.secondaryText
+        layer?.cornerRadius = cardRadius
+        needsLayout = true
+        needsDisplay = true
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -102,6 +115,7 @@ final class CandidateListView: NSView {
                     return previous
                 }
                 let row = CandidateRowButton()
+                row.applyStyle(style)
                 row.target = self
                 row.action = #selector(selectRow(_:))
                 addSubview(row)
@@ -161,7 +175,7 @@ final class CandidateListView: NSView {
     }
 
     private var cardRadius: CGFloat {
-        isExpanded || !predictionButton.isHidden ? 12 : CandidateStyle.stripHeight / 2
+        isExpanded || !predictionButton.isHidden ? 12 : (rowHeight + 8) / 2
     }
 
     var preferredSize: NSSize {
@@ -231,28 +245,28 @@ final class CandidateListView: NSView {
                 x += width
             }
         }
-        expandButton.frame = NSRect(x: bounds.width - 32, y: bounds.height - 32,
+        expandButton.frame = NSRect(x: bounds.width - 32, y: bounds.height - rowHeight - 4,
                                    width: 26, height: rowHeight)
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        CandidateStyle.background.setFill()
+        style.background.setFill()
         let radius = cardRadius
         let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
         outline.fill()
-        CandidateStyle.outline.setStroke()
+        style.outline.setStroke()
         outline.lineWidth = 0.5
         outline.stroke()
         if isExpanded, !rows.isEmpty {
-            CandidateStyle.activeRow.setFill()
+            style.activeRow.setFill()
             let line = NSRect(x: 5, y: bounds.height - 4 - rowHeight - CGFloat(keyboardLine) * (rowHeight + 4),
                               width: max(0, bounds.width - 38), height: rowHeight)
             NSBezierPath(roundedRect: line, xRadius: 8, yRadius: 8).fill()
         }
         if !rows.isEmpty {
             let separator = NSBezierPath()
-            separator.move(to: NSPoint(x: bounds.width - 35, y: bounds.height - 26))
-            separator.line(to: NSPoint(x: bounds.width - 35, y: bounds.height - 10))
+            separator.move(to: NSPoint(x: bounds.width - 35, y: bounds.height - rowHeight / 2 - 12))
+            separator.line(to: NSPoint(x: bounds.width - 35, y: bounds.height - rowHeight / 2 + 4))
             separator.lineWidth = 0.5
             separator.stroke()
         }
@@ -266,7 +280,7 @@ final class CandidateListView: NSView {
         separator.move(to: NSPoint(x: 11, y: height))
         separator.line(to: NSPoint(x: bounds.width - 11, y: height))
         separator.lineWidth = 0.5
-        CandidateStyle.outline.setStroke()
+        style.outline.setStroke()
         separator.stroke()
     }
 

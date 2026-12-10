@@ -31,5 +31,6 @@ struct UISettingsPage: View {
                 .labelsHidden()
             }
         }
+        CandidateAppearanceSettings(settings: appearanceSettings)
     }
 }

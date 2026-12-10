@@ -15,10 +15,18 @@ class Page(HTMLParser):
         self.links = []
         self.alternates = {}
         self.lang = None
+        self.release_architectures = []
+        self.release_markers = {key: 0 for key in ('details', 'status', 'download', 'checksum', 'source')}
         self.feed(html)
 
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
+        if 'data-release-architecture' in attrs:
+            self.release_architectures.append(attrs['data-release-architecture'])
+            assert attrs.get('data-checking-label') and attrs.get('data-failed-label'), 'Missing release status translations'
+        for key in self.release_markers:
+            if f'data-release-{key}' in attrs:
+                self.release_markers[key] += 1
         if 'id' in attrs:
             assert attrs['id'] not in self.ids, f"Duplicate ID: {attrs['id']}"
             self.ids.add(attrs['id'])
@@ -40,6 +48,10 @@ for route in ROUTES:
     assert '{{' not in html, f'Unresolved template: {route}'
     pages[route] = Page(html)
     assert pages[route].lang == ('zh-CN' if route.startswith('zh/') else 'en')
+    if route in ('', 'zh/'):
+        assert pages[route].release_architectures == ['arm64', 'x86_64'], 'Missing live platform cards'
+        assert all(count == 2 for count in pages[route].release_markers.values()), 'Missing live release elements'
+        assert any(link.endswith('assets/releases.js') for link in pages[route].links), 'Missing release updater'
 
 for prefix in ('/', '/si/'):
     base = 'https://si.invalid' + prefix

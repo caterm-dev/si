@@ -68,6 +68,14 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                                        prediction: self.aiPrediction.map { $0.candidate.text + $0.suffix },
                                        predictionStatus: self.aiPrediction == nil ? self.aiRowPhase?.message : nil)
         }
+        panel.onCandidateAppearanceChange = { [weak self] in
+            guard let self, !self.candidatePanel.list.isUpdatingCandidates,
+                  let anchor = self.markedTextState.candidateStart else { return }
+            // Refit the existing results without conversion or another host read.
+            self.candidatePanel.fit(selection: &self.selection, at: anchor,
+                                   prediction: self.aiPrediction.map { $0.candidate.text + $0.suffix },
+                                   predictionStatus: self.aiPrediction == nil ? self.aiRowPhase?.message : nil)
+        }
         panel.list.onSelect = { [weak self] id in
             guard let self, self.candidatePanel.ownsPresentation,
                   !self.candidatePanel.list.isUpdatingCandidates, let client = self.client() else { return }

@@ -78,7 +78,9 @@ enum SettingsPage: Hashable {
         case .appLearning: ["Applications", "Manage Applications…", "Enable App Learning", "Accessibility", "Saved App Data", "Clear All App Learning Data…"]
         case .inputHistory: ["Save Input History", "Export Input History…", "Clear Input History…"]
         case .interface: ["Display language", "Follow System", "English", "Chinese (Simplified)",
-                          "Appearance", "Color scheme", "System", "Dark", "Light"]
+                          "Appearance", "Color scheme", "System", "Dark", "Light",
+                          "Candidate window", "Font", "Font size", "Custom candidate colors", "Background",
+                          "Text color", "Selection background", "Selected text", "Restore Candidate Defaults"]
         case .punctuation: ["Default punctuation", "Customize punctuation", "Chinese", "English",
                             "Restore Default Punctuation"] + PunctuationSymbol.allCases.map(\.displayName)
         case .permissions: ["Accessibility", "Screen Recording"]

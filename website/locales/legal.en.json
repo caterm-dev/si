@@ -1,6 +1,6 @@
 {
-  "updatedISO": "2026-12-02",
-  "updated": "December 2, 2026",
+  "updatedISO": "2026-12-10",
+  "updated": "December 10, 2026",
   "privacy": {
     "title": "Privacy policy",
     "description": "How SI handles local typing, input-area memory, optional saved data, and user-initiated AI completion and updates.",
@@ -96,7 +96,7 @@
         "id": "website",
         "title": "9. This website and external services",
         "paragraphs": [
-          "This static website includes no analytics, advertising trackers, cookies, browser storage, remote fonts, or input-upload forms. Its animation uses fixed synthetic examples and does not capture what you type. The website host and download service receive ordinary connection metadata, such as IP address and request information, when serving pages or files; this policy does not promise that those services keep no access logs.",
+          "This static website includes no analytics, advertising trackers, cookies, browser storage, remote fonts, or input-upload forms. Its animation uses fixed synthetic examples and does not capture what you type. The website host and download service receive ordinary connection metadata, such as IP address and request information, when serving pages or files; this policy does not promise that those services keep no access logs. Each time the download page opens, including when restored through browser history, it requests the latest public Apple Silicon and Intel release metadata from downloads.caterm.com without cookies or a referrer. These requests send no typing data.",
           "Links to GitHub, including public feedback, are subject to GitHub’s privacy practices. Share only non-sensitive synthetic examples when reporting an issue."
         ],
         "links": [
