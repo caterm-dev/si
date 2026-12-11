@@ -39,8 +39,13 @@ For bulk additions, use `./scripts/si-lexicon-merge.sh` or
 aliases and counts are preserved; duplicate CSV identities sum before merging.
 Use `lexicon merge --overwrite-weight ...` only to explicitly replace existing
 counts with the CSV totals, including any corpus-derived frequency. Missing
-CSV entries are not deleted. Removing entries or rebuilding historical corpus
-segmentation requires a fresh `lexicon build` and regenerated paired grams. See
+CSV entries are not deleted. Use `si-cli lexicon delete <lexicon.silex> <index>
+<reading> <text> --grams <grams.sigram>` for one exact primary identity and its
+aliases. It remaps surviving IDs and gram rows, drops rows containing that word
+and preserves other counts. Use `--standalone` only without paired grams. Remove
+the CSV row as well to prevent re-import; repeat the same deletion command to
+resume interrupted publication. Bulk removal from CSVs or rebuilding historical
+corpus segmentation requires a fresh `lexicon build` and regenerated paired grams. See
 [vocabulary maintenance](README.md#vocabulary-maintenance).
 Retain source attribution/licenses with the dictionary resources. New external
 sources still require the review below. Private phrases, learning and history

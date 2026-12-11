@@ -24,6 +24,7 @@ Usage:
   si-cli lexicon merge [--overwrite-weight] <lexicon.silex> <index> <csv-or-dir> [<index> <csv-or-dir> ...]
   si-cli lexicon add <lexicon.silex> <index> <reading> <text> <count>
   si-cli lexicon update <lexicon.silex> <index> <reading> <text> <count>
+  si-cli lexicon delete <lexicon.silex> <index> <reading> <text> (--grams <grams.sigram> | --standalone)
   si-cli lexicon export [--language <zh-Hans|en>] <lexicon.silex> <output.csv>
   si-cli lexicon restore <source.csv> <output.silex>
   si-cli lexicon repack <source.silex> <output.silex>
@@ -139,6 +140,25 @@ fn run(args: &[OsString], config: &SiConfig) -> Option<io::Result<()>> {
                     count,
                 )
                 .map(|()| println!("Updated word frequency to {count}.")),
+            )
+        }
+        [scope, action, lexicon, index, reading, text, options @ ..]
+            if scope == "lexicon" && action == "delete" =>
+        {
+            let grams = match options {
+                [flag, path] if flag == "--grams" => Some(Path::new(path)),
+                [flag] if flag == "--standalone" => None,
+                _ => return None,
+            };
+            Some(
+                resources::delete_lexicon_word(
+                    Path::new(lexicon),
+                    grams,
+                    IndexId(number(index)?),
+                    reading.to_str()?.as_bytes(),
+                    text.to_str()?,
+                )
+                .map(|removed| println!("Deleted word; removed {removed} gram rows.")),
             )
         }
         [scope, action, inputs @ ..] if scope == "lexicon" && action == "export" => {

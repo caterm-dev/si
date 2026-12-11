@@ -85,7 +85,15 @@ idempotence, missing-identity and invalid-argument rejection, pending-ingest
 protection and concurrent edits. Single-word `lexicon add` fixtures verify
 appended IDs, preserved entries/aliases/gram bytes, duplicate rejection without
 count changes, invalid arguments, missing snapshots, pending-ingest protection
-and concurrent duplicate/distinct additions. The retired CSV `lexicon add`
+and concurrent duplicate/distinct additions. Single-word `lexicon delete`
+fixtures verify exact primary identity matching, alias removal, preservation
+of other readings/languages/counts, remapping across all four gram orders,
+removal of dependent rows without bridging gaps, explicit standalone mode,
+empty results, invalid/mismatched pair rejection and concurrent deletions.
+The `resources::paragraph_snapshot` unit tests interrupt paired deletion at each
+publication step and verify same-request recovery, pending-edit guards and
+unchanged review sidecars. These are offline checks; no app installation or
+native input-method check is required for the CLI command. The retired CSV `lexicon add`
 syntax and `lexicon import` command are rejected. Bulk `lexicon merge`
 fixtures verify CSV file/directory aggregation, default count preservation,
 explicit absolute-weight overwrite, distinct primary identities, stable

@@ -17,9 +17,13 @@ si_vocab_check="$(mktemp -d)"
 cargo run --locked -p si-cli -- check-resources "$si_vocab_check/main.silex"
 ```
 
-Build a fresh lexicon when removing rows, since incremental imports retain
-entries absent from the input CSVs. Regenerate word grams for the new
-lexicon before packaging the pair.
+Incremental imports retain entries absent from the input CSVs. For one removal,
+delete its CSV row and use `si-cli lexicon delete <lexicon.silex> <index> <reading>
+<text> --grams <grams.sigram>` to update the existing pair without reprocessing
+the corpus. Use `--standalone` only for a lexicon with no paired grams. See
+[single-word deletion](../README.md#vocabulary-maintenance) for identity and
+interruption handling. For bulk removals from CSVs, build a fresh lexicon and
+regenerate word grams for it before packaging the pair.
 
 Keep source terms and notices with any vocabulary contribution. Wanxiang
 imports remove tones and merge tone-collapsed source identities before

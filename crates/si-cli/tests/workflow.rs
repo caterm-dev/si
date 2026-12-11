@@ -2369,6 +2369,401 @@ fn concurrent_lexicon_adds_reject_duplicates_and_preserve_distinct_new_words() -
 }
 
 #[test]
+fn lexicon_delete_removes_one_identity_and_remaps_only_intact_grams() -> io::Result<()> {
+    use si_gram::GramBuilder;
+    use si_lexicon::WordId;
+
+    let scratch = ScratchDirectory::new()?;
+    scratch.write(
+        "snapshot.csv",
+        concat!(
+            "kind,id,text,weight,index,reading,key_hex\n",
+            "word,0,重,7,0,chong,\nword,1,重,3,0,zhong,\n",
+            "word,2,庆,9,0,qing,\nword,3,重,11,1,zhong,\n",
+            "word,4,茶,13,0,cha,\n",
+            "alias,0,,,2,cz,\nalias,1,,,2,zz,\nalias,4,,,2,tea,\n",
+        ),
+    )?;
+    scratch.run(&["lexicon", "restore", "snapshot.csv", "base.silex"])?;
+    let path = scratch.0.join("base.silex");
+    let grams = scratch.0.join("base.sigram");
+    let original = EngineResources::open(&path, None)?;
+    let mut builder = GramBuilder::new();
+    let mut expected = Vec::new();
+    for length in 2..=5 {
+        let kept: Vec<_> = [0, 2, 3, 4, 0][..length]
+            .iter()
+            .copied()
+            .map(WordId)
+            .collect();
+        let dropped: Vec<_> = [0, 1, 2, 3, 4][..length]
+            .iter()
+            .copied()
+            .map(WordId)
+            .collect();
+        let count = u64::MAX - length as u64;
+        builder.add(&kept, count).unwrap();
+        builder.add(&dropped, 10).unwrap();
+        expected.push((kept, count));
+    }
+    let mut model = builder.finish().unwrap();
+    model.bind_lexicon(original.lexicon())?;
+    model.save(&grams)?;
+    scratch.write("base.sigram.review.csv", "unrelated review\n")?;
+    scratch.write("base.sigram.english.csv", "unrelated English review\n")?;
+    let saved = fs::read(&path)?;
+    let saved_grams = fs::read(&grams)?;
+    let alias = scratch
+        .command(&[
+            "lexicon",
+            "delete",
+            "base.silex",
+            "2",
+            "zz",
+            "重",
+            "--grams",
+            "base.sigram",
+        ])
+        .output()?;
+    assert!(!alias.status.success());
+    assert!(String::from_utf8_lossy(&alias.stderr).contains("word identity is absent"));
+    assert_eq!(fs::read(&path)?, saved);
+    assert_eq!(fs::read(&grams)?, saved_grams);
+    let output = scratch.run(&[
+        "lexicon",
+        "delete",
+        "base.silex",
+        "0",
+        "zhong",
+        "重",
+        "--grams",
+        "base.sigram",
+    ])?;
+    assert!(String::from_utf8_lossy(&output.stdout).contains("removed 4 gram rows"));
+    let updated = EngineResources::open(&path, Some(&grams))?;
+    assert_eq!(updated.lexicon().len(), original.lexicon().len() - 1);
+    assert!(
+        updated
+            .lexicon()
+            .find_reading(IndexId(0), b"zhong", "重")
+            .is_none()
+    );
+    let mapped = |id: WordId| WordId(if id.0 > 1 { id.0 - 1 } else { id.0 });
+    for word in original
+        .lexicon()
+        .words()
+        .filter(|word| word.id != WordId(1))
+    {
+        let actual = updated.lexicon().word(mapped(word.id)).unwrap();
+        assert_eq!(
+            (actual.text, actual.reading, actual.count),
+            (word.text, word.reading, word.count)
+        );
+    }
+    let keys: Vec<_> = original
+        .lexicon()
+        .lookup_keys()
+        .filter(|(_, id)| *id != WordId(1))
+        .map(|(key, id)| (key, mapped(id)))
+        .collect();
+    assert_eq!(updated.lexicon().lookup_keys().collect::<Vec<_>>(), keys);
+    assert_eq!(updated.lexicon().exact(IndexId(2), b"zz").count(), 0);
+    assert_eq!(updated.grams().unwrap().sizes(), [1; 4]);
+    for (ids, count) in expected {
+        let ids: Vec<_> = ids.into_iter().map(mapped).collect();
+        assert_eq!(updated.grams().unwrap().count(&ids), Some(count));
+    }
+    // Deletion never replaces corpus review sidecars.
+    assert_eq!(
+        fs::read_to_string(scratch.0.join("base.sigram.review.csv"))?,
+        "unrelated review\n"
+    );
+    assert_eq!(
+        fs::read_to_string(scratch.0.join("base.sigram.english.csv"))?,
+        "unrelated English review\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn lexicon_delete_requires_an_explicit_pair_or_standalone_and_rejects_invalid_edits()
+-> io::Result<()> {
+    let scratch = ScratchDirectory::new()?;
+    scratch.write(
+        "en.csv",
+        "text,reading,weight\nClaude,claude,179\nclaude+,claude,13\n",
+    )?;
+    scratch.run(&["lexicon", "build", "base.silex", "1", "en.csv"])?;
+    scratch.write("tokens.txt", "Claude claude+\n")?;
+    scratch.run(&["corpus", "build", "base.silex", "base.sigram", "tokens.txt"])?;
+    let path = scratch.0.join("base.silex");
+    let grams = scratch.0.join("base.sigram");
+    let saved = fs::read(&path)?;
+    let saved_grams = fs::read(&grams)?;
+    for args in [
+        vec!["lexicon", "delete", "base.silex", "1", "claude", "claude+"],
+        vec![
+            "lexicon",
+            "delete",
+            "base.silex",
+            "1",
+            "claude",
+            "claude+",
+            "--grams",
+        ],
+        vec![
+            "lexicon",
+            "delete",
+            "base.silex",
+            "bad",
+            "claude",
+            "claude+",
+            "--standalone",
+        ],
+        vec![
+            "lexicon",
+            "delete",
+            "base.silex",
+            "0",
+            "claude",
+            "claude+",
+            "--grams",
+            "base.sigram",
+        ],
+        vec![
+            "lexicon",
+            "delete",
+            "base.silex",
+            "1",
+            "",
+            "claude+",
+            "--standalone",
+        ],
+        vec![
+            "lexicon",
+            "delete",
+            "base.silex",
+            "1",
+            "cl",
+            "claude+",
+            "--standalone",
+        ],
+        vec![
+            "lexicon",
+            "delete",
+            "base.silex",
+            "1",
+            "claude",
+            "missing",
+            "--standalone",
+        ],
+        vec![
+            "lexicon",
+            "delete",
+            "base.silex",
+            "1",
+            "claude",
+            "claude+",
+            "--grams",
+            "missing.sigram",
+        ],
+        vec![
+            "lexicon",
+            "delete",
+            "base.silex",
+            "1",
+            "claude",
+            "claude+",
+            "--grams",
+            "base.silex",
+        ],
+        vec![
+            "lexicon",
+            "delete",
+            "missing.silex",
+            "1",
+            "claude",
+            "claude+",
+            "--standalone",
+        ],
+    ] {
+        assert!(
+            !scratch.command(&args).output()?.status.success(),
+            "{args:?}"
+        );
+        assert_eq!(fs::read(&path)?, saved);
+        assert_eq!(fs::read(&grams)?, saved_grams);
+    }
+    assert!(!scratch.0.join("missing.silex").exists());
+    // An otherwise valid gram file from a different word-ID allocation is rejected.
+    scratch.write(
+        "wrong.csv",
+        "text,reading,weight\nother,other,1\nanother,another,2\n",
+    )?;
+    scratch.run(&["lexicon", "build", "wrong.silex", "1", "wrong.csv"])?;
+    scratch.write("wrong.txt", "other another\n")?;
+    scratch.run(&[
+        "corpus",
+        "build",
+        "wrong.silex",
+        "wrong.sigram",
+        "wrong.txt",
+    ])?;
+    let wrong = fs::read(scratch.0.join("wrong.sigram"))?;
+    assert!(
+        !scratch
+            .command(&[
+                "lexicon",
+                "delete",
+                "base.silex",
+                "1",
+                "claude",
+                "claude+",
+                "--grams",
+                "wrong.sigram",
+            ])
+            .output()?
+            .status
+            .success()
+    );
+    assert_eq!(fs::read(&path)?, saved);
+    assert_eq!(fs::read(scratch.0.join("wrong.sigram"))?, wrong);
+    for pending in ["base.silex.ingest-pending", "base.sigram.ingest-pending"] {
+        fs::create_dir(scratch.0.join(pending))?;
+        assert!(
+            !scratch
+                .command(&[
+                    "lexicon",
+                    "delete",
+                    "base.silex",
+                    "1",
+                    "claude",
+                    "claude+",
+                    "--grams",
+                    "base.sigram",
+                ])
+                .output()?
+                .status
+                .success()
+        );
+        assert_eq!(fs::read(&path)?, saved);
+        assert_eq!(fs::read(&grams)?, saved_grams);
+        fs::remove_dir(scratch.0.join(pending))?;
+    }
+    // Explicit standalone deletion is useful for lexicons without a gram model.
+    scratch.run(&["lexicon", "build", "standalone.silex", "1", "en.csv"])?;
+    scratch.run(&[
+        "lexicon",
+        "delete",
+        "standalone.silex",
+        "1",
+        "claude",
+        "claude+",
+        "--standalone",
+    ])?;
+    let standalone = scratch.0.join("standalone.silex");
+    let updated = EngineResources::open(&standalone, None)?;
+    assert!(updated.lexicon().find_word("claude+").is_none());
+    assert!(updated.lexicon().find_word("Claude").is_some());
+    scratch.run(&[
+        "lexicon",
+        "delete",
+        "standalone.silex",
+        "1",
+        "claude",
+        "Claude",
+        "--standalone",
+    ])?;
+    assert!(
+        EngineResources::open(&standalone, None)?
+            .lexicon()
+            .is_empty()
+    );
+    let saved = fs::read(&standalone)?;
+    assert!(
+        !scratch
+            .command(&[
+                "lexicon",
+                "delete",
+                "standalone.silex",
+                "1",
+                "claude",
+                "Claude",
+                "--standalone"
+            ])
+            .output()?
+            .status
+            .success()
+    );
+    assert_eq!(fs::read(&standalone)?, saved);
+    Ok(())
+}
+
+#[test]
+fn simultaneous_lexicon_deletions_preserve_a_valid_pair() -> io::Result<()> {
+    let scratch = ScratchDirectory::new()?;
+    scratch.write(
+        "en.csv",
+        "text,reading,weight\nalpha,alpha,1\nbeta,beta,2\ngamma,gamma,3\n",
+    )?;
+    scratch.run(&["lexicon", "build", "base.silex", "1", "en.csv"])?;
+    scratch.write("tokens.txt", "alpha beta gamma\n")?;
+    scratch.run(&["corpus", "build", "base.silex", "base.sigram", "tokens.txt"])?;
+    let mut first = scratch
+        .command(&[
+            "lexicon",
+            "delete",
+            "base.silex",
+            "1",
+            "alpha",
+            "alpha",
+            "--grams",
+            "base.sigram",
+        ])
+        .stdout(Stdio::null())
+        .spawn()?;
+    let mut second = scratch
+        .command(&[
+            "lexicon",
+            "delete",
+            "base.silex",
+            "1",
+            "beta",
+            "beta",
+            "--grams",
+            "base.sigram",
+        ])
+        .stdout(Stdio::null())
+        .spawn()?;
+    assert!(first.wait()?.success());
+    assert!(second.wait()?.success());
+    let resources = EngineResources::open(
+        &scratch.0.join("base.silex"),
+        Some(&scratch.0.join("base.sigram")),
+    )?;
+    assert_eq!(resources.lexicon().len(), 1);
+    assert!(resources.lexicon().find_word("gamma").is_some());
+    assert_eq!(resources.grams().unwrap().sizes(), [0; 4]);
+    scratch.run(&[
+        "lexicon",
+        "delete",
+        "base.silex",
+        "1",
+        "gamma",
+        "gamma",
+        "--grams",
+        "base.sigram",
+    ])?;
+    let empty = EngineResources::open(
+        &scratch.0.join("base.silex"),
+        Some(&scratch.0.join("base.sigram")),
+    )?;
+    assert!(empty.lexicon().is_empty());
+    assert_eq!(empty.grams().unwrap().sizes(), [0; 4]);
+    Ok(())
+}
+
+#[test]
 fn lexicon_update_sets_only_one_existing_primary_identity_and_keeps_grams() -> io::Result<()> {
     let scratch = ScratchDirectory::new()?;
     scratch.write(

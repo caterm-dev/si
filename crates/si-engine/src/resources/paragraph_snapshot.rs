@@ -15,6 +15,7 @@ const STAGED_GRAMS: &str = "words.sigram";
 const STAGED_REVIEW: &str = "review.csv";
 const STAGED_ENGLISH: &str = "english.csv";
 const PARTNER: &str = "partner";
+const DELETION: &str = "delete-word-v1";
 
 pub(super) struct Paths {
     pub(super) lexicon: PathBuf,
@@ -85,10 +86,7 @@ impl Paths {
         report: &ParagraphImport,
         sources: &[PathBuf],
     ) -> io::Result<()> {
-        let lexicon_stage = StagingDirectory::new(&self.lexicon)?;
-        let grams_stage = StagingDirectory::new(&self.grams)?;
-        lexicon.save(lexicon_stage.0.join(STAGED_LEXICON))?;
-        grams.save(grams_stage.0.join(STAGED_GRAMS))?;
+        let (lexicon_stage, grams_stage) = self.stage_pair(lexicon, grams)?;
         let english_rows = review.save_english(&grams_stage.0.join(STAGED_ENGLISH))?;
         let rows = review.save(lexicon, &grams_stage.0.join(STAGED_REVIEW))?;
         write_synced(
@@ -96,18 +94,91 @@ impl Paths {
             &encode_report(report, rows, english_rows),
         )?;
         write_synced(&lexicon_stage.0.join("sources"), &encode_sources(sources)?)?;
+        self.commit(lexicon_stage, grams_stage)
+    }
+
+    fn stage_pair(
+        &self,
+        lexicon: &mut Lexicon,
+        grams: &GramModel,
+    ) -> io::Result<(StagingDirectory, StagingDirectory)> {
+        let lexicon_stage = StagingDirectory::new(&self.lexicon)?;
+        let grams_stage = StagingDirectory::new(&self.grams)?;
+        lexicon.save(lexicon_stage.0.join(STAGED_LEXICON))?;
+        grams.save(grams_stage.0.join(STAGED_GRAMS))?;
         for (stage, partner) in [(&lexicon_stage, &self.grams), (&grams_stage, &self.lexicon)] {
             write_synced(
                 &stage.0.join(PARTNER),
                 partner.as_os_str().as_encoded_bytes(),
             )?;
         }
+        Ok((lexicon_stage, grams_stage))
+    }
+
+    fn commit(
+        &self,
+        lexicon_stage: StagingDirectory,
+        grams_stage: StagingDirectory,
+    ) -> io::Result<()> {
         // Publishing the lexicon record commits both stages for recovery.
         fs::rename(&grams_stage.0, pending_path(&self.grams))?;
         fs::rename(&lexicon_stage.0, pending_path(&self.lexicon))
     }
 
-    pub(super) fn recover(&self, sources: &[PathBuf]) -> io::Result<Option<ParagraphImport>> {
+    pub(super) fn save_deletion(
+        &self,
+        lexicon: &mut Lexicon,
+        grams: &GramModel,
+        request: &[u8],
+        removed: usize,
+    ) -> io::Result<usize> {
+        self.prepare_deletion(lexicon, grams, request, removed)?;
+        self.recover_deletion(request)?
+            .ok_or_else(|| io::Error::other("prepared word deletion disappeared"))
+    }
+
+    fn prepare_deletion(
+        &self,
+        lexicon: &mut Lexicon,
+        grams: &GramModel,
+        request: &[u8],
+        removed: usize,
+    ) -> io::Result<()> {
+        let (lexicon_stage, grams_stage) = self.stage_pair(lexicon, grams)?;
+        let mut record = (removed as u64).to_le_bytes().to_vec();
+        record.extend_from_slice(request);
+        write_synced(&lexicon_stage.0.join(DELETION), &record)?;
+        write_synced(&grams_stage.0.join(DELETION), &record)?;
+        self.commit(lexicon_stage, grams_stage)
+    }
+
+    pub(super) fn recover_deletion(&self, request: &[u8]) -> io::Result<Option<usize>> {
+        let Some(grams_ready) = self.pending_stages()? else {
+            return Ok(None);
+        };
+        let record = match fs::read(pending_path(&self.lexicon).join(DELETION)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(io::Error::other(
+                    "resume the pending corpus ingest before deleting a word",
+                ));
+            }
+            result => result?,
+        };
+        let (removed, pending_request) = record
+            .split_at_checked(8)
+            .ok_or_else(|| io::Error::other("invalid pending word deletion"))?;
+        if pending_request != request {
+            return Err(io::Error::other(
+                "resume the pending word deletion with its original identity before editing another word",
+            ));
+        }
+        let removed = usize::try_from(u64::from_le_bytes(removed.try_into().unwrap()))
+            .map_err(io::Error::other)?;
+        self.publish_pair(grams_ready, &[])?;
+        Ok(Some(removed))
+    }
+
+    fn pending_stages(&self) -> io::Result<Option<bool>> {
         let lexicon_pending = pending_path(&self.lexicon);
         let grams_pending = pending_path(&self.grams);
         let lexicon_ready = pending_for(&lexicon_pending, &self.grams)?;
@@ -118,6 +189,19 @@ impl Paths {
                 clear_pending(&grams_pending)?;
             }
             return Ok(None);
+        }
+        Ok(Some(grams_ready))
+    }
+
+    pub(super) fn recover(&self, sources: &[PathBuf]) -> io::Result<Option<ParagraphImport>> {
+        let Some(grams_ready) = self.pending_stages()? else {
+            return Ok(None);
+        };
+        let lexicon_pending = pending_path(&self.lexicon);
+        if lexicon_pending.join(DELETION).exists() {
+            return Err(io::Error::other(
+                "resume the pending word deletion with lexicon delete before importing a corpus",
+            ));
         }
         if fs::read(lexicon_pending.join("sources"))? != encode_sources(sources)? {
             return Err(io::Error::other(
@@ -130,28 +214,44 @@ impl Paths {
             &self.review,
             &self.english,
         )?;
+        let extra = [
+            (STAGED_REVIEW, self.review.as_path()),
+            (STAGED_ENGLISH, self.english.as_path()),
+        ];
+        self.publish_pair(
+            grams_ready,
+            &extra[..if report.english_review.is_some() {
+                2
+            } else {
+                1
+            }],
+        )?;
+        Ok(Some(report))
+    }
+
+    fn publish_pair(&self, grams_ready: bool, extra: &[(&str, &Path)]) -> io::Result<()> {
+        let lexicon_pending = pending_path(&self.lexicon);
+        let grams_pending = pending_path(&self.grams);
         let staged_lexicon = lexicon_pending.join(STAGED_LEXICON);
         if grams_ready {
-            let updates = [
-                (staged_lexicon, &self.lexicon),
-                (grams_pending.join(STAGED_GRAMS), &self.grams),
-                (grams_pending.join(STAGED_REVIEW), &self.review),
-                (grams_pending.join(STAGED_ENGLISH), &self.english),
+            let mut updates = vec![
+                (staged_lexicon, self.lexicon.as_path()),
+                (grams_pending.join(STAGED_GRAMS), self.grams.as_path()),
             ];
-            let count = if report.english_review.is_some() {
-                4
-            } else {
-                3
-            };
-            let updates = &updates[..count];
-            let mut ready = [false; 4];
-            for ((source, destination), ready) in updates.iter().zip(&mut ready) {
-                *ready = snapshot_exists(source)?;
-                if !*ready && !snapshot_exists(destination)? {
+            updates.extend(
+                extra
+                    .iter()
+                    .map(|(name, path)| (grams_pending.join(name), *path)),
+            );
+            let mut ready = Vec::with_capacity(updates.len());
+            for (source, destination) in &updates {
+                let exists = snapshot_exists(source)?;
+                if !exists && !snapshot_exists(destination)? {
                     return Err(io::Error::other(
-                        "pending corpus import is missing a snapshot",
+                        "pending snapshot edit is missing a snapshot",
                     ));
                 }
+                ready.push(exists);
             }
             for ((source, destination), ready) in updates.iter().zip(ready) {
                 if ready {
@@ -162,15 +262,14 @@ impl Paths {
         } else if snapshot_exists(&staged_lexicon)?
             || !snapshot_exists(&self.lexicon)?
             || !snapshot_exists(&self.grams)?
-            || !snapshot_exists(&self.review)?
-            || (report.english_review.is_some() && !snapshot_exists(&self.english)?)
+            || extra.iter().any(|(_, path)| !path.is_file())
         {
             return Err(io::Error::other(
-                "pending corpus import is missing its gram stage",
+                "pending snapshot edit is missing its gram stage",
             ));
         }
         clear_pending(&lexicon_pending)?;
-        Ok(Some(report))
+        Ok(())
     }
 }
 
@@ -249,7 +348,11 @@ pub(super) fn check_no_pending_ingest(path: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
         Ok(_) => Err(io::Error::other(
-            "resume the pending corpus ingest before editing this snapshot",
+            if pending_path(path).join(DELETION).exists() {
+                "resume the pending word deletion with lexicon delete before editing this snapshot"
+            } else {
+                "resume the pending corpus ingest before editing this snapshot"
+            },
         )),
     }
 }
@@ -431,6 +534,109 @@ mod tests {
         assert!(paths.recover(&[scratch.0.join("source.txt")])?.is_none());
         assert!(!pending.exists());
         assert!(!paths.grams.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn interrupted_deletion_resumes_only_the_same_identity_and_preserves_review_files()
+    -> io::Result<()> {
+        use crate::resources::{add_lexicon_word, delete_lexicon_word};
+        use si_lexicon::WordId;
+
+        let scratch = StagingDirectory::new(&std::env::temp_dir().join("si-delete-test"))?;
+        for phase in 0..=3 {
+            let paths = Paths::new(
+                &scratch.0.join(format!("lexicons/main-{phase}.silex")),
+                &scratch.0.join(format!("grams/main-{phase}.sigram")),
+            )?;
+            let mut lexicon = Lexicon::new();
+            let alpha = lexicon
+                .add_reading(IndexId(1), b"alpha", "alpha", 1)
+                .unwrap();
+            let beta = lexicon.add_reading(IndexId(1), b"beta", "beta", 2).unwrap();
+            let gamma = lexicon
+                .add_reading(IndexId(1), b"gamma", "gamma", 3)
+                .unwrap();
+            lexicon.save(&paths.lexicon)?;
+            let mut builder = GramBuilder::new();
+            builder.add(&[alpha, beta], 5).unwrap();
+            builder.add(&[alpha, gamma], 7).unwrap();
+            let mut model = builder.finish().unwrap();
+            model.bind_lexicon(&lexicon)?;
+            model.save(&paths.grams)?;
+            fs::write(&paths.review, b"review retained")?;
+            fs::write(&paths.english, b"English retained")?;
+            lexicon.retain(|word| word.id != beta).unwrap();
+            let mut builder = GramBuilder::new();
+            builder.add(&[WordId(0), WordId(1)], 7).unwrap();
+            let mut model = builder.finish().unwrap();
+            model.bind_lexicon(&lexicon)?;
+            let mut request = 1u32.to_le_bytes().to_vec();
+            request.extend_from_slice(&4u64.to_le_bytes());
+            request.extend_from_slice(b"betabeta");
+            paths.prepare_deletion(&mut lexicon, &model, &request, 1)?;
+            let lexicon_pending = pending_path(&paths.lexicon);
+            let grams_pending = pending_path(&paths.grams);
+            for (source, destination) in [
+                (lexicon_pending.join(STAGED_LEXICON), &paths.lexicon),
+                (grams_pending.join(STAGED_GRAMS), &paths.grams),
+            ]
+            .into_iter()
+            .take(phase)
+            {
+                fs::rename(source, destination)?;
+            }
+            if phase == 3 {
+                clear_pending(&grams_pending)?;
+            }
+            let before = fs::read(&paths.lexicon)?;
+            let grams_before = fs::read(&paths.grams)?;
+            assert!(EngineResources::open(&paths.lexicon, Some(&paths.grams)).is_err());
+            let other = delete_lexicon_word(
+                &paths.lexicon,
+                Some(&paths.grams),
+                IndexId(1),
+                b"alpha",
+                "alpha",
+            )
+            .unwrap_err();
+            assert!(other.to_string().contains("original identity"));
+            let blocked =
+                add_lexicon_word(&paths.lexicon, IndexId(1), b"delta", "delta", 1).unwrap_err();
+            assert!(blocked.to_string().contains("pending word deletion"));
+            assert!(
+                paths
+                    .recover(&[])
+                    .unwrap_err()
+                    .to_string()
+                    .contains("lexicon delete")
+            );
+            assert_eq!(fs::read(&paths.lexicon)?, before);
+            assert_eq!(fs::read(&paths.grams)?, grams_before);
+            // No corpus or original lexical input is needed to finish the prepared edit.
+            assert_eq!(
+                delete_lexicon_word(
+                    &paths.lexicon,
+                    Some(&paths.grams),
+                    IndexId(1),
+                    b"beta",
+                    "beta"
+                )?,
+                1
+            );
+            assert!(!lexicon_pending.exists());
+            assert!(!grams_pending.exists());
+            let saved = EngineResources::open(&paths.lexicon, Some(&paths.grams))?;
+            assert_eq!(saved.lexicon().len(), 2);
+            assert!(saved.lexicon().find_word("beta").is_none());
+            assert_eq!(saved.lexicon().word(WordId(1)).unwrap().text, "gamma");
+            assert_eq!(
+                saved.grams().unwrap().count(&[WordId(0), WordId(1)]),
+                Some(7)
+            );
+            assert_eq!(fs::read(&paths.review)?, b"review retained");
+            assert_eq!(fs::read(&paths.english)?, b"English retained");
+        }
         Ok(())
     }
 

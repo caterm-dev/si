@@ -608,8 +608,8 @@ token or a line boundary. The pre-tokenized import increments gram counts.
 
 Builds require a new destination and sum repeated identities across the
 supplied CSV sources. Bulk `lexicon merge` appends new identities while retaining
-existing IDs and paired grams. Removing entries or recomputing historical
-segmentation requires a fresh build and regenerated paired grams.
+existing IDs and paired grams. Bulk removal by rebuilding from CSVs or
+recomputing historical segmentation requires a fresh build and regenerated paired grams.
 Corpus add continues to accumulate gram counts. Keep source
 CSVs and tokenized corpora separately for reproducibility. A sidecar lock
 serializes writes to each destination, and binary snapshots are atomically
@@ -641,6 +641,28 @@ a missing snapshot or pending paragraph publication also fails without changing
 the snapshot. The new identity receives the next word ID, preserving existing
 entries, aliases and paired grams. Publication is atomic. Source CSVs remain
 unchanged, and loaded engines must be recreated to observe the addition.
+
+`lexicon delete <lexicon.silex> <index> <reading> <text> --grams <grams.sigram>`
+uses `resources::delete_lexicon_word` to remove one exact primary identity and
+all its aliases. `Lexicon::retain` preserves surviving relative order, exact
+text/readings, counts and aliases, returning the old-to-new ID mapping. The
+resource layer remaps all two- through five-word rows and drops any row containing
+the deleted ID, without joining tokens across that deletion. Other row counts
+are unchanged, and the new gram snapshot is bound to the retained lexicon.
+Mismatched pairs, surface-character discovery grams and missing identities fail
+before publication. The CLI requires either `--grams <path>` or an explicit
+`--standalone` for lexicons with no gram pairing; standalone deletion atomically
+replaces only the lexicon and also remaps IDs.
+
+Paired deletion locks both paths in sorted order and shares corpus ingestion's
+staged pair publication. A versioned deletion record identifies the exact
+request and removed-row count; it leaves corpus review sidecars untouched.
+Retrying the same command completes an interrupted committed publication.
+Different identities, standalone edits and corpus ingestion cannot overwrite
+the pending edit. Resource opening rejects pending publication. Publication
+uses separate file renames with recovery; resource maintenance is offline,
+and loaded engines retain their immutable snapshots.
+Source CSVs remain unchanged, so maintainers must remove their row too.
 
 `lexicon merge [--overwrite-weight] <lexicon.silex> <index> <csv-or-dir> ...`
 uses `resources::merge_lexicon` to merge one validated batch into an existing

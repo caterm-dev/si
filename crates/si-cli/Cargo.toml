@@ -9,3 +9,7 @@ publish = false
 
 [dependencies]
 si-engine = { path = "../si-engine" }
+
+[dev-dependencies]
+si-gram = { path = "../si-gram" }
+si-lexicon = { path = "../si-lexicon" }

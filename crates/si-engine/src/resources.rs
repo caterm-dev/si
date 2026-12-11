@@ -4,6 +4,7 @@ mod csv_output;
 mod engine_config;
 mod learn;
 mod learning_config;
+mod lexicon_delete;
 mod paragraph;
 mod paragraph_review;
 mod paragraph_snapshot;
@@ -29,6 +30,7 @@ pub use engine_config::{
     RerankerConfig, SpellingScoringConfig, StatisticalScoringConfig,
 };
 pub use learning_config::{AppLearningConfig, LearningConfig, SiConfig};
+pub use lexicon_delete::delete_lexicon_word;
 pub use progress::CorpusProgress;
 use progress::ProgressReporter;
 pub use pruning::{ModelPruning, prune_model_to_bytes};
@@ -41,6 +43,10 @@ pub struct EngineResources {
 
 impl EngineResources {
     pub fn open(lexicon: &Path, grams: Option<&Path>) -> io::Result<Self> {
+        paragraph_snapshot::check_no_pending_ingest(lexicon)?;
+        if let Some(grams) = grams {
+            paragraph_snapshot::check_no_pending_ingest(grams)?;
+        }
         let lexicon = Lexicon::open(lexicon)?;
         let grams = grams
             .map(|path| open_compatible_grams(path, &lexicon))

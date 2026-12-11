@@ -305,6 +305,23 @@ It assigns a new word ID while preserving existing entries and paired grams.
 An existing index/reading/text identity fails without changing its count.
 Both commands require an existing snapshot and leave source CSVs unchanged.
 
+To delete one existing primary identity and its lookup aliases, supply the paired
+word-gram file. This remaps surviving IDs and gram rows without reprocessing the
+corpus; rows containing the deleted word are removed, and other counts remain
+unchanged:
+
+```sh
+cargo run --release --locked -p si-cli -- lexicon delete Data/Engine/main.silex 1 claude 'claude+' --grams Data/Engine/words.sigram
+```
+
+Use `--standalone` instead of `--grams <path>` only for a lexicon with no paired
+grams. One of these options is required. Deletion matches the exact primary
+index, reading and output text, so other readings or language identities remain.
+Remove the source CSV row too, or a later merge/build can add it again. An
+interrupted paired deletion resumes by repeating the same command; finish it
+before using the resources or performing other edits. Already loaded engines
+retain their previous snapshot until recreated.
+
 To merge CSVs in bulk into an existing snapshot, use
 `si-cli lexicon merge [--overwrite-weight] <lexicon.silex> <index> <csv-or-dir> ...`.
 Existing identities retain their IDs, aliases and counts by default, including
@@ -332,7 +349,8 @@ to reflect the updated vocabulary. The former CSV form of `lexicon add` and
 counts from the supplied sources; it does not retain offline frequency edits
 unless they are reflected in those sources. Rebuild/reinstall the app
 to package an offline snapshot change; already loaded engines do not reload it.
-To remove entries, build a fresh lexicon at a new path and regenerate its
+Use `lexicon delete` above for individual removals. To rebuild from a reduced
+CSV vocabulary in bulk, build a fresh lexicon at a new path and regenerate its
 paired word grams from the selected corpus before using them in the app.
 
 ## Manual prefix confirmation
@@ -722,6 +740,7 @@ cargo run --release --locked -p si-cli -- lexicon build .build/si-data/user.sile
 cargo run --release --locked -p si-cli -- lexicon merge Data/Engine/main.silex 0 Data/Chinese 1 Data/English
 cargo run --release --locked -p si-cli -- lexicon update Data/Engine/main.silex 0 ba 把 120000000
 cargo run --release --locked -p si-cli -- lexicon add Data/Engine/main.silex 0 "shi'li'ci" 示例词 1000
+cargo run --release --locked -p si-cli -- lexicon delete Data/Engine/main.silex 0 "shi'li'ci" 示例词 --grams Data/Engine/words.sigram
 cargo run --release --locked -p si-cli -- corpus build Data/Engine/main.silex Data/Engine/words.sigram /path/to/tokenized.txt
 cargo run --release --locked -p si-cli -- corpus add Data/Engine/main.silex Data/Engine/words.sigram /path/to/new-tokenized.txt
 ```

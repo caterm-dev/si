@@ -41,8 +41,14 @@ Chinese and English CSVs into the existing lexicon without changing old IDs,
 counts or gram bytes. Pass `--overwrite-weight` only to explicitly replace
 existing counts with the summed CSV weights. Entries missing from the CSVs
 remain available. New words do not gain historical gram observations.
-Generate a fresh lexicon at a temporary path when removing entries, regenerate
-its word grams, then replace and validate the pair together. Incremental imports
+Use `si-cli lexicon delete main.silex <index> <reading> <text> --grams words.sigram`
+for one exact primary identity and its aliases; run it with the full resource
+paths from the repository root. It removes dependent gram rows and remaps the
+surviving IDs and grams without reprocessing the corpus or changing other counts.
+Remove the corresponding CSV row too. Retry the same command after an interrupted
+publication. `--standalone` is only for lexicons with no paired grams.
+For bulk removals from CSVs, generate a fresh lexicon at a temporary path,
+regenerate its word grams, then replace and validate the pair together. Incremental imports
 preserve existing word IDs. Generated exports, review CSVs and lock files remain ignored.
 Local user dictionaries and profiles belong in ignored paths such as
 `.build/si-data/`.
