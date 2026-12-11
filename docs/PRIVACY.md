@@ -1,6 +1,6 @@
 # Personal data and privacy
 
-SI processes ordinary input locally, with no analytics or raw-keystroke logging. Independently opted-in Input History can retain each SI submission locally. Network features are user-initiated software updates and separately opted-in AI completion.
+SI processes ordinary input locally, with no analytics or raw-keystroke logging. Independently opted-in Input History can retain each SI submission locally. Network requests are limited to user-initiated software updates.
 
 ## Local candidate ranking
 
@@ -12,8 +12,7 @@ sentence for its local word-gram score. Secure input and direct input skip this
 read. Unsupported clients fall back to ranking without field text. This read
 requires no additional system permission. The text and score adjustment stay in
 memory for conversion and are never logged, saved, sent to a service or used as
-training data by this path. AI Completion has separate
-triggers and data flows described below.
+training data by this path.
 
 On Space, number or mouse confirmation, SI may also request at most four UTF-16
 units before the marked spelling to separate Chinese and English at the insertion
@@ -48,23 +47,13 @@ Up to 1,000 overrides are retained without age expiry, evicting the least recent
 
 ## Experimental permissions
 
-**Experimental Permissions** provides separate buttons for the Accessibility and Screen Recording panes in macOS Privacy & Security. The floating panel offers the running SI bundle for the user to drag into the system permission list. The operating system handles grants and revocation. These grants are independent of input languages, Personal Learning, Input History and AI completion consent. Startup and typing never prompt for permission.
+**Experimental Permissions** provides a button for the Accessibility pane in macOS Privacy & Security. The floating panel offers the running SI bundle for the user to drag into the system permission list. The operating system handles grants and revocation. This grant is independent of input languages, Personal Learning and Input History consent. Startup and typing never prompt for permission.
 
 PermissionFlow uses the System Settings window position to place its floating panel. The permission entry points do not inspect focused controls, read field values or URLs, capture images or perform OCR. System permission alone does not enable network transfer, Input Monitoring, global event taps or retained input data.
 
 ## Debug AX export
 
-Debug builds expose **Export Current App AX Data…** only in SI’s input menu. This explicit action exports the foreground app’s exposed AX attributes to an owner-only local JSON under `SI/AXExports` in Application Support and reveals the file in Finder. The file may contain raw app/terminal text, titles, paths, URLs and control metadata. Secure/protected nodes and unknown protection states are redacted, but ordinary private text is not removed. Review the file before sharing. Files have no automatic expiry; delete them in Finder when no longer needed. Export is independent of learning/history/AI switches, does not train models or upload anything, and requires existing Accessibility trust without prompting. Release builds exclude the exporter and its menu action.
-
-## AI completion
-
-**Enable AI Completion** defaults to off. Enabling it authorizes manual requests in all apps where SI conversion is active; there is no AI app allowlist. Existing AX completion consent is reset for this screenshot-based feature. Screen Recording authorization is required. On a plain Tab during composition, SI can send current spelling, a whole candidate, available verified IMK text within 1,024 UTF-16 units of each side, and a screenshot of only the current input app's foreground window. A second Tab or click accepts the displayed result. Ordinary typing never starts AI work.
-
-Screenshots may include private messages and other content elsewhere in that window. SI checks secure event input, direct input, client, foreground app and window boundaries around capture and delayed work. Secure event input cannot identify every sensitive field. The AI path collects no AX tree or clipboard content. macOS permission alone never enables AI requests; the AI switch and explicit Tab are both required.
-
-SI keeps screenshot bytes and context transient. Claude Code receives an in-memory base64 image via stdin. OpenAI receives an HTTPS image data URL with `store: false`. Codex requires an owner-only temporary PNG, removed after normal completion or cancellation; forced termination or cleanup failure can leave it in the OS temporary directory. The selected provider applies its own network and retention policies. CLI session persistence is disabled. API keys are stored in Keychain and can be removed in Settings.
-
-Edits and app/window changes invalidate suggestions. Provider, path and key changes disable completion until re-enabled. If Input History is independently enabled, accepted submissions can be retained locally; screenshots and context are not stored in Input History. Accepting a suggestion does not trigger learning.
+Debug builds expose **Export Current App AX Data…** only in SI’s input menu. This explicit action exports the foreground app’s exposed AX attributes to an owner-only local JSON under `SI/AXExports` in Application Support and reveals the file in Finder. The file may contain raw app/terminal text, titles, paths, URLs and control metadata. Secure/protected nodes and unknown protection states are redacted, but ordinary private text is not removed. Review the file before sharing. Files have no automatic expiry; delete them in Finder when no longer needed. Export is independent of learning and history switches, does not train models or upload anything, and requires existing Accessibility trust without prompting. Release builds exclude the exporter and its menu action.
 
 ## App Learning
 

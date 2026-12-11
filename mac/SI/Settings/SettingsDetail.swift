@@ -12,8 +12,6 @@ struct SettingsDetail: View {
         switch page {
         case .typing:
             TypingSettingsPage(settings: settings)
-        case .aiCompletion:
-            AICompletionSettingsPage()
         case .phrases:
             UserDictionarySection(dictionary: sentenceLearning)
         case .learning:

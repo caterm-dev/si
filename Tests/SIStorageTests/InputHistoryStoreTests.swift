@@ -7,7 +7,8 @@ import SICore
 struct InputHistoryStoreTests {
     private let oldDate = Date(timeIntervalSince1970: 946_684_800)
 
-    @Test func repeatedSubmissionsRetainExactBytesAndRetryIsIdempotent() async throws {
+    @Test(arguments: [CommitReason.explicitSelection, .automaticConfirmation, .aiCompletion])
+    func repeatedSubmissionsRetainExactBytesAndRetryIsIdempotent(reason: CommitReason) async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "history.sqlite3")
@@ -15,9 +16,9 @@ struct InputHistoryStoreTests {
         let source = "LÜ'SE' e\u{301}\u{0}"
         let output = "绿色 e\u{301}\u{0} end "
         let first = InputHistoryEntry(createdAt: oldDate, input: source, text: output,
-                                      language: .simplifiedChinese, isMixed: true, reason: .explicitSelection)
+                                      language: .simplifiedChinese, isMixed: true, reason: reason)
         let repeated = InputHistoryEntry(createdAt: oldDate, input: source, text: output,
-                                         language: .simplifiedChinese, isMixed: true, reason: .explicitSelection)
+                                         language: .simplifiedChinese, isMixed: true, reason: reason)
         try await store.append([first, repeated])
         try await store.append([first])
         let restarted = InputHistoryStore(url: url)
@@ -26,7 +27,7 @@ struct InputHistoryStoreTests {
         let restored = try #require(page.entries.last)
         #expect(restored.input.utf8.elementsEqual(source.utf8))
         #expect(restored.text.utf8.elementsEqual(output.utf8))
-        #expect(restored.createdAt == oldDate && restored.isMixed && restored.reason == .explicitSelection)
+        #expect(restored.createdAt == oldDate && restored.isMixed && restored.reason == reason)
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
         let directoryAttributes = try FileManager.default.attributesOfItem(atPath: directory.path)

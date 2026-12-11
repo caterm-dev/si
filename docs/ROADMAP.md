@@ -69,9 +69,7 @@ and [bridge checks](TESTING.md#automated-checks).
 - [x] Editable composition symbols with confirmation safeguards and no-learning delimiter commits; General Settings offers default/per-key Chinese or English punctuation, initially Chinese comma/period and English elsewhere. Punctuation candidates remain library-only.
 - [ ] Real-host verification of punctuation, numbers, URLs, identifiers, and code entry.
 - [x] Opt-in direct key passthrough by client application, with searchable application discovery and persistent app rules.
-- [x] Separate explicit Accessibility/Screen Recording permission actions for future experiments, without changing input behavior.
-- [x] Add manually requested AI completion with bounded IMK field text, a current-window screenshot, a separate candidate row and a second Tab for acceptance.
-- [ ] Verify AI completion with the three live backends, native hosts, and VoiceOver.
+- [x] An explicit Accessibility permission action for independently enabled features, without changing input behavior.
 - [ ] Native experimental permission dialogs/revocation and Settings keyboard/VoiceOver verification.
 - [x] Default-off AX input-area Direct Input memory using composite control identities, with existing app-wide overrides and explicit clear.
 - [ ] Native AX identity coverage, first-key routing, input-area persistence and Settings accessibility verification.
@@ -102,7 +100,7 @@ and [bridge checks](TESTING.md#automated-checks).
 - [x] User phrase dictionary with explicit editing, import/export, and retention controls.
 - [x] Personal phrase nodes inside longer compositions with fanout/output bounds and learning exclusion.
 
-Ordinary conversion is local. Optional AI Completion has its own consent and an explicit Tab trigger. See the [privacy policy](PRIVACY.md#ai-completion).
+Conversion is local. See the [privacy policy](PRIVACY.md).
 
 ## Offline model experiments
 

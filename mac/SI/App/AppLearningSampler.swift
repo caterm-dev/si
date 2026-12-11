@@ -50,7 +50,7 @@ final class AppLearningSampler {
               let bundle = context.bundle, settings.canSample(in: bundle),
               let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == bundle,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier, !IsSecureEventInputEnabled(),
-              let window = AICompletionScreenshot.frontWindow(pid: app.processIdentifier) else { return }
+              let window = AppLearningWindow.frontWindow(pid: app.processIdentifier) else { return }
         let epoch = context.generation
         let pid = app.processIdentifier
         let launch = app.launchDate
@@ -61,7 +61,7 @@ final class AppLearningSampler {
                 && context.hasClient && context.generation == epoch && context.bundle == bundle
                 && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
                 && NSWorkspace.shared.frontmostApplication?.launchDate == launch
-                && AICompletionScreenshot.frontWindow(pid: pid)?.id == window.id
+                && AppLearningWindow.frontWindow(pid: pid)?.id == window.id
         }
         settings.sampling(true)
         defer { settings.sampling(false) }

@@ -16,7 +16,7 @@ struct CandidatePendingPresentationTests {
         var selection = CandidateSelection()
         selection.update(choices("Before"))
         selection.setExpanded(expanded)
-        panel.fit(selection: &selection, at: anchor, prediction: "Synthetic prediction")
+        panel.fit(selection: &selection, at: anchor)
         panel.show(at: anchor, clientLevel: 0)
         let frame = panel.frame
         let rows = panel.list.rows
@@ -24,10 +24,8 @@ struct CandidatePendingPresentationTests {
         let rowText = rows.map { $0.candidateLabel.stringValue }
         let colors = rows.map { $0.candidateLabel.textColor }
         var chosen: String?
-        var predictions = 0
         var expansions = 0
         panel.list.onSelect = { chosen = $0 }
-        panel.list.onSelectPrediction = { predictions += 1 }
         panel.list.onToggleExpansion = { expansions += 1 }
         try snapshot(panel.list, name: "published-\(expanded)-\(appearance.rawValue)")
 
@@ -44,9 +42,8 @@ struct CandidatePendingPresentationTests {
                 sendAction(row)
                 _ = row.accessibilityPerformPress()
             }
-            sendAction(panel.list.predictionButton)
             sendAction(panel.list.expandButton)
-            #expect(chosen == nil && predictions == 0 && expansions == 0)
+            #expect(chosen == nil && expansions == 0)
         }
         try snapshot(panel.list, name: "pending-\(expanded)-\(appearance.rawValue)")
 

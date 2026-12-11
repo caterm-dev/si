@@ -1,6 +1,5 @@
 import AppKit
 import ApplicationServices
-import CoreGraphics
 import Observation
 import PermissionFlow
 
@@ -18,18 +17,12 @@ final class ExperimentPermissions {
     )
 
     private(set) var accessibilityGranted = false
-    private(set) var screenRecordingGranted = false
 
     func refresh() {
         accessibilityGranted = AXIsProcessTrusted()
-        screenRecordingGranted = CGPreflightScreenCaptureAccess()
     }
 
     func openAccessibilitySettings() {
         flow.authorize(pane: .accessibility)
-    }
-
-    func openScreenRecordingSettings() {
-        flow.authorize(pane: .screenRecording)
     }
 }

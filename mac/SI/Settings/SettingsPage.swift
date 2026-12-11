@@ -3,7 +3,6 @@ import Foundation
 @MainActor
 enum SettingsPage: Hashable {
     case typing
-    case aiCompletion
     case phrases
     case learning
     case appLearning
@@ -15,7 +14,7 @@ enum SettingsPage: Hashable {
 
     static let groups: [(title: String, pages: [Self])] = [
         ("General Settings", [.interface, .punctuation]),
-        ("Input", [.typing, .aiCompletion]),
+        ("Input", [.typing]),
         ("Personal Data", [.phrases, .learning, .appLearning, .inputHistory]),
         ("System", [.permissions, .about])
     ]
@@ -23,7 +22,6 @@ enum SettingsPage: Hashable {
     var title: String {
         switch self {
         case .typing: "Typing"
-        case .aiCompletion: "AI Completion"
         case .phrases: "Personal Phrases"
         case .learning: "Personal Learning"
         case .appLearning: "App Learning"
@@ -45,7 +43,6 @@ enum SettingsPage: Hashable {
     var icon: String {
         switch self {
         case .typing: "keyboard"
-        case .aiCompletion: "sparkles.rectangle.stack"
         case .phrases: "text.badge.plus"
         case .learning: "sparkles"
         case .appLearning: "app.connected.to.app.below.fill"
@@ -72,7 +69,6 @@ enum SettingsPage: Hashable {
              "English Mode", "English Mode by Application", "Configure Applications…", "Applications", "Terminal",
              "English Mode Shortcut", "Record Shortcut…", "Automatically Remember English Mode",
              "Accessibility", "Clear Remembered Input Areas…"] + PunctuationBehavior.allCases.map(\.displayName)
-        case .aiCompletion: ["Enable AI Completion", "Codex CLI", "Claude Code", "OpenAI API Key", "Accessibility"]
         case .phrases: ["Add Phrase…", "Edit", "Delete", "Delete All…", "Frequency", "user.silex"]
         case .learning: ["Manage Learning Data…", "Clear Personal Learning Data…"]
         case .appLearning: ["Applications", "Manage Applications…", "Enable App Learning", "Accessibility", "Saved App Data", "Clear All App Learning Data…"]
@@ -83,7 +79,7 @@ enum SettingsPage: Hashable {
                           "Text color", "Selection background", "Selected text", "Restore Candidate Defaults"]
         case .punctuation: ["Default punctuation", "Customize punctuation", "Chinese", "English",
                             "Restore Default Punctuation"] + PunctuationSymbol.allCases.map(\.displayName)
-        case .permissions: ["Accessibility", "Screen Recording"]
+        case .permissions: ["Accessibility"]
         case .about: ["Software Updates", "Check for Updates…", "Version", "Keyboard Shortcuts", "GitHub"]
         }
     }

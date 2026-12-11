@@ -73,9 +73,9 @@ final class CandidatePanel: NSPanel {
         if ownsPresentation { onInterfaceLanguageChange?() }
     }
 
-    func render(selection: CandidateSelection, prediction: String? = nil, predictionStatus: String? = nil) {
+    func render(selection: CandidateSelection) {
         guard ownsPresentation else { return }
-        list.render(selection, prediction: prediction, predictionStatus: predictionStatus)
+        list.render(selection)
     }
 
     func holdForCandidateUpdate() {
@@ -83,12 +83,11 @@ final class CandidatePanel: NSPanel {
         list.holdForCandidateUpdate()
     }
 
-    func fit(selection: inout CandidateSelection, at anchor: CandidateAnchor,
-             prediction: String? = nil, predictionStatus: String? = nil) {
+    func fit(selection: inout CandidateSelection, at anchor: CandidateAnchor) {
         guard ownsPresentation else { return }
         let count = list.fittingPageSize(for: selection, maximumWidth: CandidatePlacement.availableWidth(at: anchor))
         selection.setPageSize(count)
-        render(selection: selection, prediction: prediction, predictionStatus: predictionStatus)
+        render(selection: selection)
         // A visible panel can repaint before deferred host geometry arrives. Fit
         // its new text at the latest anchor instead of using the old width.
         if isVisible { _ = updateLayout(at: anchor) }

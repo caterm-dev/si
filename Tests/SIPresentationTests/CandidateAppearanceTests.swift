@@ -26,7 +26,7 @@ struct CandidateAppearanceTests {
             InputCandidate(text: "Keep_Bytes e\u{301}", language: nil, score: 0),
         ])
         selection.setExpanded(expanded)
-        panel.fit(selection: &selection, at: anchor, prediction: "Synthetic continuation")
+        panel.fit(selection: &selection, at: anchor)
         panel.show(at: anchor, clientLevel: 0)
         let originalHeight = panel.frame.height
         let rows = panel.list.rows
@@ -43,7 +43,6 @@ struct CandidateAppearanceTests {
         settings.candidateAppearance = custom
         #expect(panel.list.rows == rows)
         #expect(panel.frame.height > originalHeight)
-        #expect(panel.list.predictionButton.font == custom.font)
         for row in rows {
             #expect(row.candidateLabel.font == custom.font)
             let color = row.isCurrent ? custom.selectionText : custom.text
@@ -152,7 +151,7 @@ struct CandidateAppearanceTests {
         #expect(selection.candidates.count > CandidateSelection.pageSize)
         selection.setExpanded(expanded)
         selection.move(by: 2)
-        panel.render(selection: selection, prediction: "Synthetic continuation")
+        panel.render(selection: selection)
         panel.setContentSize(panel.list.preferredSize)
         panel.list.layoutSubtreeIfNeeded()
         let frame = panel.frame

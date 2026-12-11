@@ -25,7 +25,7 @@ let package = Package(
                 exclude: ["SIInputController.swift"]),
         .target(name: "SISettings", dependencies: ["SICore", "SIStorage", "SILocalization", "SIAppearance"], path: "mac/SI/Settings",
                 exclude: ["InputHistoryExportButton.swift", "InputHistorySection.swift", "InputHistoryView.swift", "InputHistoryRow.swift",
-                          "AICompletionSettings.swift", "AICompletionSettingsPage.swift", "AppLearningSettingsPage.swift",
+                          "AppLearningSettingsPage.swift",
                           "AppLearningProfileRow.swift", "AppLearningApplicationsView.swift",
                           "ApplicationManagementView.swift", "ApplicationManagementRow.swift", "ApplicationSearchField.swift",
                           "AppLearningDataView.swift", "AppLearningDataWindowController.swift",

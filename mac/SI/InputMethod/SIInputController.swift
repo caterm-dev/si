@@ -16,23 +16,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private var presentationRevision: UInt64 = 0
     private var candidatePlacementRevision: UInt64 = 0
     private var explicitlyNavigated = false
-    private struct AIPrediction {
-        let revision: UInt64
-        let settingsGeneration: UInt64
-        let languageGeneration: UInt64
-        let application: String
-        let pid: pid_t
-        let candidate: InputCandidate
-        let field: AICompletionField?
-        let position: AICompletionField.Position?
-        let window: AICompletionScreenshot.Window
-        let selectionID: String?
-        let suffix: String
-    }
-    private var aiRequestID: UUID?
-    private var aiRowPhase: AICompletionActivity.Phase?
-    private var aiTask: Task<Void, Never>?
-    private var aiPrediction: AIPrediction?
     private weak var memoryClient: (any IMKTextInput)?
     private var applicationID: String?
     private var memoryGeneration: UInt64?
@@ -58,23 +41,18 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             self.session.setPrecedingText(nil)
             self.session.cancelCandidateGeneration()
             self.candidateWorker.cancel()
-            self.invalidateAICompletion()
         }
         panel.onInterfaceLanguageChange = { [weak self] in
             guard let self, !self.candidatePanel.list.isUpdatingCandidates else { return }
             // Refresh presentation only; language changes must not read the host,
-            // regenerate candidates, move selection or invalidate an AI request.
-            self.candidatePanel.render(selection: self.selection,
-                                       prediction: self.aiPrediction.map { $0.candidate.text + $0.suffix },
-                                       predictionStatus: self.aiPrediction == nil ? self.aiRowPhase?.message : nil)
+            // regenerate candidates or move selection.
+            self.candidatePanel.render(selection: self.selection)
         }
         panel.onCandidateAppearanceChange = { [weak self] in
             guard let self, !self.candidatePanel.list.isUpdatingCandidates,
                   let anchor = self.markedTextState.candidateStart else { return }
             // Refit the existing results without conversion or another host read.
-            self.candidatePanel.fit(selection: &self.selection, at: anchor,
-                                   prediction: self.aiPrediction.map { $0.candidate.text + $0.suffix },
-                                   predictionStatus: self.aiPrediction == nil ? self.aiRowPhase?.message : nil)
+            self.candidatePanel.fit(selection: &self.selection, at: anchor)
         }
         panel.list.onSelect = { [weak self] id in
             guard let self, self.candidatePanel.ownsPresentation,
@@ -87,10 +65,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                   self.session.pendingCandidateRequest == nil || self.session.hasCandidatePreview,
                   let candidate = self.session.candidates.first(where: { $0.id == id }) else { return }
             self.commitCandidate(candidate, to: client)
-        }
-        panel.list.onSelectPrediction = { [weak self] in
-            guard let self, let client = self.client() else { return }
-            _ = self.acceptAICompletion(to: client)
         }
         panel.list.onToggleExpansion = { [weak self] in
             guard let self, self.candidatePanel.ownsPresentation,
@@ -157,17 +131,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             commitLiteral(to: client)
             if isLearningReturn { recordReturnFieldLearning(from: client, keyGeneration: keyGeneration) }
             return false
-        }
-
-        if let action = AICompletionTabAction.resolve(keyCode: event.keyCode, modifiers: event.modifierFlags,
-            isRepeat: event.isARepeat, enabled: AICompletionSettings.shared.enabled,
-            composing: !session.buffer.isEmpty, hasSuggestion: aiPrediction != nil, pending: aiTask != nil) {
-            if action == .wait { return true }
-            guard resolveCandidateAction(for: client) else { return false }
-            let revision = presentationRevision
-            if action == .accept, acceptAICompletion(to: client) { return true }
-            guard revision == presentationRevision else { return false }
-            return requestAICompletion(to: client)
         }
 
         if !session.buffer.isEmpty,
@@ -456,7 +419,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         chinesePunctuation = ChinesePunctuation()
         candidateWorker.cancel()
         presentationRevision &+= 1
-        invalidateAICompletion()
         let spelling = session.buffer
         session.reset()
         session.releaseInactiveResources()
@@ -482,7 +444,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                     // A confirmed AX field change can reuse an IMK client. Never insert old spelling into the new field.
                     self.candidateWorker.cancel()
                     self.presentationRevision &+= 1
-                    self.invalidateAICompletion()
                     self.session.reset()
                     self.selection.update([])
                     self.explicitlyNavigated = false
@@ -518,14 +479,14 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         guard !session.buffer.isEmpty, candidatePanel.ownsPresentation else { return }
         explicitlyNavigated = true
         selection.setExpanded(expanded)
-        updateAISelection(to: client)
+        updateCandidateSelection(to: client)
     }
 
     private func moveCandidateSelection(_ navigation: CandidateSelection.Navigation, to client: any IMKTextInput) {
         guard !session.buffer.isEmpty, configureSession(for: client) else { return }
         selection.navigate(navigation)
         explicitlyNavigated = true
-        updateAISelection(to: client)
+        updateCandidateSelection(to: client)
     }
 
     private func refreshCandidatePanel(to client: any IMKTextInput) {
@@ -544,13 +505,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             return
         }
         if let anchor = markedTextState.candidateStart {
-            candidatePanel.fit(selection: &selection, at: anchor,
-                               prediction: aiPrediction.map { $0.candidate.text + $0.suffix },
-                               predictionStatus: aiPrediction == nil ? aiRowPhase?.message : nil)
+            candidatePanel.fit(selection: &selection, at: anchor)
         } else {
-            candidatePanel.render(selection: selection,
-                                  prediction: aiPrediction.map { $0.candidate.text + $0.suffix },
-                                  predictionStatus: aiPrediction == nil ? aiRowPhase?.message : nil)
+            candidatePanel.render(selection: selection)
         }
         // Resample after the current callback; host layout may still be pending.
         DispatchQueue.main.async { [weak self, weak client] in
@@ -584,9 +541,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         if let anchor {
             let clientLevel = Int(client.windowLevel())
             guard isCurrent() else { return }
-            candidatePanel.fit(selection: &selection, at: anchor,
-                               prediction: aiPrediction.map { $0.candidate.text + $0.suffix },
-                               predictionStatus: aiPrediction == nil ? aiRowPhase?.message : nil)
+            candidatePanel.fit(selection: &selection, at: anchor)
             candidatePanel.show(at: anchor, clientLevel: clientLevel)
         } else {
             candidatePanel.orderOut(nil)
@@ -609,7 +564,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             modifierTapClient = nil
             if let client = client() { AppLearningContext.shared.update(client) }
             presentationRevision &+= 1
-            invalidateAICompletion()
             candidateWorker.cancel()
 
             markedTextState.reset()
@@ -629,7 +583,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             AppLearningContext.shared.clear(client())
             ControlInputFocus.shared.unbind(client: client() as AnyObject?)
             presentationRevision &+= 1
-            invalidateAICompletion()
             session.breakContext()
             session.cancelCandidateGeneration()
             candidateWorker.cancel()
@@ -687,7 +640,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         guard candidatePanel.ownsPresentation else { return }
         presentationRevision &+= 1
         let revision = presentationRevision
-        invalidateAICompletion()
         let sameClient = candidateClient.map { ($0 as AnyObject) === (client as AnyObject) } ?? false
         if !sameClient {
             markedTextState.reset()
@@ -762,183 +714,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         }
     }
 
-    private func updateAISelection(to client: any IMKTextInput) {
+    private func updateCandidateSelection(to client: any IMKTextInput) {
         presentationRevision &+= 1
-        invalidateAICompletion()
         refreshCandidatePanel(to: client)
-    }
-
-    private func invalidateAICompletion() {
-        aiTask?.cancel()
-        aiTask = nil
-        aiPrediction = nil
-        aiRowPhase = nil
-        if let aiRequestID { AICompletionActivity.shared.update(.cancelled, requestID: aiRequestID) }
-        aiRequestID = nil
-    }
-
-    private func showAIPhase(_ phase: AICompletionActivity.Phase, requestID: UUID, to client: any IMKTextInput) {
-        guard aiRequestID == requestID else { return }
-        AICompletionActivity.shared.update(phase, requestID: requestID)
-        aiRowPhase = phase
-        refreshCandidatePanel(to: client)
-    }
-
-    private func aiContextIsCurrent(revision: UInt64, settingsGeneration: UInt64, languageGeneration: UInt64,
-                                    app: String, pid: pid_t, client: any IMKTextInput) -> Bool {
-        let settings = AICompletionSettings.shared
-        let languages = LanguageSettings.shared
-        let activeClient = self.client()
-        return candidatePanel.ownsPresentation && candidatePanel.isVisible && revision == presentationRevision
-            && (candidateClient as AnyObject?) === (client as AnyObject)
-            && (activeClient as AnyObject?) === (client as AnyObject)
-            && applicationID == app && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
-            && settings.generation == settingsGeneration && settings.enabled
-            && languages.configurationGeneration == languageGeneration
-            && !ControlInputFocus.shared.usesDirectInput(in: app) && !IsSecureEventInputEnabled()
-    }
-
-    private func aiField(from client: any IMKTextInput, isCurrent: @MainActor () -> Bool) -> AICompletionField? {
-        let marked = MarkedTextPresentation(buffer: session.buffer, cursor: session.cursor, candidates: session.candidates)
-        return AICompletionField.read(markedText: markedTextState.text ?? marked.text,
-                                      cursorUTF16Offset: markedTextState.caretUTF16Offset ?? marked.cursorUTF16Offset,
-                                      isCurrent: isCurrent, selection: { client.selectedRange() },
-                                      markedRange: { client.markedRange() }, length: { client.length() },
-                                      text: { client.attributedSubstring(from: $0)?.string })
-    }
-
-    private func aiPosition(from client: any IMKTextInput,
-                            isCurrent: @MainActor () -> Bool) -> AICompletionField.Position? {
-        guard isCurrent() else { return nil }
-        let marked = client.markedRange()
-        guard isCurrent() else { return nil }
-        let selection = client.selectedRange()
-        guard isCurrent() else { return nil }
-        return .init(marked: marked, selection: selection)
-    }
-
-    /// Plain Tab owns this request. Ordinary edits and candidate delivery never start AI work.
-    private func requestAICompletion(to client: any IMKTextInput) -> Bool {
-        let settings = AICompletionSettings.shared
-        guard settings.enabled, !session.buffer.isEmpty, !IsSecureEventInputEnabled(),
-              let app = applicationID, let front = NSWorkspace.shared.frontmostApplication,
-              front.bundleIdentifier == app, !ControlInputFocus.shared.usesDirectInput(in: app) else { return false }
-        guard configureSession(for: client), !session.buffer.isEmpty else { return false }
-        let activity = AICompletionActivity.shared
-        let requestID = activity.begin(.readingContext)
-        aiRequestID = requestID
-        guard CGPreflightScreenCaptureAccess() else {
-            settings.reportScreenshotFailure(.permissionRequired)
-            showAIPhase(.failed, requestID: requestID, to: client)
-            return true
-        }
-        guard session.cursor == session.buffer.count else {
-            showAIPhase(.moveCaretToEnd, requestID: requestID, to: client)
-            return true
-        }
-        guard session.buffer.utf8.count <= 512,
-              let candidate = (currentCandidate.flatMap { !$0.isPartial && !$0.requiresExplicitSelection ? $0 : nil })
-                ?? session.candidates.first(where: { !$0.isPartial && !$0.requiresExplicitSelection }), !candidate.isPunctuation,
-              candidate.text.utf8.count <= 512 else {
-            showAIPhase(.selectWholeCandidate, requestID: requestID, to: client)
-            return true
-        }
-        settings.reportFailure(nil)
-        let input = session.buffer
-        let pid = front.processIdentifier
-        let revision = presentationRevision
-        let windowLevel = Int(client.windowLevel())
-        guard revision == presentationRevision, aiRequestID == requestID else { return true }
-        guard let window = AICompletionScreenshot.frontWindow(pid: pid, level: windowLevel) else {
-            settings.reportScreenshotFailure(.windowNotFound(windowLevel))
-            showAIPhase(.failed, requestID: requestID, to: client)
-            return true
-        }
-        let settingsGeneration = settings.generation
-        let languageGeneration = LanguageSettings.shared.configurationGeneration
-        let provider = settings.provider
-        let cliPath = settings.cliPath
-        let selectionID = currentCandidate?.id
-        showAIPhase(.readingContext, requestID: requestID, to: client)
-        guard revision == presentationRevision, aiRequestID == requestID else { return true }
-        aiTask = Task { [weak self, weak client] in
-            guard let self, let client else { return }
-            defer {
-                if self.aiRequestID == requestID { self.aiTask = nil }
-                activity.finishIfPending(requestID: requestID)
-            }
-            @MainActor func isCurrent() -> Bool {
-                !Task.isCancelled && self.aiContextIsCurrent(revision: revision, settingsGeneration: settingsGeneration,
-                    languageGeneration: languageGeneration, app: app, pid: pid, client: client)
-                    && AICompletionScreenshot.frontWindow(pid: pid, level: window.level) == window
-            }
-            do {
-                guard isCurrent() else { return }
-                let field = self.aiField(from: client, isCurrent: isCurrent)
-                let position = self.aiPosition(from: client, isCurrent: isCurrent)
-                guard isCurrent() else { return }
-                let screenshot = try await AICompletionScreenshot.capture(window: window)
-                guard isCurrent() else { return }
-                let key = provider == .openAI ? await AICompletionCredentials.shared.read() : nil
-                guard isCurrent(), self.aiField(from: client, isCurrent: isCurrent) == field, isCurrent(),
-                      self.aiPosition(from: client, isCurrent: isCurrent) == position, isCurrent() else { return }
-                let context = AICompletionContext(currentInput: input, candidate: candidate.text,
-                                                  fieldBefore: field?.before, fieldAfter: field?.after)
-                self.showAIPhase(.predicting, requestID: requestID, to: client)
-                guard isCurrent() else { return }
-                let suffix = try await provider.predict(context, cliPath: cliPath, apiKey: key, screenshot: screenshot.png)
-                guard isCurrent() else { return }
-                guard self.aiField(from: client, isCurrent: isCurrent) == field, isCurrent(),
-                      self.aiPosition(from: client, isCurrent: isCurrent) == position, isCurrent() else {
-                    if isCurrent() { self.showAIPhase(.contextChanged, requestID: requestID, to: client) }
-                    return
-                }
-                settings.reportFailure(nil)
-                guard let suffix else {
-                    self.showAIPhase(.noSuggestion, requestID: requestID, to: client)
-                    return
-                }
-                self.aiPrediction = AIPrediction(revision: revision, settingsGeneration: settingsGeneration,
-                    languageGeneration: languageGeneration, application: app, pid: pid, candidate: candidate,
-                    field: field, position: position, window: window, selectionID: selectionID, suffix: suffix)
-                self.showAIPhase(.ready, requestID: requestID, to: client)
-            } catch {
-                guard isCurrent() else { return }
-                if let failure = error as? AICompletionScreenshot.Failure {
-                    settings.reportScreenshotFailure(failure)
-                } else {
-                    settings.reportFailure((error as? AICompletionProvider.Failure)?.message ?? AICompletionProvider.Failure.request.message)
-                }
-                self.showAIPhase(.failed, requestID: requestID, to: client)
-            }
-        }
-        return true
-    }
-
-    private func acceptAICompletion(to client: any IMKTextInput) -> Bool {
-        guard let prediction = aiPrediction, configureSession(for: client) else { return false }
-        func isCurrent() -> Bool {
-            aiContextIsCurrent(revision: prediction.revision, settingsGeneration: prediction.settingsGeneration,
-                               languageGeneration: prediction.languageGeneration, app: prediction.application,
-                               pid: prediction.pid, client: client)
-        }
-        guard CGPreflightScreenCaptureAccess(),
-              currentCandidate?.id == prediction.selectionID,
-              session.candidates.contains(where: { $0 == prediction.candidate }),
-              isCurrent(), aiField(from: client, isCurrent: isCurrent) == prediction.field, isCurrent(),
-              aiPosition(from: client, isCurrent: isCurrent) == prediction.position, isCurrent(),
-              AICompletionScreenshot.frontWindow(pid: prediction.pid, level: prediction.window.level) == prediction.window, isCurrent() else {
-            // Never cancel work or refresh a panel created by a reentrant key.
-            if aiPrediction?.revision == prediction.revision, presentationRevision == prediction.revision,
-               candidatePanel.ownsPresentation, (candidateClient as AnyObject?) === (client as AnyObject) {
-                invalidateAICompletion()
-                refreshCandidatePanel(to: client)
-            }
-            return false
-        }
-        let commit = session.commitResult(prediction.candidate, reason: .aiCompletion)
-        apply(commit, suffix: prediction.suffix, to: client)
-        return true
     }
 
     private func commitLiteral(to client: any IMKTextInput) {
@@ -951,7 +729,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private func insert(_ text: String, into client: any IMKTextInput, continuingComposition: Bool = false) -> Bool {
         presentationRevision &+= 1
         let revision = presentationRevision
-        invalidateAICompletion()
         let keepsStart = continuingComposition && (candidateClient as AnyObject?) === (client as AnyObject)
         if !keepsStart { candidateClient = nil }
         // Re-mark the remainder; its next panel update samples the new inline start.

@@ -11,9 +11,6 @@ final class CandidateListView: NSView {
     private(set) var expandButton = NSButton(title: "", target: nil, action: nil)
     private(set) var isExpanded = false
     var onSelect: ((String) -> Void)?
-    var onSelectPrediction: (() -> Void)?
-    let predictionButton = NSButton(title: "", target: nil, action: nil)
-    private var predictionHeight: CGFloat { predictionButton.isHidden ? 0 : rowHeight + 6 }
     var onToggleExpansion: (() -> Void)?
     private var style = CandidateStyle()
     private var rowHeight: CGFloat { style.rowHeight }
@@ -34,14 +31,6 @@ final class CandidateListView: NSView {
         expandButton.target = self
         expandButton.action = #selector(toggleExpansion)
         addSubview(expandButton)
-        predictionButton.target = self
-        predictionButton.action = #selector(selectPrediction)
-        predictionButton.isBordered = false
-        predictionButton.alignment = .left
-        predictionButton.font = .systemFont(ofSize: 13)
-        (predictionButton.cell as? NSButtonCell)?.lineBreakMode = .byTruncatingTail
-        predictionButton.isHidden = true
-        addSubview(predictionButton)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -50,8 +39,6 @@ final class CandidateListView: NSView {
         self.style = style
         measurementRow.applyStyle(style)
         rows.forEach { $0.applyStyle(style) }
-        predictionButton.font = style.font
-        predictionButton.contentTintColor = style.text
         expandButton.contentTintColor = style.secondaryText
         layer?.cornerRadius = cardRadius
         needsLayout = true
@@ -70,28 +57,9 @@ final class CandidateListView: NSView {
         isUpdatingCandidates = true
         for row in rows { row.isEnabled = false }
         expandButton.isEnabled = false
-        predictionButton.isEnabled = false
     }
 
-    func render(_ selection: CandidateSelection, prediction: String? = nil, predictionStatus: String? = nil) {
-        predictionButton.isHidden = prediction == nil && predictionStatus == nil
-        predictionButton.isEnabled = prediction != nil
-        if let prediction, !predictionButton.isHidden {
-            predictionButton.title = L10n.format("AI · Tab   %@", prediction)
-            predictionButton.toolTip = prediction
-            predictionButton.setAccessibilityLabel(L10n.format("AI completion: %@", prediction))
-            predictionButton.setAccessibilityHelp(L10n.text("Press Tab to accept AI completion"))
-        } else if let predictionStatus {
-            predictionButton.title = L10n.format("AI · %@", predictionStatus)
-            predictionButton.toolTip = predictionStatus
-            predictionButton.setAccessibilityLabel(predictionButton.title)
-            predictionButton.setAccessibilityHelp(nil)
-        } else {
-            predictionButton.title = ""
-            predictionButton.toolTip = nil
-            predictionButton.setAccessibilityLabel(nil)
-            predictionButton.setAccessibilityHelp(nil)
-        }
+    func render(_ selection: CandidateSelection) {
         columnsPerRow = selection.visiblePageSize
         let visible = selection.displayedRange
         keyboardLine = (selection.visibleRange.lowerBound - visible.lowerBound) / selection.visiblePageSize
@@ -141,9 +109,7 @@ final class CandidateListView: NSView {
         }
         expandButton.isHidden = rows.isEmpty
         expandButton.isEnabled = !rows.isEmpty
-        var accessibilityViews = (rows as [NSView]) + [expandButton]
-        if !predictionButton.isHidden { accessibilityViews.append(predictionButton) }
-        setAccessibilityChildren(accessibilityViews)
+        setAccessibilityChildren((rows as [NSView]) + [expandButton])
         isUpdatingCandidates = false
         needsLayout = true
         needsDisplay = true
@@ -175,7 +141,7 @@ final class CandidateListView: NSView {
     }
 
     private var cardRadius: CGFloat {
-        isExpanded || !predictionButton.isHidden ? 12 : (rowHeight + 8) / 2
+        isExpanded ? 12 : (rowHeight + 8) / 2
     }
 
     var preferredSize: NSSize {
@@ -185,12 +151,11 @@ final class CandidateListView: NSView {
     var candidateContentWidth: CGFloat { naturalColumnWidths.reduce(0, +) + 38 }
 
     func preferredSize(constrainedTo maximumWidth: CGFloat) -> NSSize {
-        let predictionWidth = predictionButton.isHidden ? 0 : min(540, predictionButton.fittingSize.width + 22)
-        let naturalWidth = max(CandidatePlacement.minimumWidth, candidateContentWidth, predictionWidth)
+        let naturalWidth = max(CandidatePlacement.minimumWidth, candidateContentWidth)
         let width = min(max(1, maximumWidth), naturalWidth)
         let lines = isExpanded ? max(1, (rows.count + columnsPerRow - 1) / columnsPerRow) : 1
         let contentHeight = CGFloat(lines) * (rowHeight + 4) + 4
-        return NSSize(width: width, height: contentHeight + predictionHeight)
+        return NSSize(width: width, height: contentHeight)
     }
 
     private var naturalColumnWidths: [CGFloat] {
@@ -229,8 +194,6 @@ final class CandidateListView: NSView {
 
     override func layout() {
         super.layout()
-        let predictionOffset = predictionHeight
-        predictionButton.frame = NSRect(x: 11, y: 3, width: max(0, bounds.width - 22), height: rowHeight)
         if isExpanded {
             for (row, cell) in zip(rows, gridCells(width: bounds.width)) {
                 row.frame = NSRect(x: cell.x, y: bounds.height - 4 - rowHeight - CGFloat(cell.line) * (rowHeight + 4),
@@ -240,7 +203,7 @@ final class CandidateListView: NSView {
             let available = max(0, bounds.width - 38)
             var x: CGFloat = 5
             for (row, width) in zip(rows, cellWidths(naturalColumnWidths, available: available)) {
-                row.frame = NSRect(x: x, y: (bounds.height + predictionOffset - rowHeight) / 2,
+                row.frame = NSRect(x: x, y: (bounds.height - rowHeight) / 2,
                                    width: width, height: rowHeight)
                 x += width
             }
@@ -270,18 +233,6 @@ final class CandidateListView: NSView {
             separator.lineWidth = 0.5
             separator.stroke()
         }
-        if !predictionButton.isHidden {
-            drawHorizontalSeparator(at: predictionHeight)
-        }
-    }
-
-    private func drawHorizontalSeparator(at height: CGFloat) {
-        let separator = NSBezierPath()
-        separator.move(to: NSPoint(x: 11, y: height))
-        separator.line(to: NSPoint(x: bounds.width - 11, y: height))
-        separator.lineWidth = 0.5
-        style.outline.setStroke()
-        separator.stroke()
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -291,9 +242,6 @@ final class CandidateListView: NSView {
     @objc private func selectRow(_ sender: CandidateRowButton) {
         guard !isUpdatingCandidates, sender.isEnabled, rows.contains(where: { $0 === sender }) else { return }
         onSelect?(sender.candidateID)
-    }
-    @objc private func selectPrediction() {
-        if !isUpdatingCandidates, !predictionButton.isHidden, predictionButton.isEnabled { onSelectPrediction?() }
     }
     @objc private func toggleExpansion() { if !isUpdatingCandidates, expandButton.isEnabled { onToggleExpansion?() } }
 }

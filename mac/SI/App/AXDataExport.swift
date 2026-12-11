@@ -3,7 +3,7 @@ import AppKit
 import ApplicationServices
 import Carbon
 
-/// Explicit, local inspection from the input menu; never used by typing or AI completion.
+/// Explicit, local inspection from the input menu; never used by typing.
 @MainActor
 final class AXDataExport {
     static let shared = AXDataExport()

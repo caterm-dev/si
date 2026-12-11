@@ -3,6 +3,7 @@ public enum CommitReason: String, Sendable {
     case defaultAcceptance
     /// Retained for historical Input History records; no input path emits this reason.
     case automaticConfirmation
+    /// Retained only to read historical Input History records; no input path emits this reason.
     case aiCompletion
     case literal
     case focusChange
