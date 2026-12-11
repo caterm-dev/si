@@ -31,7 +31,6 @@ struct ControlInputSettingsTests {
         #expect(settings.controlInputGeneration > epoch)
         #expect(LanguageSettings(defaults: defaults).controlInputKeys.isEmpty)
         #expect(settings.usesPassthrough(in: "org.example.terminal"))
-        #expect(!defaults.bool(forKey: "inputHistory.enabled"))
         #expect(!defaults.bool(forKey: "applicationMemory.vocabularyEnabled"))
         #expect(settings.enabledLanguages.count == 2)
     }

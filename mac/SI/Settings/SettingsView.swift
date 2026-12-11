@@ -5,7 +5,6 @@ struct SettingsView: View {
     var updater: AppUpdater
     var applicationMemory: ApplicationMemorySettings = .shared
     var sentenceLearning: SentenceLearningSettings = .shared
-    var inputHistory: InputHistorySettings = .shared
 
     @State private var search = ""
     @State private var selectedPage: SettingsPage = .typing
@@ -30,7 +29,7 @@ struct SettingsView: View {
                             .accessibilityAddTraits(.isHeader)
                         SettingsDetail(
                             page: visiblePage, settings: settings, updater: updater,
-                            applicationMemory: applicationMemory, sentenceLearning: sentenceLearning, inputHistory: inputHistory
+                            applicationMemory: applicationMemory, sentenceLearning: sentenceLearning
                         )
                     }
                     .frame(maxWidth: 700, alignment: .leading)
@@ -55,6 +54,5 @@ struct SettingsView: View {
 #Preview {
     SettingsView(settings: LanguageSettings(defaults: UserDefaults(suiteName: "SI.Preview") ?? .standard), updater: AppUpdater(),
                  applicationMemory: ApplicationMemorySettings(isPreview: true),
-                 sentenceLearning: SentenceLearningSettings(defaults: .standard),
-                 inputHistory: InputHistorySettings(isPreview: true))
+                 sentenceLearning: SentenceLearningSettings(defaults: .standard))
 }

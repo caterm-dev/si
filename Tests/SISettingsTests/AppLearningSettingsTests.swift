@@ -95,7 +95,6 @@ struct AppLearningSettingsTests {
         #expect(settings.canSample(in: "org.example.two", languages: languages))
         #expect(!languages.usesPassthrough(in: bundle))
         #expect(!defaults.bool(forKey: "applicationMemory.enabled"))
-        #expect(!defaults.bool(forKey: "inputHistory.enabled"))
         let restored = AppLearningSettings(defaults: defaults, store: store, checkPermission: { true })
         #expect(restored.enabled && !restored.isEnabled(in: bundle))
         #expect(!restored.canSample(in: bundle, languages: languages))
@@ -160,7 +159,6 @@ struct AppLearningSettingsTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         let root = FileManager.default.temporaryDirectory.appending(path: suite)
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
-        defaults.set(true, forKey: "inputHistory.enabled")
         defaults.set(true, forKey: "applicationMemory.enabled")
         defaults.set(true, forKey: "sentenceHistory.enabled")
         let permission = Permission()
@@ -181,7 +179,7 @@ struct AppLearningSettingsTests {
         settings.enabled = false
         #expect(!settings.canSample)
         #expect(changed == 3)
-        #expect(defaults.bool(forKey: "inputHistory.enabled") && defaults.bool(forKey: "applicationMemory.enabled"))
+        #expect(defaults.bool(forKey: "applicationMemory.enabled"))
         #expect(!FileManager.default.fileExists(atPath: root.path))
     }
 

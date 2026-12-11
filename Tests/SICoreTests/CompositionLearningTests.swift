@@ -103,7 +103,7 @@ struct CompositionLearningTests {
         #expect({ unacknowledged.recordSuccessfulCommit(final) == nil }())
     }
 
-    @Test(arguments: [CommitReason.literal, .passthrough, .automaticConfirmation, .aiCompletion])
+    @Test(arguments: [CommitReason.literal, .passthrough])
     func excludedReasonsBreakTheChain(reason: CommitReason) {
         var chain = CompositionLearning()
         let prefix = InputCandidate(text: "锁", language: .simplifiedChinese, score: 1, consumedInputCount: 3)

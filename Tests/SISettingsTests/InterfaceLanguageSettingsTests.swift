@@ -12,7 +12,6 @@ struct InterfaceLanguageSettingsTests {
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(false, forKey: "languages.english")
         defaults.set(true, forKey: "languages.simplifiedChinese")
-        defaults.set(true, forKey: "inputHistory.enabled")
         defaults.set(false, forKey: "applicationMemory.vocabularyEnabled")
         let languages = LanguageSettings(defaults: defaults)
         let generation = languages.configurationGeneration
@@ -26,7 +25,6 @@ struct InterfaceLanguageSettingsTests {
             #expect(reopened.locale.identifier == language.resolvedIdentifier(in: L10n.bundle))
             #expect(!defaults.bool(forKey: "languages.english"))
             #expect(defaults.bool(forKey: "languages.simplifiedChinese"))
-            #expect(defaults.bool(forKey: "inputHistory.enabled"))
             #expect(!defaults.bool(forKey: "applicationMemory.vocabularyEnabled"))
             #expect(languages.configurationGeneration == generation)
         }

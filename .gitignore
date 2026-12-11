@@ -70,7 +70,7 @@ __pycache__/
 *.sqlite-*
 *.sqlite3-*
 
-# User-contributed input history and derived private training candidates
+# Retired private exports and derived candidates remain excluded from Git
 /llm/private-history/
 
 # Local evaluation outputs and any explicitly supplied private fixtures

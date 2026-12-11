@@ -90,13 +90,11 @@ struct LanguageSettingsTests {
         defaults.set(["com.example.Terminal"], forKey: LanguageSettings.passthroughApplicationsKey)
         for consent in [false, true] {
             defaults.set(consent, forKey: "applicationMemory.vocabularyEnabled")
-            defaults.set(consent, forKey: "inputHistory.enabled")
             for _ in 0..<2 {
                 let settings = LanguageSettings(defaults: defaults)
                 #expect(settings.enabledLanguages == [.english, .simplifiedChinese])
                 #expect(settings.usesPassthrough(in: "com.example.Terminal"))
                 #expect(defaults.bool(forKey: "applicationMemory.vocabularyEnabled") == consent)
-                #expect(defaults.bool(forKey: "inputHistory.enabled") == consent)
             }
         }
     }
@@ -113,7 +111,6 @@ struct LanguageSettingsTests {
             defaults.set(true, forKey: "languages.simplifiedChinese")
             defaults.set(["com.example.Terminal"], forKey: LanguageSettings.passthroughApplicationsKey)
             defaults.set(enabled, forKey: "applicationMemory.vocabularyEnabled")
-            defaults.set(enabled, forKey: "inputHistory.enabled")
 
             for _ in 0..<2 {
                 let settings = LanguageSettings(defaults: defaults)
@@ -123,7 +120,6 @@ struct LanguageSettingsTests {
                 #expect(settings.enabledLanguages == [.english, .simplifiedChinese])
                 #expect(settings.usesPassthrough(in: "com.example.Terminal"))
                 #expect(defaults.bool(forKey: "applicationMemory.vocabularyEnabled") == enabled)
-                #expect(defaults.bool(forKey: "inputHistory.enabled") == enabled)
             }
         }
     }
@@ -175,14 +171,12 @@ struct LanguageSettingsTests {
         defaults.set(enabled, forKey: "typing.punctuationCandidates")
         defaults.set("asTyped", forKey: LanguageSettings.punctuationKey)
         defaults.set(enabled, forKey: "applicationMemory.vocabularyEnabled")
-        defaults.set(enabled, forKey: "inputHistory.enabled")
         for _ in 0..<2 {
             let settings = LanguageSettings(defaults: defaults)
             #expect(defaults.object(forKey: "typing.punctuationCandidates") == nil)
             #expect(settings.punctuationBehavior == .asTyped)
             #expect(settings.enabledLanguages == [.english, .simplifiedChinese])
             #expect(defaults.bool(forKey: "applicationMemory.vocabularyEnabled") == enabled)
-            #expect(defaults.bool(forKey: "inputHistory.enabled") == enabled)
         }
     }
 

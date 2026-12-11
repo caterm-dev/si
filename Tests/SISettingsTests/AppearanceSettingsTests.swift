@@ -9,7 +9,6 @@ struct AppearanceSettingsTests {
         let name = "SI.CandidateStyleTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
-        defaults.set(true, forKey: "inputHistory.enabled")
         defaults.set("dark", forKey: AppearanceSettings.preferenceKey)
         let settings = AppearanceSettings(defaults: defaults)
         #expect(settings.candidateAppearance == CandidateAppearance())
@@ -28,7 +27,6 @@ struct AppearanceSettingsTests {
         settings.candidateAppearance = CandidateAppearance()
         #expect(AppearanceSettings(defaults: defaults).candidateAppearance == CandidateAppearance())
         #expect(settings.appearance == .dark)
-        #expect(defaults.bool(forKey: "inputHistory.enabled"))
     }
 
     @Test func corruptAndOutOfRangeCandidateStyleUsesSafeValues() throws {
@@ -60,7 +58,7 @@ struct AppearanceSettingsTests {
         defer { defaults.removePersistentDomain(forName: name) }
         let existing: [String: Any] = [
             "languages.english": false, "languages.simplifiedChinese": true,
-            "inputHistory.enabled": true, "applicationMemory.vocabularyEnabled": false,
+            "applicationMemory.vocabularyEnabled": false,
             InterfaceLanguage.preferenceKey: InterfaceLanguage.simplifiedChinese.rawValue,
         ]
         defaults.setPersistentDomain(existing, forName: name)

@@ -31,9 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ControlInputFocus.shared.start()
         Task {
             async let appMemory: Void = ApplicationMemorySettings.shared.start()
-            async let history: Void = InputHistorySettings.shared.start()
             async let sentences: Void = SentenceLearningSettings.shared.start()
-            _ = await (appMemory, history, sentences)
+            _ = await (appMemory, sentences)
         }
         if ProcessInfo.processInfo.arguments.contains("--settings") {
             showSettings()
@@ -55,9 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             await ControlInputFocus.shared.stop()
             await AppLearningSampler.shared.shutdown()
             async let appMemory: Void = ApplicationMemorySettings.shared.flush()
-            async let history: Void = InputHistorySettings.shared.flush()
             async let sentences: Void = SentenceLearningSettings.shared.flush()
-            _ = await (appMemory, history, sentences)
+            _ = await (appMemory, sentences)
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

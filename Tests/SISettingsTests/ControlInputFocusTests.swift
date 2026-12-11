@@ -356,7 +356,6 @@ struct ControlInputFocusTests {
         #expect(!restored.usesPassthrough(in: "org.example.editor"))
         #expect(!restored.usesControlPassthrough(key: keyA))
         #expect(restored.rememberControlInput)
-        #expect(!defaults.bool(forKey: "inputHistory.enabled"))
         await f.focus.stop()
     }
 

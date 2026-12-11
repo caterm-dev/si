@@ -750,9 +750,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let recordsVocabulary = memory.usesVocabulary && !IsSecureEventInputEnabled()
         var acceptedLearning = false
         defer { if !acceptedLearning { session.discardCompositionLearning() } }
-        let history = InputHistorySettings.shared
-        let historyGeneration = history.generation
-        let recordsHistory = history.canRecord
         guard insert(prefix + commit.text + suffix, into: client,
                      continuingComposition: !commit.remainingInput.isEmpty) else { return }
         guard app == applicationID else { return }
@@ -760,7 +757,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             configureSession(for: client)
             return
         }
-        if recordsHistory { history.record(commit, prefix: prefix, suffix: suffix, expectedGeneration: historyGeneration) }
         if recordsVocabulary,
            (memoryClient as AnyObject?) === (client as AnyObject),
            (self.client() as AnyObject?) === (client as AnyObject), contextGeneration == sessionContextGeneration,

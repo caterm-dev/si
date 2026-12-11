@@ -6,7 +6,6 @@ enum SettingsPage: Hashable {
     case phrases
     case learning
     case appLearning
-    case inputHistory
     case interface
     case punctuation
     case permissions
@@ -15,7 +14,7 @@ enum SettingsPage: Hashable {
     static let groups: [(title: String, pages: [Self])] = [
         ("General Settings", [.interface, .punctuation]),
         ("Input", [.typing]),
-        ("Personal Data", [.phrases, .learning, .appLearning, .inputHistory]),
+        ("Personal Data", [.phrases, .learning, .appLearning]),
         ("System", [.permissions, .about])
     ]
 
@@ -25,7 +24,6 @@ enum SettingsPage: Hashable {
         case .phrases: "Personal Phrases"
         case .learning: "Personal Learning"
         case .appLearning: "App Learning"
-        case .inputHistory: "Input History"
         case .interface: "Appearance"
         case .punctuation: "Punctuation"
         case .permissions: "Experimental Permissions"
@@ -46,7 +44,6 @@ enum SettingsPage: Hashable {
         case .phrases: "text.badge.plus"
         case .learning: "sparkles"
         case .appLearning: "app.connected.to.app.below.fill"
-        case .inputHistory: "clock"
         case .interface: "paintbrush"
         case .punctuation: "curlybraces"
         case .permissions: "lock.shield"
@@ -72,7 +69,6 @@ enum SettingsPage: Hashable {
         case .phrases: ["Add Phrase…", "Edit", "Delete", "Delete All…", "Frequency", "user.silex"]
         case .learning: ["Manage Learning Data…", "Clear Personal Learning Data…"]
         case .appLearning: ["Applications", "Manage Applications…", "Enable App Learning", "Accessibility", "Saved App Data", "Clear All App Learning Data…"]
-        case .inputHistory: ["Save Input History", "Export Input History…", "Clear Input History…"]
         case .interface: ["Display language", "Follow System", "English", "Chinese (Simplified)",
                           "Appearance", "Color scheme", "System", "Dark", "Light",
                           "Candidate window", "Font", "Font size", "Custom candidate colors", "Background",

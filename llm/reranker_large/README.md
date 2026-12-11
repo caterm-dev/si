@@ -65,7 +65,7 @@ llm/reranker_large/scripts/retention.sh catalog
 Registration checks the union for duplicate IDs, conflicting spelling/context
 answers and families crossing train/validation/test. It records file checksums;
 later edits require an explicit catalog update. Registering 100 batches includes
-all 100 in the next preparation. It never reads live input or Input History.
+all 100 in the next preparation. It never reads live typing data.
 
 From the repository root, with the existing student environment, Rust toolchain,
 generated `Data/Engine/main.silex` and verified old sequence-KD pools available:

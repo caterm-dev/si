@@ -461,10 +461,8 @@ office app. Include ordinary and secure fields, using dummy input.
   field starts remain unchanged. Repeat with the composition caret in the middle,
   mixed candidates, prefix remainders and explicit literal choices. Return/shortcuts must keep exact
   spelling, and punctuation candidates receive no decoration. Recheck focus
-  changes, secure/direct input and hosts without surrounding-text support. With
-  Input History independently enabled, only SI-inserted spaces belong to submitted
-  output; existing host text is not recorded. Automated `CandidateSpacingTests`,
-  `CandidateBoundaryReaderTests` and `InputHistorySettingsTests` cover policy,
+  changes, secure/direct input and hosts without surrounding-text support.
+  Automated `CandidateSpacingTests` and `CandidateBoundaryReaderTests` cover policy,
   bounded UTF-16 reads, native-text fallback and covering-range slicing, hosts
   exposing only committed prefix text, exact spelling validation with an
   unavailable marked range, stale state rejection and submitted bytes. The
@@ -767,6 +765,8 @@ not establish live ChatGPT, browser or other host compatibility.
 
 ## Settings navigation
 
+Input History has been removed. Verify its sidebar page, recording switch, history manager and export actions are absent in both interface languages, including search. Use synthetic input to recheck Space/number/mouse prefix selection, Return, punctuation, cancellation, shortcuts and focus changes; conversion and independent learning should retain their existing behavior. Older verification entries below describe the code at their recorded dates, including retired history tests.
+
 On the first Settings open in an SI process, check that the window is centered in the pointer display's usable area, excluding the menu bar and Dock. Drag it, close and reopen it, and confirm the moved position is retained. Repeat on another display without running installed and built copies together.
 
 The December 4, 2026 natural-layout centering revision passed the unsigned Debug build and an isolated actual-Settings probe: the displayed 760×552-point outer frame was centered in a 1512×949-point visible area. Assertions confirmed Search Settings had no editor on first open or reopen; ten explicit focus/input/clear cycles completed and reopening preserved a moved frame. The earlier `setContentSize` call was removed because that version automatically started search editing. Positioning now waits for the first normal resize with nonempty content, without overriding size, forcing layout or assigning focus. The probe started no IMK server; installed input-menu and multi-display behavior remain unverified. The full Swift suite retained its storage, settings and vocabulary/ranking failures.
@@ -778,8 +778,8 @@ On December 4, 2026, these ten focus-service tests and the unsigned Debug build 
 For the installed regression, leave SI selected and enable input-area English mode memory, open Settings from SI's input menu, then click **Search Settings** before typing. Verify focus and typing remain responsive; search in English and Simplified Chinese, clear with Escape/the clear button, and repeat after closing/reopening Settings and switching back from another app. Repeat with memory off and with App Learning independently on/off. Verify external-app input-area memory still works. Do not run installed and built copies together.
 
 1. Open **SI Settings…** from the input menu. Confirm **Typing** opens first and shows the **English Mode** group above composition controls. The group includes the shortcut, **Automatically Remember English Mode** (**自动记忆**), remembered-area count/clear and **English Mode by Application** (**按应用配置英文模式**). There is no Direct Input sidebar page. Search for “English Mode”, “自动记忆” and “按应用” and confirm Typing is shown. Ordinary conversion keeps both languages enabled.
-2. Use the sidebar with the mouse and keyboard. Confirm selection and the page heading agree, the detail pane scrolls independently, and switching pages starts at the heading. **General Settings** (**通用设置**) contains **Appearance** (**界面**) with display language and theme controls, and **Punctuation** (**标点符号**) with default and individual symbol styles. Search for “punctuation”, “export”, “accessibility” and “标点” in the corresponding interface languages. Check a search with no matches, clear it with Escape or the clear button, and verify the full sidebar returns.
-3. Visit Personal Phrases, Personal Learning and Input History. Confirm each management sheet opens and closes, each consent switch is independent, and canceling clear confirmations and export panels leaves stored data intact. Use synthetic data. Check the two experimental permission statuses and the update availability in **About SI**.
+2. Use the sidebar with the mouse and keyboard. Confirm selection and the page heading agree, the detail pane scrolls independently, and switching pages starts at the heading. **General Settings** (**通用设置**) contains **Appearance** (**界面**) with display language and theme controls, and **Punctuation** (**标点符号**) with default and individual symbol styles. Search for “punctuation”, “appearance”, “accessibility” and “标点” in the corresponding interface languages. Check a search with no matches, clear it with Escape or the clear button, and verify the full sidebar returns.
+3. Visit Personal Phrases, Personal Learning and App Learning. Confirm each management sheet opens and closes, each consent switch is independent, and canceling clear confirmations leaves stored data intact. Use synthetic data. Check the two experimental permission statuses and the update availability in **About SI**.
 4. Repeat in English and Simplified Chinese at the minimum window size, in light and dark appearances and with Increase Contrast. With VoiceOver, confirm the sidebar selection, page and group headings, control labels and switch values are announced. Check keyboard focus on returning from management sheets. In Typing, expand **About Automatic Memory** (**自动记忆说明**) with the keyboard and confirm the explanation remains readable and its expanded state is announced.
 
 ### Display language
@@ -859,7 +859,7 @@ live host typing, keyboard, VoiceOver or appearance check was performed.
 
 Run `./scripts/test.sh --filter 'PunctuationConfigurationTests|PunctuationSettingsTests|ChinesePunctuationTests|PunctuationCandidateTests|CompositionBoundaryTests|LanguageSettingsTests'`. Synthetic cases cover the Chinese comma/period defaults, global style and per-key overrides, removing overrides, reset, persistence/invalid data, direct mappings, independent alternating quotes and client-state reset; retired preference cleanup without changing saved composition policies or consent; and the retained library-only candidate API. Composition tests cover exact spelling, Pinyin separators, editable periods/domains/code and confirmation safeguards. These tests do not establish native event routing or host compatibility.
 
-On an intentionally installed build, confirm Typing has no Show punctuation candidates switch, including search and both interface languages. New/invalid composition policy preferences default to Smart Punctuation; saved explicit choices survive restart. Open **General Settings → Punctuation** in English and Simplified Chinese, using keyboard navigation, VoiceOver and light/dark appearance. Fresh defaults must show English as the default, with Chinese overrides only for comma and period. With an empty composition, type each `, . / ; ' " : ! ? ( ) [ ]` in TextEdit, a browser field, an editor and Terminal: comma and period insert Chinese marks exactly once, and all other keys remain English, without candidates or spaces. Switch the default to Chinese, test each key, then override slash and quotes to English. Restore each to Follow default, restart Settings, and verify the saved results. Restore Default Punctuation must return to Chinese comma/period and English elsewhere without changing the composition policy or consent. Repeat single/double quotes, interleave them, and switch clients/fields; state must not leak across clients. Test arrows, focus changes, direct-input transitions, secure input and Command/Control/Option shortcuts. Unmapped symbols and direct-input app keys must pass through unchanged. Standalone punctuation must not train or create Input History records.
+On an intentionally installed build, confirm Typing has no Show punctuation candidates switch, including search and both interface languages. New/invalid composition policy preferences default to Smart Punctuation; saved explicit choices survive restart. Open **General Settings → Punctuation** in English and Simplified Chinese, using keyboard navigation, VoiceOver and light/dark appearance. Fresh defaults must show English as the default, with Chinese overrides only for comma and period. With an empty composition, type each `, . / ; ' " : ! ? ( ) [ ]` in TextEdit, a browser field, an editor and Terminal: comma and period insert Chinese marks exactly once, and all other keys remain English, without candidates or spaces. Switch the default to Chinese, test each key, then override slash and quotes to English. Restore each to Follow default, restart Settings, and verify the saved results. Restore Default Punctuation must return to Chinese comma/period and English elsewhere without changing the composition policy or consent. Repeat single/double quotes, interleave them, and switch clients/fields; state must not leak across clients. Test arrows, focus changes, direct-input transitions, secure input and Command/Control/Option shortcuts. Unmapped symbols and direct-input app keys must pass through unchanged. Standalone punctuation must not train.
 
 In composition, test `nihao,` and quotes under smart policy, then `nihao.test`, `example.com`, `user@example.com`, `foo/bar` and `ni'hao`. Verify the configured delimiter exactly once after eligible Chinese confirmation: defaults insert a Chinese comma and English quotes/semicolon, an English comma override passes the original comma through once, and Chinese quote overrides alternate with standalone quote state. Preserve editable period/non-confirming symbols and Pinyin separators. Repeat explicit English/mixed choices, corrections, prefixes, personal codes, Return, Tab, Escape, shortcuts and pending conversion/focus changes. No punctuation alternatives or E/C/A badges should appear. Check the remaining composition picker with keyboard and VoiceOver in light/dark appearance. Repeat Keep Composing and Confirm Candidate to verify saved policy behavior and no delimiter learning. Native host, VoiceOver and appearance checks remain pending until performed.
 
@@ -953,7 +953,7 @@ In **Typing → English Mode**, record each standalone modifier (Control, Option
 
 ## AI completion removal verification — 2026-12-11
 
-`./scripts/build.sh` succeeded. A focused Swift test run passed all 28 tests across candidate appearance/pending presentation, composition/session behavior, localization, App Learning window metadata selection and historical Input History commit-reason compatibility. AI request adapters, screenshot capture, the prediction row and the Settings page are removed; the retired `aiCompletion` reason remains readable only for historical data.
+`./scripts/build.sh` succeeded. A focused Swift test run passed all 28 tests across candidate appearance/pending presentation, composition/session behavior, localization, App Learning window metadata selection and then-supported historical commit-reason compatibility. AI request adapters, screenshot capture, the prediction row and the Settings page are removed. The historical commit reasons were subsequently removed with Input History.
 
 The full `./scripts/test.sh` run failed in existing vocabulary/ranking, App Learning data/settings and Input History restore cases, including an App Learning data test process crash. Every observed failing test was reproduced against the pre-change `HEAD` Swift sources with the same synthetic Rust fixtures. Website generation, localized links/anchors/assets, candidate animation and release-refresh checks passed. Live host Tab routing, Settings keyboard/VoiceOver and native permission dialogs remain unverified; no installation or live provider request was performed.
 
@@ -1119,50 +1119,25 @@ Use a dedicated synthetic profile on an intentionally installed copy. Settings c
 
 ### Continuous manual prefix learning
 
-With Personal Learning enabled, type synthetic `suocheng` and select `锁` then `成`, using Space, number and mouse selection in TextEdit and a browser. Confirm the remainder stays editable after `锁`, the host receives `锁成` once, individual learning entries remain, and a nonfirst correction makes `锁成` the first ordinary candidate on the next exact spelling. An all-first sequence must not gain correction priority. If Input History is independently enabled, confirm it contains the two actual submissions and no synthetic `suocheng` row.
+With Personal Learning enabled, type synthetic `suocheng` and select `锁` then `成`, using Space, number and mouse selection in TextEdit and a browser. Confirm the remainder stays editable after `锁`, the host receives `锁成` once, individual learning entries remain, and a nonfirst correction makes `锁成` the first ordinary candidate on the next exact spelling. An all-first sequence must not gain correction priority.
 
 Repeat with an edited remainder, Escape, shortcut/literal commit, personal/verbatim/punctuation choices, focus/client changes, consent off/on, learning deletion/clear and secure/direct input. No interrupted sequence may create the combined entry. Check exact apostrophes and ü/u: aliases, delayed candidates, and ordinary Return/Tab routing. These native host, reentry and keyboard/mouse checks remain manual; `CompositionLearningTests` covers the shared state and ranking behavior with synthetic fixtures.
 
-## Input History
-
-Use a dedicated synthetic profile and an intentionally installed build; never record private text or install a second SI instance as incidental verification.
-
-1. Confirm **Input History → Save Input History** starts off independently of Personal Learning and all retired history flags. Enable it alone and submit `nihao` → `你好`, English candidates, Return-literal `Hello`, personal phrases and punctuation. Each successful SI submission must create one row with exact original spelling/output and time. Repeating the same submission must create a different record. English auto-space and SI punctuation replacements belong to output; keys passed through outside composition do not.
-2. Confirm a Pinyin prefix with ü/u:/v aliases and explicit apostrophes: save only consumed original spelling, never normalize displayed history or include the pending remainder. Automatic prefix commits create separate rows, and the later remainder commit creates another. Cancel/edit without submission, Return outside composition, direct-input apps and another system input source must not record. Test Space, number, mouse, Return, delimiters, focus and shortcuts for unchanged insertion/commit behavior and no duplicates.
-3. Check secure input before/after host calls and off/on consent changes during pending/reentrant work. Recording must be suppressed without reviving stale consent. Neither history consent nor viewing/searching history enables learning. Disable history, finish accepted writes, restart and inspect retained rows without recording new ones. No clipboard, document, URL or raw event data is queried.
-4. View, search literal substrings (including SQL punctuation), page backward/forward and Refresh in English/Chinese UI, light/dark appearance, keyboard-only use and VoiceOver. Each page has at most 100 rows. New submissions and backward clock changes must not duplicate/skip older keyset pages. Test deletion while search/page requests are pending; late reads cannot restore deleted/cleared rows.
-5. With synthetic data, exceed 5,000 rows and use timestamps many years old: history must retain all rows without age/count eviction. Delete one row, clear while writes are queued, and restart; nothing deleted may return through a stale insert or retry. Learning, explicit phrases and retired archives stay unchanged. Do not clear real archives as preparation.
-6. Test corrupt JSON-like bytes, unsupported SQLite user_version, invalid schema, write errors and limited disk access using temporary synthetic stores. Original corrupt/unsupported bytes remain untouched. Errors pause recording, retain accepted failed records in memory for Retry Saving History and expose reopen/clear recovery. Retry the same event twice without duplicates. Clear removes the history database and sidecars; backups/forensic remnants are outside these controls. Normal termination drains accepted queued writes; forced termination and unretried errors can lose unsaved entries.
-
-`InputHistoryStoreTests` covers 5,005 old/repeated records, exact Unicode/NUL bytes, retry identity, sequence pagination under newer/backdated inserts, parameterized substring search, permissions, independent deletion/clear, invalid batches and corrupt/unsupported preservation. `InputHistorySettingsTests` covers independent consent, old-flag isolation, consumed-prefix/source/output boundaries, secure-input suppression, consent-generation rejection, queued-clear ordering, deletion and failed-write retry. These synthetic checks do not exercise native host reentry, secure fields, Settings keyboard/VoiceOver or actual appearance; those remain manual.
-
-### Sentence learning
+## Sentence learning
 
 `ReturnFieldLearningTests` covers the fixed 2,048-unit request, a native text
 view clamping the range on both sides of the caret, and the former Sentence
 History path when the client only answers a request ending at the caret.
 `SentenceLearningSettingsTests` verifies repeated unchanged multiline snapshots
 count as separate observations and that clear invalidates queued work.
+It also verifies explicit deletion of the retired raw archive and its
+journal/WAL/SHM sidecars through `RetiredSentenceHistoryStore`, without opening
+or decoding the archive.
 
-- Use an isolated synthetic profile with Personal Learning and Input History off. Enter a sentence via separate Space, number or mouse selections, edit a word in the host, and use a Return or Command–Return that clears or leaves the field. Verify the edited sentence feeds cross-word grams once, the edited-out word is absent and the derived model survives restart.
+- Use an isolated synthetic profile with Personal Learning off. Enter a sentence via separate Space, number or mouse selections, edit a word in the host, and use a Return or Command–Return that clears or leaves the field. Verify the edited sentence feeds cross-word grams once, the edited-out word is absent and the derived model survives restart.
 - With an active composition, press Return and verify it inserts only the exact remaining spelling, once. Check the spelling is eligible for Sentence Learning on a subsequent Return that is passed to the host. Verify that individual candidate confirmations, shortcuts other than Command–Return, Escape and switching fields leave the model untouched.
 - Check newline insertion at the end and middle of the field both queue the pre-key snapshot. Keep the field unchanged or delay host clearing beyond 500 ms and verify learning still occurs. Repeated eligible Returns may count the same text again; key-repeat events and Shift–Return must not submit snapshots. Try TextEdit, a browser address bar and a chat composer. Include rapid typing after Return, paste, secure/direct input, reentrant client/configuration changes during the read and clearing queued learning. Check Settings focus, VoiceOver and both localizations.
 - Verify the Sentence Learning page and sample display are gone in both languages. Upgrade an isolated profile with a synthetic recent-samples sidecar. Verify the file is removed and its paired vocabulary and grams survive. Check Delete All cancels pending learning even during a write, and legacy SQLite deletion is still available under Personal Phrases.
-
-### Input History export and receiver tools
-
-The Python suite below also checks `scripts/input_history_to_txt.py` with
-synthetic Input History and legacy Sentence History exports: output-only extraction,
-original order/repeats, exact Unicode/whitespace/control bytes, empty archives,
-0600 permissions, explicit overwrite, and preservation of existing TXT files
-when checksums, counts, versions or JSONL termination are invalid. This offline
-script does not require an app build or native host checks.
-
-Use synthetic archives and explicit temporary destinations. Verify **Export Input History…** in both the Settings section and history manager. The action must open the save panel directly, disclose private source/output/time and offer no backup/training choice. Cancel the save panel without creating a file or changing recording consent. Choose a JSONL destination and replace an existing export intentionally; failures must preserve it. Test keyboard-only operation, English/Chinese, VoiceOver and both appearances. No network/share action occurs.
-
-Export with a search hiding all rows and on a later page: the file must contain every saved row in sequence order. Pending writes must finish first, unresolved save errors must block export, and normal termination must drain an accepted export. Use exact Unicode/NUL/casing/ü/separator/space fixtures, repeats and more than 5,000 rows. Check permissions, manifest version and absence of purpose flags, summary count/checksum, corruption/truncation/version/duplicate rejection and the Swift-export → Python-restore → native-read round trip. Native history remains unchanged.
-
-Run `python3 -m unittest discover -s Tests/InputHistoryToolsTests -v` in addition to the shared suite. The receiver commands in [INPUT_HISTORY_EXPORT.md](INPUT_HISTORY_EXPORT.md) must refuse existing output paths, restore the ordinary export exactly and accept that same file for candidate preparation. Preparation produces only unsplit/unreviewed candidate CSV plus hashes/filter provenance. Automatic confirmations and literal tasks are excluded by default; an explicit flag admits ASCII literal/copy observations. Do not collect real data, print private text, alter maintained CSVs or start a training run as validation.
 
 ## Manual-only prefix confirmation
 
@@ -1171,7 +1146,7 @@ checks continuous typing, delayed/stale results, explicit prefix consumption
 and the editable remainder. Settings tests seed the retired automatic-prefix
 preference and verify removal without changing language or learning consent.
 The old switch, timer, observation state and automatic-confirmation benchmark
-are removed. Historical Input History records with that reason stay readable.
+are removed.
 
 After an intentionally requested install, type a long synthetic composition and
 pause in TextEdit, a browser field, an editor and Terminal. Text must remain
@@ -1185,7 +1160,7 @@ keyboard, VoiceOver and appearance checks are not established by unit tests.
 
 Use an isolated synthetic `.si-user` profile. Verify Personal Phrases lists the same text, readings and counts as its active `user.silex`, including entries generated by Sentence Learning and entries without readings. Search, add, edit frequency, edit text/reading, and delete. Restart and verify persistence. Check duplicate/invalid/stale edits show errors without changing unrelated rows. Frequency edits preserve word grams; identity edits/deletions remove only associated grams and preserve unrelated counts/aliases.
 
-Check edited vocabulary in conversion, language filtering and secure/direct-input suppression. Verify **Delete All…** clears entries and word grams after confirmation, while cancel preserves them. Check keyboard focus, VoiceOver and both appearances. Verify unrelated Personal Learning and Input History data separately. Automated storage and bridge tests do not establish native behavior.
+Check edited vocabulary in conversion, language filtering and secure/direct-input suppression. Verify **Delete All…** clears entries and word grams after confirmation, while cancel preserves them. Check keyboard focus, VoiceOver and both appearances. Verify unrelated Personal Learning data separately. Automated storage and bridge tests do not establish native behavior.
 
 ## Shared Rust presentation policy
 

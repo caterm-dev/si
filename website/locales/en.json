@@ -86,7 +86,7 @@
   "privacyPoint1Title": "Everyday typing uploads nothing.",
   "privacyPoint1Body": "Chinese, English, and mixed input are processed locally, including model ranking. No analytics or raw-keystroke logging. No account needed to type.",
   "privacyPoint2Title": "Memory is your choice.",
-  "privacyPoint2Body": "Personal Learning and Input History are independent local opt-ins, off by default. Learning is shared across apps; history can keep every SI submission indefinitely, with viewing and deletion controls.",
+  "privacyPoint2Body": "Personal Learning is a local opt-in, off by default. Aggregate learning is shared across apps, with viewing and deletion controls. SI does not record a chronological history of submissions.",
   "privacyPoint3Title": "You choose when to connect.",
   "privacyPoint3Body": "Software update checks start only when you request them. Typing and candidate ranking run locally without sending input or app context to a service.",
   "privacyCta": "Read the privacy policy ↗",

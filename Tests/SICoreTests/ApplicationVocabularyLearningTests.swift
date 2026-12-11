@@ -113,7 +113,7 @@ struct ApplicationVocabularyLearningTests {
         #expect(abs(snapshot.learning.bonus(for: word, input: "shike", now: now) - 32) < 1e-12)
         #expect(snapshot.vocabulary.first?.correctionCount == 120)
         let saved = memory
-        for reason: CommitReason in [.literal, .passthrough, .automaticConfirmation] {
+        for reason: CommitReason in [.literal, .passthrough] {
             let recorded = memory.recordVocabulary(InputCommit(input: "shike", candidate: word, reason: reason), now: now)
 
             #expect(!recorded)

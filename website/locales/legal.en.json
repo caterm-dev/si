@@ -10,7 +10,7 @@
         "id": "local-input",
         "title": "1. Input stays on your Mac",
         "paragraphs": [
-          "SI uses dictionaries and local models on your Mac to process ordinary composition, generate candidates, and rank them. Everyday typing needs no connection or account and uploads no input text, personal phrases, learning data, or input history. There is no analytics or raw-keystroke logging. Independently enabled Input History can save SI submissions locally.",
+          "SI uses dictionaries and local models on your Mac to process ordinary composition, generate candidates, and rank them. Everyday typing needs no connection or account and uploads no input text, personal phrases or learning data. There is no analytics, raw-keystroke logging or chronological recording of SI submissions.",
           "Ordinary input can use bounded context from the active InputMethodKit text field for local ranking. SI does not collect clipboard content or use Input Monitoring or global event taps. Optional features such as input-area memory require explicit enablement and Accessibility permission. System permission alone does not enable these features. The host app receives committed text and handles it under its own privacy practices."
         ],
         "links": []
@@ -28,11 +28,9 @@
         "id": "optional-memory",
         "title": "3. You choose what SI remembers",
         "paragraphs": [
-          "Feature preferences stay in macOS UserDefaults. Chinese and English are always enabled together. Personal Learning and Input History have independent switches and both default to off; neither feature enables the other. Personal Learning is global, without per-app learning controls. Retired consent/history/app-exclusion settings cannot enable the new history feature.",
+          "Feature preferences stay in macOS UserDefaults. Chinese and English are always enabled together. Personal Learning is off by default and is global, without per-app learning controls. Retired consent/history/app-exclusion settings cannot enable learning.",
           "Personal Learning keeps consumed spelling, output/language identity, aggregate usage/correction counts, strength, last-use time and the current deliberate choice. One nonfirst choice leads the next exact normalized spelling, after explicit personal-phrase pins. Accepting the first choice counts usage only; every three corrections also add one frequency point up to 32. Strength does not decay and rows do not expire by age. Up to 5,000 rows remain, with least-recently-used capacity eviction.",
-          "When enabled, Input History saves each SI submission with exact source spelling, submitted text, time, a distinct event identity, language and commit type. Repeats remain separate. Original English, personal phrases and punctuation are included; prefixes record only their submitted portion. Historical automatic-confirmation records remain readable. History is retained indefinitely until deletion, without age/count eviction or the learning vocabulary cap. It is for local viewing/search, not ranking, completions or automatic training/upload.",
-          "Cancelled or unconfirmed compositions, standalone passthrough keys, text outside SI, direct-input apps, and secure input are excluded. Secure event input cannot identify every sensitive field. Input History records SI submissions without additional document, clipboard, URL, or recipient reads. Past input and retired history archives are not imported; migration of old app archives to global learning still drops retired history fields.",
-          "Users can explicitly export all saved history as one JSONL file to a selected destination. Export opens the save panel directly, without backup/training choices or training-permission fields. SI does not send the file or start training. After the owner manually shares it, receiver tools can validate version/count/checksum and restore every event or prepare unreviewed training observations from the same file. Local deletion cannot erase exported or shared copies."
+          "Personal Learning excludes literal, personal/verbatim and punctuation candidates, direct-input apps and secure input. Secure event input cannot identify every sensitive field. Migration of old app archives to global learning drops retired history fields."
         ],
         "links": []
       },
@@ -48,9 +46,9 @@
         "id": "controls",
         "title": "5. Inspect, disable, and delete",
         "paragraphs": [
-          "Settings → Personal Learning → Manage Learning Data offers global inspection, Forget and clear. Settings → Input History offers independent recording consent, paged viewing/search, individual Delete and Clear Input History. Turning a switch off stops new recording while keeping saved data and finishing accepted queued writes. History clear also discards pending retries, and older writes cannot restore cleared rows. Learning, history and phrases are deleted independently; removing one category does not erase copies in another.",
-          "History uses a separate local SQLite file without age/count eviction. Files/directories have owner-only permissions, but are not encrypted; other software running as you, administrators or backups may access private text. Writes and bounded page reads run off the main actor. Open/save errors pause recording and show recovery controls. Pending failed writes are only in memory and require retry before quitting. Normal termination waits for queued writes; forced termination, disk failure or unretried errors may lose unsaved entries.",
-          "The separate retired shared-learning archive remains inactive and is never automatically loaded, imported or deleted; Delete Old Shared Learning Data explicitly removes it. SI deletion does not erase exports, external backups or forensic filesystem remnants. Independent direct-input app rules stop conversion and recording in those apps."
+          "Settings → Personal Learning → Manage Learning Data offers global inspection, Forget and clear. Turning learning off stops new recording and learned ranking while keeping saved data and finishing accepted queued writes. Learning preferences and the shared Personal Phrases/Sentence Learning model have separate deletion controls.",
+          "The separate retired shared-learning archive remains inactive and is never automatically loaded, imported or deleted; Delete Old Shared Learning Data explicitly removes it. SI deletion does not erase exports, external backups or forensic filesystem remnants. Independent direct-input app rules stop conversion and recording in those apps.",
+          "Input History recording, browsing and export have been removed. Existing database files, sidecars and exported copies are not automatically deleted; users can remove them from disk after quitting SI."
         ],
         "links": [
           {

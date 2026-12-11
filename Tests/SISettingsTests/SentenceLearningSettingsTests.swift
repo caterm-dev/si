@@ -125,7 +125,8 @@ struct SentenceLearningSettingsTests {
         let archive = directory.appending(path: "sentences.sqlite3")
         let oldBytes = Data("synthetic legacy archive".utf8)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try oldBytes.write(to: archive)
+        let archiveFiles = ["", "-journal", "-wal", "-shm"].map { URL(filePath: archive.path + $0) }
+        for file in archiveFiles { try oldBytes.write(to: file) }
         let profile = directory.appending(path: "model.si-user")
         let store = SentenceLearningStore(profile: profile)
         let secure = SecureInput()
@@ -135,7 +136,7 @@ struct SentenceLearningSettingsTests {
             store: ApplicationMemoryStore(url: directory.appending(path: "memory.json")),
             allowsRecording: { !secure.enabled })
         let settings = SentenceLearningSettings(defaults: defaults, store: store,
-            retiredHistory: InputHistoryStore(url: archive), allowsRecording: { !secure.enabled })
+            retiredHistory: RetiredSentenceHistoryStore(url: archive), allowsRecording: { !secure.enabled })
         func inputSnapshot() -> ApplicationMemorySnapshot {
             memory.snapshot(sentenceModel: settings.modelForInput)
         }
@@ -193,6 +194,6 @@ struct SentenceLearningSettingsTests {
         #expect(try Data(contentsOf: archive) == oldBytes)
         settings.deleteRetiredHistory()
         await settings.flush()
-        #expect(!FileManager.default.fileExists(atPath: archive.path))
+        #expect(archiveFiles.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
     }
 }

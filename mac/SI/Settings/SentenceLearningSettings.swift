@@ -13,7 +13,7 @@ final class SentenceLearningSettings {
     static let shared = SentenceLearningSettings(
         defaults: SettingsDefaults.shared,
         store: SentenceLearningStore(profile: URL.applicationSupportDirectory.appending(path: "SI/Personalization/model.si-user")),
-        retiredHistory: InputHistoryStore(url: URL.applicationSupportDirectory.appending(path: InputHistoryStore.retiredSentenceDatabasePath))
+        retiredHistory: RetiredSentenceHistoryStore(url: URL.applicationSupportDirectory.appending(path: RetiredSentenceHistoryStore.databasePath))
     )
     private(set) var generation: UInt64 = 0
     private(set) var isLoading: Bool
@@ -31,7 +31,7 @@ final class SentenceLearningSettings {
     private var hasPendingLearning = false
 
     @ObservationIgnored private let store: SentenceLearningStore?
-    @ObservationIgnored private let retiredHistory: InputHistoryStore?
+    @ObservationIgnored private let retiredHistory: RetiredSentenceHistoryStore?
     @ObservationIgnored private let allowsRecording: @MainActor () -> Bool
     @ObservationIgnored private var queued: [String] = []
     @ObservationIgnored private var failed: Batch?
@@ -47,7 +47,7 @@ final class SentenceLearningSettings {
         let sentences: [String]
     }
 
-    init(defaults: UserDefaults, store: SentenceLearningStore? = nil, retiredHistory: InputHistoryStore? = nil,
+    init(defaults: UserDefaults, store: SentenceLearningStore? = nil, retiredHistory: RetiredSentenceHistoryStore? = nil,
          allowsRecording: @escaping @MainActor () -> Bool = { !IsSecureEventInputEnabled() }) {
         self.store = store
         self.retiredHistory = retiredHistory

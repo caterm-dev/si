@@ -9,4 +9,4 @@ After logging back in:
 
 For upgrades, your settings, saved phrases and learning preferences are retained. If an older SI source is stale, remove it in Keyboard settings and add SI again.
 
-Upgrades replace the previous app without keeping an app backup. Personal learning and Input History remain separate opt-in features.
+Upgrades replace the previous app without keeping an app backup. Personal Learning remains an opt-in feature.

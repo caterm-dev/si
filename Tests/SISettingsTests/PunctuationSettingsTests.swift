@@ -11,7 +11,6 @@ struct PunctuationSettingsTests {
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(PunctuationBehavior.asTyped.rawValue, forKey: LanguageSettings.punctuationKey)
         defaults.set(false, forKey: "applicationMemory.vocabularyEnabled")
-        defaults.set(false, forKey: "inputHistory.enabled")
         let settings = LanguageSettings(defaults: defaults)
         #expect(settings.punctuationConfiguration == PunctuationConfiguration())
         let generation = settings.configurationGeneration
@@ -29,7 +28,6 @@ struct PunctuationSettingsTests {
         #expect(restored.punctuationBehavior == .asTyped)
         #expect(restored.enabledLanguages == [.english, .simplifiedChinese])
         #expect(!defaults.bool(forKey: "applicationMemory.vocabularyEnabled"))
-        #expect(!defaults.bool(forKey: "inputHistory.enabled"))
 
         settings.punctuationConfiguration = PunctuationConfiguration()
         #expect(LanguageSettings(defaults: defaults).punctuationConfiguration == PunctuationConfiguration())

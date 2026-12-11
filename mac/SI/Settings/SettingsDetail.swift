@@ -6,7 +6,6 @@ struct SettingsDetail: View {
     let updater: AppUpdater
     let applicationMemory: ApplicationMemorySettings
     let sentenceLearning: SentenceLearningSettings
-    let inputHistory: InputHistorySettings
 
     var body: some View {
         switch page {
@@ -18,8 +17,6 @@ struct SettingsDetail: View {
             ApplicationMemorySection(settings: applicationMemory)
         case .appLearning:
             AppLearningSettingsPage()
-        case .inputHistory:
-            InputHistorySection(history: inputHistory)
         case .interface:
             UISettingsPage(settings: .shared)
         case .punctuation:
