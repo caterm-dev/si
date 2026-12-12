@@ -59,20 +59,37 @@ impl<'r, 'a> Rows<'r, 'a> {
             },
         )
     }
-    pub(super) fn visit(mut self, mut emit: impl FnMut(Row<'r, 'a>)) {
+    pub(super) fn visit(self, mut emit: impl FnMut(Row<'r, 'a>)) {
+        self.any(|row| {
+            emit(row);
+            false
+        });
+    }
+
+    pub(super) fn any(mut self, mut matches: impl FnMut(Row<'r, 'a>) -> bool) -> bool {
         while let Some(first) = self.first_spelling() {
-            let ends = self.layers.map(|rows| rows.partition(|key| key == first));
-            let layer = ends
+            // The highest layer owns the entire homophone group. Skip shadowed
+            // groups, then stream until another layer has a competing spelling.
+            let layer = self
+                .layers
                 .iter()
-                .rposition(|&end| end != 0)
+                .rposition(|rows| !rows.is_empty() && rows.spelling(0) == first)
                 .expect("nonempty group");
-            for row in self.layers[layer].sub(0..ends[layer]).iter() {
-                emit(row);
+            let active = std::mem::take(&mut self.layers[layer]);
+            for rows in &mut self.layers[..layer] {
+                if !rows.is_empty() && rows.spelling(0) == first {
+                    *rows = rows.sub(rows.partition(|key| key == first)..rows.len());
+                }
             }
-            for (rows, end) in self.layers.iter_mut().zip(ends) {
-                *rows = rows.sub(end..rows.len());
+            let end = self
+                .first_spelling()
+                .map_or(active.len(), |next| active.partition(|key| key < next));
+            if active.sub(0..end).iter().any(&mut matches) {
+                return true;
             }
+            self.layers[layer] = active.sub(end..active.len());
         }
+        false
     }
 }
 pub(super) struct Query<'cache, 'rows, 'data> {

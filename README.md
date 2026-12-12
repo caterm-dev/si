@@ -104,8 +104,9 @@ Apple Silicon. Normalization and attention reductions retain FP32 precision;
 candidate log probabilities accumulate in FP64. Rust retains one copy of each
 matrix in its file precision. Requested embedding rows become FP32 states, and
 fallback computation widens at most 64 weight rows at a time. Small normalization
-and bias vectors remain FP32. Other platforms and portable builds use that bounded
-FP32 fallback. No full FP32 matrix copy remains resident.
+and bias vectors remain FP32. Intel Macs use Accelerate to widen each tile
+before FP32 multiplication. Other platforms and portable builds use scalar
+widening. No full FP32 matrix copy remains resident.
 [Large model provenance](Data/RerankerLarge/NOTICE.md)
 
 After the input-method server starts, SI loads Large on a background worker,
@@ -1175,6 +1176,10 @@ cargo run --release --locked -p si-benchmark -- conversion Data/Engine/main.sile
 The report separates whole-trace and per-edit P50/P95/P99, includes cache reuse
 and retained-memory counters, and uses only synthetic spelling and context.
 These in-process timings exclude host IPC and AppKit rendering.
+The default synthetic context ends at a sentence boundary. Append `fragment`
+after the model directory to exercise mid-sentence scoring, or use `off fragment`
+in place of `Data/RerankerLarge fragment` to isolate statistical conversion.
+See [Intel benchmark instructions](docs/TESTING.md#incremental-conversion-and-background-candidate-delivery).
 
 ## License
 

@@ -8,7 +8,7 @@ use std::env;
 use std::num::NonZeroU32;
 use std::process::ExitCode;
 
-const USAGE: &str = "Usage: si-benchmark lexicon [words] [queries]\n       si-benchmark gram [grams-per-order] [queries]\n       si-benchmark conversion <base.silex> <base.sigram> [iterations] [model-directory|off] [context|none] [conservative|higher|off]\n       si-benchmark model-reuse <base.silex> <base.sigram> <model-directory>";
+const USAGE: &str = "Usage: si-benchmark lexicon [words] [queries]\n       si-benchmark gram [grams-per-order] [queries]\n       si-benchmark conversion <base.silex> <base.sigram> [iterations] [model-directory|off] [context|fragment|none] [conservative|higher|off]\n       si-benchmark model-reuse <base.silex> <base.sigram> <model-directory>";
 
 fn main() -> ExitCode {
     let mut args = env::args().skip(1);

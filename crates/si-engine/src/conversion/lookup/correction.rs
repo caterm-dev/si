@@ -169,18 +169,13 @@ impl<'a> Lookup<'a> {
                 if reachable[end] && !exact.is_empty() || terminal {
                     let separators = input.separators(start, end);
                     let eligible = if terminal { rows } else { Rows::single(exact) };
-                    let mut found = false;
-                    eligible.visit(|row| {
-                        if found {
-                            return;
-                        }
+                    if eligible.any(|row| {
                         let missing = row.spelling.len() - length;
-                        found = (missing == 0 && reachable[end]
+                        (missing == 0 && reachable[end]
                             || terminal
                                 && missing <= self.search_config.completion_missing_letter_limit)
-                            && matches_separators(row.reading, separators.clone());
-                    });
-                    if found {
+                            && matches_separators(row.reading, separators.clone())
+                    }) {
                         reachable[start] = true;
                         break;
                     }

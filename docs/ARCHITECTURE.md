@@ -51,7 +51,11 @@ Each lookup overlay contains its own entries plus complete inherited homophone
 and alias groups for affected spellings. Three sorted ranges are merged during
 lookup; the highest overlay replaces an affected group as a whole. Correction,
 completion and abbreviation limits therefore apply jointly in the same order as
-the eager combined index. Global-user and app written-text overlays share one
+the eager combined index. Lookups stream consecutive rows from a layer until
+the next competing spelling. Only the highest layer contributes rows for a
+shared spelling. Correction suffix reachability stops at the first qualifying
+row, including the existing spelling and separator checks.
+Global-user and app written-text overlays share one
 base segmentation table, with separate changed forms, totals and normalization.
 Long-lived lookup/segmentation vectors are trimmed after construction.
 
@@ -139,7 +143,10 @@ or candidate cache is persisted.
 Completion expansion groups equal language-model histories within each source
 frontier and evaluates an exact word/history score once per group and edge.
 Scores are reused through bounded dense arrays, while path admission keeps its
-original edge/path order. Ordinary completion masks remain usable independently
+original edge/path order. Each completion batch uses a fixed admission cutoff,
+so the engine skips edges below it in traversal order and retains ties. Numeric
+word IDs and history keys use the same integer hash as prepared gram contexts.
+Ordinary completion masks remain usable independently
 of corrected lanes. Token bonuses use conservative bounds; personalized paths
 with whole-span preferences stay unpruned because even a losing path can update
 a correction floor. Corrected completions have a separate mask using the current
@@ -155,7 +162,11 @@ probe reuse stays request-local; no prior correction admission decision is kept
 across edits.
 
 The native candidate worker has one active job and one replaceable pending job.
-New edits cancel obsolete work cooperatively. Normal typing updates marked text
+New edits cancel obsolete work cooperatively. Conditional and sentence-start
+inference check cancellation between Transformer blocks and before each output
+projection batch. An in-flight block or projection can finish. Interrupted pools
+return no partial scores and do not populate the sentence-start cache.
+Normal typing updates marked text
 without waiting for complete conversion. While waiting, an already visible
 candidate card retains its published rows and frame, with candidate
 and expansion buttons disabled. Current results replace the rows in place;
@@ -413,7 +424,10 @@ remain FP32; candidate log probabilities accumulate in FP64.
 Each thread owns reusable input/workspace scratch released at thread exit.
 Failed or unrepresentable half operations, other platforms and `portable-matmul`
 builds use FP32 multiplication after widening at most 64 weight rows per tile.
-This fallback does not retain a second full model. Legacy FP32 files and missing
+On x86_64 macOS, Accelerate vImage widens contiguous tiles without internal
+threading before the same FP32 BLAS calls. A conversion error falls back to
+scalar widening. Portable builds keep scalar widening. This fallback does not
+retain a second full model. Legacy FP32 files and missing
 manifest precision remain supported; explicit legacy half preparation replaces
 representable FP32 matrices instead of retaining a duplicate. Small's FP16
 resource is a deterministic rounded derivation of the same selected FP32 export,

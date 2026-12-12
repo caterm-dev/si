@@ -397,3 +397,45 @@ sources/libraries, isolated baseline build, exact exporters and requests,
 the four `before-1`/`after-1`/`after-2`/`before-2` CSVs and correction-off controls.
 The retained source changes are in search pruning; the correction enumerator
 and lookup implementation match the saved pre-change source byte for byte.
+
+## Intel conversion path (2026-12-12)
+
+Release x86_64 binaries ran under Rosetta on Apple Silicon. These measurements
+cover in-process conversion only. They exclude host IPC, key handling and
+candidate rendering. Native latency on a 2019 Intel Mac remains unverified.
+
+The comparison uses the engine at `ae0f3d1` and the optimized engine with the
+same synthetic benchmark inputs, both languages, conservative correction and
+empty personal state. The `fragment` mode supplies `正在讨论输入法的性能问题`.
+The sentence-start control appends `。`, allowing warm unconditional score
+reuse. The Large model, lexicon and gram snapshots were unchanged.
+
+| Trace | Context and model | Before P50 ms | After P50 ms | Before P95 ms | After P95 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `nihaopengyou` | fragment, Large | 41.59 | 30.39 | 79.89 | 64.77 |
+| `womenxuexizhongwen` | fragment, Large | 35.53 | 27.80 | 81.91 | 57.27 |
+| `woaiSwiftshurufa` | fragment, Large | 32.25 | 24.82 | 120.87 | 110.60 |
+| `nihaopengyou` | fragment, off | 12.82 | 7.48 | 36.10 | 12.19 |
+| `womenxuexizhongwen` | fragment, off | 16.67 | 9.07 | 49.51 | 22.71 |
+| `woaiSwiftshurufa` | fragment, off | 8.64 | 4.44 | 34.21 | 20.61 |
+| `nihaopengyou` | sentence start, Large | 17.85 | 10.65 | 56.35 | 23.51 |
+
+Each row reports incremental edits over five full append/delete traces after
+two warmups. Each trace ends with an empty reset. The six fragment cases
+also matched across builds on all 184 edit results, comparing full synthetic
+candidate exports including scores, ordering and confirmation boundaries.
+Each build checks cached and fresh results before timing. See the
+[benchmark commands](TESTING.md#incremental-conversion-and-background-candidate-delivery).
+
+The largest remaining delays occur when scoring mixed input. A separate
+cancellation check used 16 synthetic candidates with different initial Chinese
+characters followed by ` Swift 输入法`. Over 20 measured pairs after two warmups,
+the median full forward pass took 112.77 ms. With cancellation requested at
+20 ms the median time from start to interruption was 22.01 ms. Every following
+full pass reproduced the original score vector. Cancellation remains cooperative
+and does not preempt a running matrix operation.
+
+The separate `model-reuse` experiment detected 10 score-bit differences among
+12 reused scores on the original x86_64 build and again with accelerated weight
+conversion. Reusing conditional scores across different pool shapes remains
+disabled. The conversion path keeps the same candidate pool and matrix shapes.

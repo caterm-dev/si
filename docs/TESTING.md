@@ -308,9 +308,27 @@ rows retain slow-prefix visibility, and `middle` covers middle edits. The
 `lexical_rows` and `opening_columns` counters count restored rows and replayed
 columns across all measured and warmup iterations. Use `SI_BENCHMARK_TRACE` to
 select one authored trace, or omit it for all traces. Optional trailing arguments
-select `context|none` and `conservative|higher|off`; `off` in place of the model
-directory disables neural scoring. Use `./scripts/benchmark.sh --edits` for the Swift
+select `context|fragment|none` and `conservative|higher|off`. The default
+`context` ends in a full stop and exercises the sentence-start cache. The
+`fragment` option omits that final delimiter for conditional scoring.
+Use `none` for unavailable preceding text and `off` in place of the model
+directory to disable neural scoring. Use `./scripts/benchmark.sh --edits` for the Swift
 caller edit path. Neither benchmark measures native end-to-end host latency.
+
+To test the Intel path on an Intel Mac or under Rosetta, run the following
+from the repository root with the x86_64 Rust target installed.
+
+```sh
+cargo test --release --locked -p si-neural --lib --target x86_64-apple-darwin
+SI_BENCHMARK_TRACE=woaiSwiftshurufa cargo run --release --locked -p si-benchmark --target x86_64-apple-darwin -- conversion Data/Engine/main.silex Data/Engine/words.sigram 5 Data/RerankerLarge fragment
+```
+
+Compare incremental per-edit P50 and P95 with the same resources and trace.
+Repeat with `off fragment` and `Data/RerankerLarge context`. Report native Intel
+and translated results separately. See the [Rosetta measurements](PERFORMANCE_OPTIMIZATION.md#intel-conversion-path-2026-12-12).
+Tests cover every finite binary16 bit
+pattern, including signed zero and subnormals, interruptions in shared and
+individual scoring, and retry after cancellation.
 
 On an explicitly installed build, exercise synthetic `nihaopengyou`,
 `woxiangyaodeploy`, `lu:se` and middle edits in representative host apps:

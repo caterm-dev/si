@@ -55,6 +55,13 @@ struct ScoredPool {
     context_tokens_used: Option<usize>,
 }
 
+fn check_cancelled(cancelled: &dyn Fn() -> bool) -> Result<()> {
+    if cancelled() {
+        return Err(std::io::ErrorKind::Interrupted.into());
+    }
+    Ok(())
+}
+
 impl Reranker {
     pub fn checkpoint_sha256(&self) -> &str {
         &self.checkpoint_sha256
@@ -127,7 +134,7 @@ impl Reranker {
         let ScoredPool {
             mut scores,
             context_tokens_used,
-        } = self.score_pool(context, candidates, self.context, self.context)?;
+        } = self.score_pool(context, candidates, self.context, self.context, &|| false)?;
         let mut order: Vec<_> = (0..scores.len()).collect();
         if context_tokens_used.is_some() {
             for (score, text) in scores.iter_mut().zip(candidates) {
@@ -178,7 +185,32 @@ impl Reranker {
         context_tokens: usize,
         candidate_tokens: usize,
     ) -> Result<Option<SequenceScores>> {
-        let pool = self.score_pool(context, candidates, context_tokens, candidate_tokens)?;
+        self.bounded_sequence_scores_cancellable(
+            context,
+            candidates,
+            context_tokens,
+            candidate_tokens,
+            &|| false,
+        )
+    }
+
+    /// Stops between Transformer blocks and output projections. An interrupted
+    /// pool returns ErrorKind::Interrupted and never exposes partial scores.
+    pub fn bounded_sequence_scores_cancellable(
+        &self,
+        context: &str,
+        candidates: &[&str],
+        context_tokens: usize,
+        candidate_tokens: usize,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<SequenceScores>> {
+        let pool = self.score_pool(
+            context,
+            candidates,
+            context_tokens,
+            candidate_tokens,
+            cancelled,
+        )?;
         Ok(pool
             .context_tokens_used
             .map(|context_tokens_used| SequenceScores {
@@ -197,7 +229,9 @@ impl Reranker {
         candidates: &[impl AsRef<str>],
         context_tokens: usize,
         candidate_tokens: usize,
+        cancelled: &dyn Fn() -> bool,
     ) -> Result<ScoredPool> {
+        check_cancelled(cancelled)?;
         if candidates.len() > MAX_CANDIDATES
             || candidates.iter().any(|text| {
                 let text = text.as_ref();
@@ -230,16 +264,21 @@ impl Reranker {
             .tokenizer
             .suffix(context, available.min(context_tokens));
         let scores = match PrefixBatch::new(&history, &encoded) {
-            Some(batch) => self.score_prefixes(batch)?,
-            None => self.score_individual(&history, &encoded)?,
+            Some(batch) => self.score_prefixes(batch, cancelled)?,
+            None => self.score_individual(&history, &encoded, cancelled)?,
         };
+        check_cancelled(cancelled)?;
         Ok(ScoredPool {
             scores,
             context_tokens_used: Some(history.len()),
         })
     }
 
-    fn score_prefixes(&self, batch: PrefixBatch) -> Result<Vec<Option<f64>>> {
+    fn score_prefixes(
+        &self,
+        batch: PrefixBatch,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<Option<f64>>> {
         let positions = batch.ancestors.iter().map(|path| path.len() - 1);
         let mut state = embed_at(
             &self.embedding,
@@ -249,6 +288,7 @@ impl Reranker {
             1.0,
         );
         for block in &self.blocks {
+            check_cancelled(cancelled)?;
             block.run_prefixes(&mut state, &batch.ancestors);
         }
         let output_rows: Vec<_> = batch
@@ -259,6 +299,7 @@ impl Reranker {
             .collect();
         let mut probabilities = vec![0.0; batch.score_count];
         for chunk in output_rows.chunks(PROJECTION_ROWS) {
+            check_cancelled(cancelled)?;
             let logits = self
                 .norm
                 .run(&state.select_rows(chunk.iter().copied()))
@@ -282,6 +323,7 @@ impl Reranker {
         &self,
         history: &[usize],
         encoded: &[Vec<usize>],
+        cancelled: &dyn Fn() -> bool,
     ) -> Result<Vec<Option<f64>>> {
         let mut scores = Vec::with_capacity(encoded.len());
         for target in encoded {
@@ -292,8 +334,10 @@ impl Reranker {
                 .collect();
             let mut state = embed(&self.embedding, &self.positions, &input, 1.0);
             for block in &self.blocks {
+                check_cancelled(cancelled)?;
                 block.run(&mut state, None);
             }
+            check_cancelled(cancelled)?;
             let logits = self
                 .norm
                 .run(&state.select_rows(history.len()..state.rows))
@@ -315,9 +359,8 @@ mod tests {
     use super::*;
     use crate::CHAR_OFFSET;
 
-    #[test]
-    fn longest_candidate_sets_a_shared_context_budget() {
-        let model = Reranker {
+    fn fixture() -> Reranker {
+        Reranker {
             checkpoint_sha256: String::new(),
             tokenizer: Tokenizer::new(vec!['甲', '乙'], CHAR_OFFSET + 2).unwrap(),
             embedding: WeightMatrix::from_float(
@@ -336,7 +379,30 @@ mod tests {
             norm: Norm::unit(2),
             context: 4,
             length_penalty: 0.0,
-        };
+        }
+    }
+
+    #[test]
+    fn cancellation_aborts_shared_and_individual_projections_and_allows_retry() {
+        let model = fixture();
+        for candidates in [&["甲", "乙乙"][..], &["甲"][..]] {
+            let polled = std::cell::Cell::new(false);
+            let interrupted =
+                model.bounded_sequence_scores_cancellable("甲", candidates, 1, 2, &|| {
+                    polled.replace(true)
+                });
+            assert!(matches!(interrupted, Err(e) if e.kind() == std::io::ErrorKind::Interrupted));
+            let retry = model
+                .bounded_sequence_scores("甲", candidates, 1, 2)
+                .unwrap()
+                .unwrap();
+            assert_eq!(retry.scores.len(), candidates.len());
+        }
+    }
+
+    #[test]
+    fn longest_candidate_sets_a_shared_context_budget() {
+        let model = fixture();
         let candidates = ["甲".to_owned(), "乙乙乙".to_owned()];
         let full = model.rank("甲乙甲", &candidates, None).unwrap();
         assert_eq!(full.context_tokens_used, 1);

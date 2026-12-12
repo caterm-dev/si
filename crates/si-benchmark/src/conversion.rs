@@ -18,7 +18,7 @@ const CONTEXT: &str = "正在讨论输入法的性能问题。";
 pub(super) fn run(args: Vec<String>) -> io::Result<()> {
     if !(2..=6).contains(&args.len()) {
         return Err(io::Error::other(
-            "expected lexicon, grams, optional iterations, model directory/off, context/none and correction mode",
+            "expected lexicon, grams, optional iterations, model directory/off, context/fragment/none and correction mode",
         ));
     }
     let iterations = args
@@ -40,7 +40,18 @@ pub(super) fn run(args: Vec<String>) -> io::Result<()> {
         .filter(|path| path.as_str() != "off")
         .map(|path| SmallReranker::open(Path::new(path)))
         .transpose()?;
-    let preceding = (args.get(4).is_none_or(|mode| mode != "none")).then_some(CONTEXT);
+    // A trailing boundary exercises the sentence-start cache. Keep a
+    // separate trace for conditional model scoring during ongoing typing.
+    let preceding = match args.get(4).map(String::as_str).unwrap_or("context") {
+        "context" => Some(CONTEXT),
+        "fragment" => Some(CONTEXT.trim_end_matches('。')),
+        "none" => None,
+        _ => {
+            return Err(io::Error::other(
+                "context must be context, fragment or none",
+            ));
+        }
+    };
     let correction = match args.get(5).map(String::as_str).unwrap_or("conservative") {
         "off" => None,
         "conservative" => Some(CorrectionSensitivity::Conservative),

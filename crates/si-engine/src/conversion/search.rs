@@ -269,6 +269,7 @@ pub(super) fn run(
         search.correction_floor,
         search.completion_correction_floor,
         reranking,
+        work,
     );
     if lookup.is_cancelled() {
         return Vec::new();
@@ -789,32 +790,25 @@ impl Search<'_, '_, '_, '_> {
                     .map(|path| path.history),
             )
         });
-        let mut bounded: Vec<_> = completions
-            .drain(..)
-            .enumerate()
-            .map(|(order, edge)| {
-                let upper = self.scoring.completion_upper_bits(
-                    bounds,
-                    &WordScore::new(edge.word),
-                    edge.missing,
-                );
-                (order, edge, upper)
-            })
-            .collect();
         let prefixes = self.completion_prefixes(start, frontier, language);
-        let mut scores = CompletionScores::new(frontier);
-        if let Some(cutoff) = prefixes
+        let cutoff = prefixes
             .as_ref()
-            .map(CompletionPrefixes::cutoff)
-            .filter(|cutoff| cutoff.is_finite())
-        {
-            bounded.sort_unstable_by(|a, b| b.2.total_cmp(&a.2));
-            bounded.truncate(bounded.partition_point(|entry| entry.2 >= cutoff));
-            // Only the eligibility scan changes order. Insertion order carries
-            // confirmation-boundary evidence for equal-scoring lexical paths.
-            bounded.sort_unstable_by_key(|entry| entry.0);
-        }
-        for (_, edge, upper) in bounded {
+            .map_or(f64::NEG_INFINITY, CompletionPrefixes::cutoff);
+        let mut scores = CompletionScores::new(frontier);
+        // The cutoff is fixed for this batch. Filter in traversal order so
+        // tied derivations retain their original confirmation evidence.
+        for edge in completions.drain(..) {
+            if self.work.is_some_and(ConversionWork::is_cancelled) {
+                return;
+            }
+            let upper = self.scoring.completion_upper_bits(
+                bounds,
+                &WordScore::new(edge.word),
+                edge.missing,
+            );
+            if upper < cutoff {
+                continue;
+            }
             scores.next_edge();
             let paths = prefixes
                 .as_ref()

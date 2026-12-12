@@ -4,6 +4,14 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#if defined(__x86_64__)
+// One contiguous weight tile, with no internal worker fan-out.
+int si_half_widen(const uint16_t *source, float *destination, size_t count) {
+    vImage_Buffer input = { (void *)source, 1, count, count * sizeof(*source) };
+    vImage_Buffer output = { destination, 1, count, count * sizeof(*destination) };
+    return vImageConvert_Planar16FtoPlanarF(&input, &output, kvImageDoNotTile) == kvImageNoError;
+}
+#else
 struct HalfContext {
     __fp16 *input;
     size_t input_capacity;
@@ -74,3 +82,4 @@ int si_half_multiply(void *pointer, size_t m, size_t n, size_t k,
     return BNNSMatMul(false, true, 1, &a, &b, &c, context->workspace, &parameters);
 }
 #pragma clang diagnostic pop
+#endif

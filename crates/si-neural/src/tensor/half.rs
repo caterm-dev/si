@@ -130,3 +130,45 @@ pub(super) fn widen(bits: u16) -> f32 {
         magnitude
     }
 }
+
+pub(super) fn widen_tile(source: &[u16], destination: &mut [f32]) {
+    assert_eq!(source.len(), destination.len());
+    #[cfg(all(
+        target_os = "macos",
+        target_arch = "x86_64",
+        not(feature = "portable-matmul")
+    ))]
+    {
+        unsafe extern "C" {
+            fn si_half_widen(source: *const u16, destination: *mut f32, count: usize) -> i32;
+        }
+        // The equal-length slices are disjoint, and vImage consumes them synchronously.
+        if !source.is_empty()
+            && unsafe {
+                si_half_widen(source.as_ptr(), destination.as_mut_ptr(), source.len()) != 0
+            }
+        {
+            return;
+        }
+    }
+    for (result, &bits) in destination.iter_mut().zip(source) {
+        *result = widen(bits);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tile_matches_scalar_bits_for_every_finite_half() {
+        let source: Vec<_> = (0..=u16::MAX).filter(|v| v & 0x7c00 != 0x7c00).collect();
+        for chunk in source.chunks(1021) {
+            let mut output = vec![f32::NAN; chunk.len()];
+            widen_tile(chunk, &mut output);
+            for (&bits, value) in chunk.iter().zip(output) {
+                assert_eq!(value.to_bits(), widen(bits).to_bits(), "half {bits:04x}");
+            }
+        }
+    }
+}

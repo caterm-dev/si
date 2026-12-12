@@ -1040,6 +1040,42 @@ mod snapshot_tests {
     }
 
     #[test]
+    fn merged_runs_stop_at_overlay_boundaries_and_keep_all_winning_homophones() {
+        let make = |entries: &[(&str, &str)]| {
+            let mut lexicon = Lexicon::new();
+            for &(key, text) in entries {
+                lexicon
+                    .add_reading(si_lexicon::IndexId(0), key.as_bytes(), text, 10)
+                    .unwrap();
+            }
+            lexicon
+        };
+        let base = make(&[
+            ("ba", "八"),
+            ("ban", "班"),
+            ("bao", "包"),
+            ("bei", "北"),
+            ("bi", "笔"),
+        ]);
+        let user = make(&[("ban", "半"), ("bao", "保"), ("ben", "本")]);
+        let app = make(&[("bao", "宝"), ("bao", "报"), ("bian", "边")]);
+        let lookups = [&base, &user, &app]
+            .map(|lexicon| Lookup::new(lexicon, None, None, EngineConfig::default()));
+        let rows = Rows {
+            layers: lookups.each_ref().map(|lookup| lookup.entries[0].slice()),
+        };
+        let mut texts = Vec::new();
+        rows.visit(|row| texts.push(row.word.text));
+        assert_eq!(texts, ["八", "半", "宝", "报", "北", "本", "笔", "边"]);
+        let mut visited = Vec::new();
+        assert!(rows.any(|row| {
+            visited.push(row.word.text);
+            row.word.text == "宝"
+        }));
+        assert_eq!(visited, ["八", "半", "宝"]);
+    }
+
+    #[test]
     fn user_and_app_snapshots_share_one_base_and_only_store_affected_spellings() {
         let mut base = Lexicon::new();
         for i in 0..4096 {

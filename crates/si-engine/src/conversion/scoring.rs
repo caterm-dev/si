@@ -508,10 +508,12 @@ struct ContextCaches<'a> {
     app: ContextCache<'a>,
 }
 
+type Continuations = HashMap<WordId, f64, BuildHasherDefault<IdHasher>>;
+
 pub(super) struct CompletionBounds {
-    base: HashMap<WordId, f64>,
-    user: HashMap<WordId, f64>,
-    app: HashMap<WordId, f64>,
+    base: Continuations,
+    user: Continuations,
+    app: Continuations,
 }
 
 pub(super) struct ScoreSession<'model, 'data> {
@@ -1045,12 +1047,12 @@ fn completion_continuations<'data>(
     cache: &mut ContextCache<'data>,
     grams: Option<&'data GramModel>,
     histories: impl Iterator<Item = HistoryIds>,
-) -> HashMap<WordId, f64> {
-    let mut continuations = HashMap::<WordId, f64>::new();
+) -> Continuations {
+    let mut continuations = Continuations::default();
     let Some(grams) = grams else {
         return continuations;
     };
-    let keys: HashSet<_> = histories.flat_map(context_keys).collect();
+    let keys: HashSet<_, BuildHasherDefault<IdHasher>> = histories.flat_map(context_keys).collect();
     for key in keys {
         let row = prepare_context(cache, grams, key);
         if row.mass > 0.0 {

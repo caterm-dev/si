@@ -1,7 +1,9 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use super::{Candidate, CandidateLanguage, ConversionBoundary, Correction, SmallReranker};
+use super::{
+    Candidate, CandidateLanguage, ConversionBoundary, ConversionWork, Correction, SmallReranker,
+};
 
 const MAX_CORRECTIONS: usize = 4;
 
@@ -93,6 +95,7 @@ impl Results {
         correction_floor: f64,
         completion_correction_floor: f64,
         reranking: Option<(&SmallReranker, &str, usize)>,
+        work: Option<&ConversionWork>,
     ) -> Vec<Candidate> {
         let mut rows: Vec<_> = self
             .rows
@@ -108,7 +111,7 @@ impl Results {
             .collect();
         rows.sort_unstable_by(compare);
         if let Some((model, context, full_span)) = reranking {
-            rerank(&mut rows, model, context, full_span);
+            rerank(&mut rows, model, context, full_span, work);
         }
         let mut corrections = 0;
         rows.into_iter()
@@ -152,7 +155,13 @@ fn compare(left: &Row, right: &Row) -> Ordering {
         .then_with(|| left_text.cmp(right_text))
 }
 
-fn rerank(rows: &mut [Row], model: &SmallReranker, context: &str, full_span: usize) {
+fn rerank(
+    rows: &mut [Row],
+    model: &SmallReranker,
+    context: &str,
+    full_span: usize,
+    work: Option<&ConversionWork>,
+) {
     let whole = rows
         .iter()
         .enumerate()
@@ -185,7 +194,9 @@ fn rerank(rows: &mut [Row], model: &SmallReranker, context: &str, full_span: usi
     if texts.len() < 2 {
         return;
     }
-    let Some(bonuses) = model.bonuses(context, &texts) else {
+    let Some(bonuses) = model.bonuses_with_cancel(context, &texts, &|| {
+        work.is_some_and(ConversionWork::is_cancelled)
+    }) else {
         return;
     };
     let worst = bonuses.iter().copied().reduce(f64::min).unwrap();

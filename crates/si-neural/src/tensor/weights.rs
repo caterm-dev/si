@@ -137,13 +137,12 @@ impl WeightMatrix {
                     return output;
                 }
                 // Bound scratch independently of vocabulary and FFN output size.
-                let mut tile = Vec::with_capacity(FALLBACK_ROWS.min(self.rows) * self.cols);
+                let mut tile = vec![0.0; FALLBACK_ROWS.min(self.rows) * self.cols];
                 for (i, rows) in values.chunks(FALLBACK_ROWS * self.cols).enumerate() {
-                    tile.clear();
-                    tile.extend(rows.iter().map(|&v| half::widen(v)));
+                    half::widen_tile(rows, &mut tile[..rows.len()]);
                     multiply(
                         input,
-                        &tile,
+                        &tile[..rows.len()],
                         rows.len() / self.cols,
                         &mut output,
                         i * FALLBACK_ROWS,

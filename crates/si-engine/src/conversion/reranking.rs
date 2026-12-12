@@ -48,23 +48,33 @@ impl SmallReranker {
 
     /// Score a text-only pool before conversion applies each candidate's language cap.
     pub fn bonuses(&self, context: &str, texts: &[&str]) -> Option<Vec<f64>> {
+        self.bonuses_with_cancel(context, texts, &|| false)
+    }
+
+    pub(super) fn bonuses_with_cancel(
+        &self,
+        context: &str,
+        texts: &[&str],
+        cancelled: &dyn Fn() -> bool,
+    ) -> Option<Vec<f64>> {
         if self.config.model_score_weight == 0.0 {
             return Some(vec![0.0; texts.len()]);
         }
         if context.is_empty() || self.config.model_context_token_limit == 0 {
-            return self.sentence_bonuses(texts);
+            return self.sentence_bonuses(texts, cancelled);
         }
         let conditioned = self
             .model
-            .bounded_sequence_scores(
+            .bounded_sequence_scores_cancellable(
                 context,
                 texts,
                 self.config.model_context_token_limit,
                 self.config.model_candidate_token_limit,
+                cancelled,
             )
             .ok()??;
         if conditioned.context_tokens_used == 0 {
-            return self.sentence_bonuses(texts);
+            return self.sentence_bonuses(texts, cancelled);
         }
         if self.config.model_score_gap_limit_bits == 0.0 {
             return Some(vec![0.0; texts.len()]);
@@ -115,17 +125,17 @@ impl SmallReranker {
             .collect()
     }
 
-    fn sentence_bonuses(&self, texts: &[&str]) -> Option<Vec<f64>> {
+    fn sentence_bonuses(&self, texts: &[&str], cancelled: &dyn Fn() -> bool) -> Option<Vec<f64>> {
         if self.config.model_sentence_reward_cap_bits == 0.0 {
             return Some(vec![0.0; texts.len()]);
         }
         // Empty neural context seeds the native BOS token. Score the complete
         // sequence, including its internal dependencies and byte-fallback tokens.
-        let scores = self.baseline_scores(texts)?;
+        let scores = self.baseline_scores(texts, cancelled)?;
         sentence_adjustments(&scores, texts, self.config)
     }
 
-    fn baseline_scores(&self, texts: &[&str]) -> Option<Vec<f64>> {
+    fn baseline_scores(&self, texts: &[&str], cancelled: &dyn Fn() -> bool) -> Option<Vec<f64>> {
         let mut cached = self.baselines.try_lock().ok();
         let mut scores: Vec<_> = texts
             .iter()
@@ -143,9 +153,15 @@ impl SmallReranker {
             // compute locally rather than waiting on another request's cache.
             let baseline = self
                 .model
-                .bounded_sequence_scores("", &texts, 0, self.config.model_candidate_token_limit)
+                .bounded_sequence_scores_cancellable(
+                    "",
+                    &texts,
+                    0,
+                    self.config.model_candidate_token_limit,
+                    cancelled,
+                )
                 .ok()??;
-            if !baseline.scores.iter().all(|score| score.is_finite()) {
+            if cancelled() || !baseline.scores.iter().all(|score| score.is_finite()) {
                 return None;
             }
             let mut cached = self.baselines.try_lock().ok();
@@ -266,15 +282,33 @@ mod tests {
     }
 
     #[test]
+    fn cancelled_inference_leaves_no_partial_baseline_and_can_retry() {
+        let path =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Data/RerankerSmall");
+        let model = SmallReranker::open(&path).unwrap();
+        let texts = ["计算", "肌酸"];
+        for context in ["我准备", ""] {
+            let started = std::cell::Cell::new(false);
+            assert!(
+                model
+                    .bonuses_with_cancel(context, &texts, &|| started.replace(true))
+                    .is_none()
+            );
+            assert!(model.baselines.lock().unwrap().get(texts[0]).is_none());
+            assert!(model.bonuses(context, &texts).is_some());
+        }
+    }
+
+    #[test]
     fn cached_unconditional_scores_follow_exact_text_and_never_wait_for_the_cache() {
         let path =
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Data/RerankerSmall");
         let model = SmallReranker::open(&path).unwrap();
-        let expected = model.baseline_scores(&["肌酸", "计算"]).unwrap();
-        let reversed = model.baseline_scores(&["计算", "肌酸"]).unwrap();
+        let expected = model.baseline_scores(&["肌酸", "计算"], &|| false).unwrap();
+        let reversed = model.baseline_scores(&["计算", "肌酸"], &|| false).unwrap();
         assert_eq!(reversed, [expected[1], expected[0]]);
         let held = model.baselines.lock().unwrap();
-        let uncached = model.baseline_scores(&["肌酸", "计算"]).unwrap();
+        let uncached = model.baseline_scores(&["肌酸", "计算"], &|| false).unwrap();
         assert_eq!(uncached, expected);
         drop(held);
         let first = model.bonuses("我准备", &["吃肌酸", "吃计算"]).unwrap();
