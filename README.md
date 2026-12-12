@@ -1153,7 +1153,9 @@ A small [contextual smoke fixture](llm/pinyin_to_text/README.md#contextual-pinyi
 
 ## Website
 
-The static website supports English and Simplified Chinese, with dedicated Privacy and Terms pages and an accessible scripted input demonstration with the current horizontal candidate strip and expandable grid. It highlights offline, on-device typing while explaining the separate user-initiated update connection and independently opted-in local data. Its download section offers separate Apple Silicon (arm64) and Intel (x86_64) images from the published R2 channels, each with its matching checksum and source archive. Each page opening fetches the latest versions directly from those channels; a saved release remains available without JavaScript or when the check fails. Build it with `node scripts/build-website.mjs`; see [website development and GitHub Pages deployment](docs/WEBSITE.md) for preview, localization, download updates, and custom-domain setup.
+The static website supports English and Simplified Chinese, with dedicated Privacy and Terms pages and a scripted input demonstration at the top of the homepage. Play or pause the examples, or select a scene to inspect the candidates at your own pace. The demo starts paused for reduced motion.
+
+The site explains offline typing, optional local learning and manual update checks. The download section offers separate Apple Silicon (arm64) and Intel (x86_64) images from the published R2 channels, each with its matching checksum and source archive. Each page opening fetches the latest versions directly from those channels; a saved release remains available without JavaScript or when the check fails. Build it with `node scripts/build-website.mjs`; see [website development and GitHub Pages deployment](docs/WEBSITE.md) for preview, localization, download updates, and custom-domain setup.
 
 ## Contributing
 

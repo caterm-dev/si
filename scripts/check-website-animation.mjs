@@ -17,31 +17,33 @@ function fixture(reduce = false, narrow = false) {
         classList = { toggle() {}, add() {} };
         setAttribute(key, value) { this.attributes[key] = value; }
         addEventListener(event, handler) { this.listeners[event] = handler; }
-        replaceChildren(child) {
-            this.child = child;
-            this.elements = { '[data-candidate]': Array.from({ length: [12, 2, 1][child.scene] }, () => {
-                const candidate = new Element();
-                candidate.elements = { '[data-candidate-number]': new Element() };
-                return candidate;
-            }) };
-        }
+        children = [];
+        replaceChildren(...children) { this.children = children; }
+        append(child) { this.children.push(child); }
         querySelector(selector) { return this.elements[selector]; }
         querySelectorAll(selector) { return this.elements[selector]; }
         click() { this.listeners.click(); }
     }
     const demo = new Element();
-    const elements = Object.fromEntries(['[data-composition]', '[data-committed]', '[data-candidates]', '[data-candidate-grid]', '[data-toggle]', '[data-scene-status]', '[data-key-hint]', '[data-space-key]', '[data-replay]', '[data-playback]', '[data-toggle-label]', '[data-toggle-icon]'].map(key => [key, new Element()]));
+    const elements = Object.fromEntries(['[data-composition]', '[data-committed]', '[data-candidates]', '[data-candidate-grid]', '[data-toggle]', '[data-scene-status]', '[data-key-hint]', '[data-space-key]', '[data-replay]', '[data-playback]', '[data-keystrokes]'].map(key => [key, new Element()]));
     const buttons = Array.from({ length: 3 }, (_, index) => {
         const button = new Element();
         button.elements = { '[data-scene-title]': { textContent: `Scene ${index}` }, '[data-scene-description]': { textContent: 'Description' } };
         return button;
     });
     elements['[data-scene]'] = buttons;
-    elements['[data-scene-candidates]'] = buttons.map((_, scene) => ({ content: { cloneNode: () => ({ scene }) } }));
+    const choices = [12, 2, 1].map((length, scene) => Array.from({ length }, () => {
+        const candidate = new Element();
+        candidate.scene = scene;
+        candidate.elements = { '[data-candidate-number]': new Element() };
+        return candidate;
+    }));
+    elements['[data-candidate-grid]'].children = choices[0];
+    elements['[data-scene-candidates]'] = choices.slice(1).map(children => ({ content: { children } }));
     demo.elements = elements;
     demo.dataset = { pauseLabel: 'Pause', playLabel: 'Play', keyHint: 'Space', literalHint: 'Return', resultHint: 'Committed', expandHint: 'Expand' };
     const documentListeners = {};
-    const document = { hidden: false, querySelector: () => demo, querySelectorAll: () => [], addEventListener: (event, handler) => { documentListeners[event] = handler; } };
+    const document = { hidden: false, createElement: () => new Element(), querySelector: () => demo, querySelectorAll: () => [], addEventListener: (event, handler) => { documentListeners[event] = handler; } };
     let motionListener;
     const motion = { matches: reduce, addEventListener: (_, handler) => { motionListener = handler; } };
     let layoutListener;
@@ -70,19 +72,20 @@ function fixture(reduce = false, narrow = false) {
 }
 const state = fixture();
 assert.equal(state.hasFrame(), true);
-for (const [index, input, result, key] of [[0, 'shi', '', 'space'], [1, 'woxiangyaodeploy', '我想要deploy', 'space'], [2, 'SI_build42', 'SI_build42', 'return']]) {
+for (const [index, input, result, key] of [[0, 'shi', '是', 'space'], [1, 'woxiangyaodeploy', '我想要deploy', 'space'], [2, 'SI_build42', 'SI_build42', 'return']]) {
     state.buttons[index].click();
     assert.equal(state.elements['[data-composition]'].textContent, input);
     assert.equal(state.elements['[data-candidates]'].hidden, false, 'Manual steps must show complete candidates');
-    assert.equal(state.elements['[data-candidate-grid]'].child.scene, index);
+    assert.equal(state.elements['[data-candidate-grid]'].children[0].scene, index);
     assert.equal(state.elements['[data-space-key]'].textContent, key);
     assert.equal(state.hasFrame(), false, 'Manual steps stay still');
     assert.equal(state.buttons[index].attributes['aria-pressed'], 'true');
     state.elements['[data-toggle]'].click();
     state.advance(0);
-    state.advance(1500);
+    state.advance(2400);
     assert.equal(state.elements['[data-committed]'].textContent, result);
-    if (result) assert.equal(state.elements['[data-candidates]'].hidden, true);
+    assert.equal(state.elements['[data-candidates]'].hidden, true);
+    assert.deepEqual(state.elements['[data-keystrokes]'].children.map(cap => cap.textContent), [...input, key]);
 }
 state.setHidden(true);
 assert.equal(state.hasFrame(), false);
@@ -108,9 +111,18 @@ assert.equal(reduced.hasFrame(), true, 'Explicit playback remains available with
 
 const strip = fixture();
 strip.advance(0);
-strip.advance(1000);
+strip.advance(510);
+assert.equal(strip.elements['[data-composition]'].textContent, 'sh');
+assert.deepEqual(strip.elements['[data-keystrokes]'].children.map(cap => cap.textContent), ['s', 'h']);
+strip.elements['[data-toggle]'].click();
+strip.advance(3000);
+assert.equal(strip.elements['[data-composition]'].textContent, 'sh');
+strip.elements['[data-toggle]'].click();
+strip.advance(0);
+strip.advance(490);
+assert.equal(strip.elements['[data-keystrokes]'].hidden, true);
 const card = strip.elements['[data-candidates]'];
-const choices = () => strip.elements['[data-candidate-grid]'].querySelectorAll('[data-candidate]');
+const choices = () => strip.elements['[data-candidate-grid]'].children;
 assert.equal(card.dataset.expanded, 'false');
 assert.equal(choices().filter(choice => !choice.hidden).length, 6);
 assert.equal(strip.elements['[data-space-key]'].textContent, '↓');

@@ -12,6 +12,7 @@ const locales = [
     { file: 'zh-CN.json', route: 'zh', enCurrent: '', zhCurrent: 'aria-current="page"' },
 ];
 const template = await readFile(path.join(source, 'template.html'), 'utf8');
+const headerTemplate = await readFile(path.join(source, 'header.html'), 'utf8');
 const legalTemplate = await readFile(path.join(source, 'legal.html'), 'utf8');
 const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const releases = JSON.parse(await readFile(path.join(source, 'release.json'), 'utf8'));
@@ -104,6 +105,7 @@ for (const [index, locale] of locales.entries()) {
             privacyCurrent: kind === 'privacy' ? 'aria-current="page"' : '',
             termsCurrent: kind === 'terms' ? 'aria-current="page"' : '',
         };
+        raw.header = render(headerTemplate.trimEnd(), { ...raw, sectionBase: kind ? raw.home : '' }, values);
         const pageValues = { ...values };
         if (kind) {
             const policy = policies[index][kind];
