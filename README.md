@@ -366,6 +366,20 @@ preference is discarded without changing language or learning consent.
 
 ## English mode
 
+SI declares support for macOS Caps Lock (中／英) input-source switching through
+[`TICapsLockLanguageSwitchCapable`](https://developer.apple.com/documentation/bundleresources/information-property-list/ticapslocklanguageswitchcapable).
+After installing a build with this declaration, add a Latin input source such
+as **ABC** and enable **Use the Caps Lock key to switch to and from…** under
+**System Settings → Keyboard → Text Input → Edit…**. macOS manages the switch
+between SI and the Latin input source; this does not toggle SI's internal
+English mode. Existing installations may need System Settings reopened or a
+logout/login to refresh registration. Live switching still requires verification.
+If standalone Shift causes accidental English-mode changes, replace it under
+**SI Settings → Typing → English Mode → Record Shortcut…** with a less easily
+triggered combination, such as **Control–Option–I**, subject to host/system
+shortcut conflicts. Recording a replacement removes the standalone Shift
+binding; **Reset Shortcut** restores it.
+
 Open **SI Settings → Typing → English Mode → Configure Applications…** and turn on English mode for apps such as Terminal. Every app uses normal SI conversion by default. The searchable list discovers apps in the standard system, local and user Applications folders, plus running apps, and displays each app's system icon beside its name. **Add Application…** lets you select an `.app` stored elsewhere; **Refresh** rescans the list. Rules are saved locally by bundle identifier, and enabled rules remain listed with a generic application icon when an app is no longer installed.
 
 With input-area memory off, **tap and release Shift on its own** while SI is selected to toggle English mode for the current IMK client application, including turning conversion back on. Either Shift key works. The same app rule is saved and synchronized with Settings. A modifier tap must finish within 300 ms; longer holds, other keys or modifiers, mouse-button actions, dragging and scrolling cancel it. Duplicate notifications of the same held modifier are ignored until its actual release, without restarting that time limit. Modifier presses/releases and mouse events still pass through to the host. Change the shortcut with **Typing → English Mode → Record Shortcut…**: tap Control, Option, Command or Shift, or record a printable key with Control/Option/Command. **Reset Shortcut** restores a Shift tap. Existing saved shortcuts, including standalone Control and Control–Shift–I, remain unchanged until explicitly edited or reset. Printable combinations use a physical key and exact modifiers, ignore Caps Lock and toggle only once on repeat. No global keyboard monitor or additional permission is used; system or host-reserved shortcuts may take precedence.

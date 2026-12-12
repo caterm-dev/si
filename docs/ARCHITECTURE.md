@@ -1184,6 +1184,15 @@ An actor storage epoch rejects captures queued before clear/reset; in-flight wri
 
 ## macOS integration
 
+`mac/Support/Info.plist` declares `TICapsLockLanguageSwitchCapable = true`.
+This opts SI into macOS-managed Caps Lock (中／英) switching between non-Latin
+and Latin input sources, controlled by the user's system preference. It adds
+no SI input source or internal language mode and does not intercept Caps Lock
+or change the saved English-mode shortcut. Existing installations may need
+registration refreshed before macOS exposes the behavior. Installed switching,
+pending-composition handling and long-hold Caps Lock behavior require native
+verification; the declaration alone does not establish host compatibility.
+
 `LanguageSettings` persists an initially empty set of direct-input application bundle identifiers and advances its existing configuration generation when a rule changes. `ApplicationDiscovery` scans standard Applications folders and explicit/running app URLs on an actor only while the Settings manager loads or refreshes. It reads bundle metadata, skips nested app helpers, and deduplicates by identifier. Discovered bundle URLs stay in memory for row-local `NSWorkspace` icon loading when a row appears; paths and icons are not persisted. Missing apps use a generic application icon. The manager retains missing enabled identifiers for removal and supports manually selecting apps elsewhere. Discovery and icon loading never run in key handling or read input/document text.
 
 `ApplicationManagementView` and `ApplicationManagementRow` provide the shared Settings manager for App Learning and English Mode. Thin feature adapters supply the title, description, retained identifiers, accessibility labels and positive switch getter/setter; the shared UI does not interpret or persist either policy. `ApplicationList` merges discovered/retained identities, sorts deterministically and applies name/identifier search plus enabled/disabled filters. Manually added app metadata remains in separate view-local state across Refresh; no additional app metadata is persisted. Installed rows show icon/name with identifier tooltips, while unavailable saved rules retain a visible identifier. Search/filter changes use current feature state, and counts update after each toggle. Escape clears a nonempty search before dismissing the manager.

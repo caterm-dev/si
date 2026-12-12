@@ -8,6 +8,11 @@ registration and live accessibility require host checks in a macOS login session
 
 ## Automated checks
 
+For the Caps Lock input-source capability, validate the source plist with
+`plutil -lint mac/Support/Info.plist` and check that the built app's
+`Contents/Info.plist` contains Boolean `TICapsLockLanguageSwitchCapable = true`.
+These metadata checks do not establish live switching behavior.
+
 Run these commands from the repository root.
 
 ```sh
@@ -811,6 +816,28 @@ On an intentionally installed build, type synthetic Chinese/English/mixed text i
 On December 10, 2026, candidate customization passed the unsigned Debug build, all 38 focused appearance/view/width/localization tests, localization plist validation and diff whitespace checks. Synthetic snapshots of the production candidate controls in English/Simplified Chinese, light/dark appearances and default/custom styles were visually inspected at a 496-point content width, together with 32-point compact/expanded candidate cards. The full Swift run did not pass: App Learning, ranking/vocabulary and presentation failures, plus a storage-test index-out-of-range crash, were reproduced at the unmodified HEAD with the same fixture resources and issue locations. No installation, input-method server, live host typing, native keyboard or VoiceOver verification was performed.
 
 ## Fixed bilingual input and Chinese registration
+
+For `TICapsLockLanguageSwitchCapable`, intentionally install the rebuilt app in a
+login session with SI and a Latin source such as ABC available. Enable the
+system **Use the Caps Lock key to switch to and from…** preference. Check one
+tap of Caps Lock (中／英) switches SI → ABC and back in TextEdit, a browser,
+an editor and Terminal. Verify uppercase/long-hold behavior and repeat with the
+system preference off. Switch with pending synthetic spelling and with candidate
+work pending; check for dropped or duplicate text, stale candidates and focus
+changes. Record the actual pending-spelling outcome. Reopen System Settings if
+registration is cached; report any need for logout/login without forcing it.
+The system switch must not modify SI's English-mode app/area rules. Replace the
+English-mode shortcut with Control–Option–I and verify standalone Shift no longer
+toggles it, while Shift typing and selection still work. These installed checks
+remain unverified until performed; do not install or change system preferences
+as incidental validation.
+
+On December 12, 2026, the Caps Lock declaration passed source/built plist lint,
+the built Boolean-value check and the unsigned Debug build. The full shared run
+with `./scripts/test.sh --disable-sandbox` failed in App Learning storage/settings,
+candidate presentation and vocabulary/ranking, including a storage array-bounds
+trap. No baseline rerun was performed. No installation, system preference change
+or live input-source/host verification was performed.
 
 The App Learning and English Mode managers share one UI. Run `./scripts/test.sh --disable-sandbox --filter 'ApplicationListTests|ApplicationDiscoveryTests|perAppDisabling|releasingDisabledAppSessions|LocalizationTests|LanguageSettingsTests'` for the focused shared-list checks. Verify both managers show the same header/search/list/footer layout with their own feature label and default switch state. Search by name and identifier, filter All/Enabled/Disabled, toggle inside a filter, clear search and press Escape with/without a query. Add a synthetic app outside the standard folders, Refresh, and verify it remains in the current window. Check saved unavailable apps stay manageable and duplicate names can be distinguished by their identifier tooltips/accessibility labels. Check Tab/Shift–Tab, Space on switches, Return/Done, VoiceOver, Increased Contrast, both display languages and light/dark appearance. These checks do not change the independent feature consent, global switches or input-mode semantics.
 
