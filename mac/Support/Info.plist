@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>SUFeedURL</key><string>$(SI_UPDATE_FEED_URL)</string>
+    <key>SUPublicEDKey</key><string>jC3HVkVDxZvuxdzOJqXURwc5Mq/Ge5lgcIZVjcnTNr4=</string>
+    <key>SUEnableAutomaticChecks</key><false/>
+    <key>SUAllowsAutomaticUpdates</key><false/>
+    <key>SUAutomaticallyUpdate</key><false/>
+    <key>SUSendProfileInfo</key><false/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleDisplayName</key><string>SI</string>
+    <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>SI</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+    <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+    <key>LSUIElement</key><true/>
+    <key>LSBackgroundOnly</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>InputMethodConnectionName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER).Connection</string>
+    <key>InputMethodServerControllerClass</key><string>SIInputController</string>
+    <key>TISIconIsTemplate</key><true/>
+    <key>TISInputSourceID</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>TISIntendedLanguage</key><string>zh-Hans</string>
+    <key>TICapsLockLanguageSwitchCapable</key><true/>
+    <key>tsInputMethodCharacterRepertoireKey</key><array><string>Latn</string><string>Hans</string></array>
+    <key>tsInputMethodIconFileKey</key><string>InputSourceIconTemplate.tiff</string>
+</dict>
+</plist>

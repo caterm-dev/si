@@ -1,0 +1,51 @@
+{
+  "schema_version": 2,
+  "suite": "ranking-20261111-compact-v5",
+  "cases": 220,
+  "seed": 20261109,
+  "test_sha256": "48d67fcc6407deea887e7d9162cb5fcb5c494dbd71f58a8936e807079ccf42ba",
+  "generator_sha256": "a3cb66fde118a635f5423683f6f53ef17c294168f4d155fa168d91a9fc429b89",
+  "categories": {
+    "cross-language": 2,
+    "daily": 12,
+    "dictionary-weight": 4,
+    "education": 12,
+    "english-segmentation": 6,
+    "english-sentence": 2,
+    "finance": 12,
+    "homophone": 62,
+    "mixed-technical": 10,
+    "ordinal": 6,
+    "prefix-ambiguity": 2,
+    "segmentation": 27,
+    "sentence": 2,
+    "syllable-boundary": 17,
+    "technical-term": 1,
+    "technology": 12,
+    "terminal-retention": 4,
+    "travel": 13,
+    "umlaut-alias": 2,
+    "work": 12
+  },
+  "origins": {
+    "authored-alias": 2,
+    "authored-ordinal": 4,
+    "authored-short-ambiguity": 100,
+    "documented-regression": 22,
+    "requested-hard-case": 6,
+    "seeded-composition": 84,
+    "user-requested-regression": 2
+  },
+  "families": 131,
+  "maximum_cases_per_family": 2,
+  "source": "SI-authored synthetic fragments, templates and short ambiguity cases, plus documented regressions and requested hard cases.",
+  "license": "GPL-3.0-only",
+  "limitations": [
+    "Synthetic, AI-assisted labels; no independent human review or representative typing distribution.",
+    "Each semantic/template family has at most two representative cases; this is not natural typing sampling.",
+    "Single test suite, no train/dev split; do not train or select ranking settings against these targets.",
+    "Intended exact outputs measure target availability/rank; other homophones can be valid.",
+    "No model-training overlap audit; no claim of independent heldout quality.",
+    "No frozen candidates, host events, personal data, runtime measurements or measured accuracy included."
+  ]
+}

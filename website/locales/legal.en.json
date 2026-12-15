@@ -1,0 +1,194 @@
+{
+  "updatedISO": "2026-12-11",
+  "updated": "December 11, 2026",
+  "privacy": {
+    "title": "Privacy policy",
+    "description": "How SI handles local typing, input-area memory, optional saved data, and user-initiated updates.",
+    "intro": "Everyday typing and model ranking run on your Mac. This policy explains local data and input-area memory, plus the network requests you initiate through software updates and this website.",
+    "sections": [
+      {
+        "id": "local-input",
+        "title": "1. Input stays on your Mac",
+        "paragraphs": [
+          "SI uses dictionaries and local models on your Mac to process ordinary composition, generate candidates, and rank them. Everyday typing needs no connection or account and uploads no input text, personal phrases or learning data. There is no analytics, raw-keystroke logging or chronological recording of SI submissions.",
+          "Ordinary input can use bounded context from the active InputMethodKit text field for local ranking. SI does not collect clipboard content or use Input Monitoring or global event taps. Optional features such as input-area memory require explicit enablement and Accessibility permission. System permission alone does not enable these features. The host app receives committed text and handles it under its own privacy practices."
+        ],
+        "links": []
+      },
+      {
+        "id": "input-area-memory",
+        "title": "2. Input-area memory",
+        "paragraphs": [
+          "Remember Direct Input by Input Area is off by default. Once enabled with Accessibility permission, SI can read roles, identifiers, bounded control structure, and an available website origin to remember your shortcut choice between conversion and Direct Input. This feature does not read field contents, selected text, or window titles. Raw metadata is transient and is not uploaded.",
+          "Only up to 1,000 hashed identity keys are stored locally, replacing the least recently saved choice at capacity. Disabling the feature keeps saved choices; Clear Remembered Input Areas deletes them. App-wide Direct Input rules take priority. Unsupported areas are remembered only during the current focus, and interface changes can invalidate identities. Hashes are identifiers, not encrypted personal data."
+        ],
+        "links": []
+      },
+      {
+        "id": "optional-memory",
+        "title": "3. You choose what SI remembers",
+        "paragraphs": [
+          "Feature preferences stay in macOS UserDefaults. Chinese and English are always enabled together. Personal Learning is off by default and is global, without per-app learning controls. Retired consent/history/app-exclusion settings cannot enable learning.",
+          "Personal Learning keeps consumed spelling, output/language identity, aggregate usage/correction counts, strength, last-use time and the current deliberate choice. One nonfirst choice leads the next exact normalized spelling, after explicit personal-phrase pins. Accepting the first choice counts usage only; every three corrections also add one frequency point up to 32. Strength does not decay and rows do not expire by age. Up to 5,000 rows remain, with least-recently-used capacity eviction.",
+          "Personal Learning excludes literal, personal/verbatim and punctuation candidates, direct-input apps and secure input. Secure event input cannot identify every sensitive field. Migration of old app archives to global learning drops retired history fields."
+        ],
+        "links": []
+      },
+      {
+        "id": "personal-phrases",
+        "title": "4. Personal phrases are separate",
+        "paragraphs": [
+          "Phrases you explicitly add keep your input code, output, language, pin setting, and identifier locally until you delete them, with a 1,000-phrase limit. They are separate from automatic learning. Import and export are explicit actions; you choose the export destination. Exported files contain personal data and remain under your control."
+        ],
+        "links": []
+      },
+      {
+        "id": "controls",
+        "title": "5. Inspect, disable, and delete",
+        "paragraphs": [
+          "Settings → Personal Learning → Manage Learning Data offers global inspection, Forget and clear. Turning learning off stops new recording and learned ranking while keeping saved data and finishing accepted queued writes. Learning preferences and the shared Personal Phrases/Sentence Learning model have separate deletion controls.",
+          "The separate retired shared-learning archive remains inactive and is never automatically loaded, imported or deleted; Delete Old Shared Learning Data explicitly removes it. SI deletion does not erase exports, external backups or forensic filesystem remnants. Independent direct-input app rules stop conversion and recording in those apps.",
+          "Input History recording, browsing and export have been removed. Existing database files, sidecars and exported copies are not automatically deleted; users can remove them from disk after quitting SI."
+        ],
+        "links": [
+          {
+            "label": "Data retention and deletion details",
+            "href": "https://github.com/caterm-dev/si/blob/main/docs/PRIVACY.md"
+          }
+        ]
+      },
+      {
+        "id": "storage",
+        "title": "6. Local storage and its limits",
+        "paragraphs": [
+          "Learning data and personal phrases are stored in SI’s Application Support directory. Private archives use owner-only permissions and atomic replacement, but SI does not encrypt them. Other software running as you, administrators, or backups may access these files. Each data category follows the capacity and deletion rules described here. Storage and migration failures are shown in Settings."
+        ],
+        "links": []
+      },
+      {
+        "id": "updates",
+        "title": "7. Optional software updates",
+        "paragraphs": [
+          "A manual Check for Updates action uses Sparkle to request the public HTTPS appcast from downloads.caterm.com; an update archive is requested only if you choose to download/install. Automatic checks, automatic installation, and system-profile submission are disabled. No vocabulary download is needed while typing.",
+          "These requests expose ordinary connection metadata, including IP address and HTTP user agent, to the download service. They do not include input text, personal phrases, learned preferences, or history. Sparkle may retain updater preferences, last-check information, and cached downloads locally. Visiting the website or downloading installers also involves ordinary web requests; those are separate from local typing."
+        ],
+        "links": []
+      },
+      {
+        "id": "website",
+        "title": "8. This website and external services",
+        "paragraphs": [
+          "This static website includes no analytics, advertising trackers, cookies, browser storage, remote fonts, or input-upload forms. Its animation uses fixed synthetic examples and does not capture what you type. The website host and download service receive ordinary connection metadata, such as IP address and request information, when serving pages or files; this policy does not promise that those services keep no access logs. Each time the download page opens, including when restored through browser history, it requests the latest public Apple Silicon and Intel release metadata from downloads.caterm.com without cookies or a referrer. These requests send no typing data.",
+          "Links to GitHub, including public feedback, are subject to GitHub’s privacy practices. Share only non-sensitive synthetic examples when reporting an issue."
+        ],
+        "links": [
+          {
+            "label": "GitHub’s privacy statement",
+            "href": "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+          }
+        ]
+      },
+      {
+        "id": "contact",
+        "title": "9. Questions and changes",
+        "paragraphs": [
+          "For privacy questions or corrections, contact the project maintainers through the repository. GitHub issues are public: do not include private input, phrase exports, or personal archives. Changes to this policy will appear here with an updated date. The implementation and its documented limits remain available in the source."
+        ],
+        "links": [
+          {
+            "label": "Contact the maintainers on GitHub",
+            "href": "https://github.com/caterm-dev/si/issues"
+          }
+        ]
+      }
+    ]
+  },
+  "terms": {
+    "title": "Terms of use",
+    "description": "SI development-preview terms, GPLv3 software rights, installation responsibilities, and links to the full license.",
+    "intro": "SI is free, open-source software in development preview. These terms explain the website and preview; the software license governs your rights to use, modify, and redistribute SI.",
+    "sections": [
+      {
+        "id": "scope",
+        "title": "1. Scope",
+        "paragraphs": [
+          "These terms describe the SI website and the development-preview software distributed by this project. They do not add restrictions to, replace, or take away rights granted by the GNU General Public License version 3 (GPLv3). Where a software-license question arises, the applicable license text controls."
+        ],
+        "links": []
+      },
+      {
+        "id": "license",
+        "title": "2. Open-source license",
+        "paragraphs": [
+          "SI is distributed under GPLv3. You may run, study, modify, and redistribute it under that license’s conditions. If you redistribute the software, follow the applicable source-code, notice, and licensing requirements in the full license. Included third-party components and dictionary data retain their documented licenses and attribution requirements."
+        ],
+        "links": [
+          {
+            "label": "Read the complete GPLv3 license",
+            "href": "https://github.com/caterm-dev/si/blob/main/LICENSE"
+          },
+          {
+            "label": "Dictionary and data provenance",
+            "href": "https://github.com/caterm-dev/si/blob/main/docs/DICTIONARIES.md"
+          }
+        ]
+      },
+      {
+        "id": "preview",
+        "title": "3. Development-preview status",
+        "paragraphs": [
+          "SI currently supports English and Simplified Chinese with bounded decoding. Vocabulary coverage, candidate quality, ranking, and host-app compatibility remain under development. Website demonstrations are scripted illustrations, not promises of particular candidate ordering, accuracy, latency, or compatibility. Planned features may change and are not a commitment to delivery."
+        ],
+        "links": []
+      },
+      {
+        "id": "installation",
+        "title": "4. Installation and use",
+        "paragraphs": [
+          "Choose the installer for your Mac’s architecture and follow the installation guide. Save your work before the installer’s final Log Out step. Review committed text before relying on it, and keep appropriate backups. Chinese and English are always enabled together; you manage personal phrases, input-area memory, and optional learning. Review the Privacy policy for retention and deletion controls.",
+          "Everyday typing works offline after installation without an account. Downloads, manual update checks, and external project links involve network requests and may have their own service terms. Automatic software update checks and installation are disabled."
+        ],
+        "links": []
+      },
+      {
+        "id": "warranty",
+        "title": "5. Warranty and liability",
+        "paragraphs": [
+          "SI is supplied without warranty to the extent permitted by applicable law, as described in GPLv3 sections 15 and 16. Those sections govern the software’s warranty disclaimer and limitation of liability. Nothing on this page excludes rights or liabilities that applicable law does not allow to be excluded."
+        ],
+        "links": [
+          {
+            "label": "GPLv3 warranty and liability provisions",
+            "href": "https://github.com/caterm-dev/si/blob/main/LICENSE"
+          }
+        ]
+      },
+      {
+        "id": "external",
+        "title": "6. External services and feedback",
+        "paragraphs": [
+          "The website links to hosting, download, and repository services. Their own terms and privacy policies apply to those services. Public issue reports should contain only non-sensitive examples. Contributions are handled under the repository’s contribution guidance and existing licenses."
+        ],
+        "links": [
+          {
+            "label": "Contributing to SI",
+            "href": "https://github.com/caterm-dev/si/blob/main/CONTRIBUTING.md"
+          }
+        ]
+      },
+      {
+        "id": "changes",
+        "title": "7. Changes and contact",
+        "paragraphs": [
+          "The website and preview may change as development continues. Updates to these terms will be dated on this page and do not revoke software rights already granted under GPLv3. For questions, contact the project maintainers through the repository. Do not put private text or local data archives in public issues."
+        ],
+        "links": [
+          {
+            "label": "Contact the maintainers on GitHub",
+            "href": "https://github.com/caterm-dev/si/issues"
+          }
+        ]
+      }
+    ]
+  }
+}

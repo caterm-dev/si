@@ -1,0 +1,384 @@
+// App interface strings. Keep keys and format placeholders aligned across locales.
+"General Settings" = "通用设置";
+"Appearance" = "界面";
+"Theme" = "主题";
+"Color scheme" = "颜色模式";
+"Dark" = "深色";
+"Light" = "浅色";
+"Choose the appearance used by Settings and the candidate window. Changes take effect immediately." = "选择设置和候选框的外观，更改后立即生效。";
+"Language" = "语言";
+"Display language" = "显示语言";
+"Follow System" = "跟随系统";
+"Choose the language used by SI’s interface. Changes take effect immediately." = "选择 SI 的界面语言，更改后立即生效。";
+"Add Application" = "添加应用";
+"Add Application…" = "添加应用…";
+"Add Personal Phrase" = "添加个人短语";
+"Add Phrase…" = "添加短语…";
+"Add a phrase or try another search." = "请添加短语，或更换搜索内容。";
+"All Applications" = "所有应用";
+"Learning data could not be cleared. Recording and suggestions remain paused; retry clearing." = "无法清空学习数据。记录和个性化建议仍处于暂停状态，请重试清空。";
+"Personal Learning data could not be opened. Clear personal learning data to start again." = "无法打开个人学习数据。请清空个人学习数据后重试。";
+"Personal Learning changes could not be saved. They remain in memory; retry saving before quitting." = "无法保存个人学习更改。更改仍保留在内存中，请在退出前重试保存。";
+"Application" = "应用";
+"Applications using English mode: %ld" = "英文模式的应用数：%ld";
+"As Typed" = "原样输入";
+"Cancel" = "取消";
+"Candidate language" = "候选语言";
+"Check for Updates…" = "检查更新…";
+"Checks run only when requested. Save your work and finish composing before installing; SI will restart. If typing does not resume, log out and back in. No typing or personal phrases are sent." = "仅在主动请求时检查更新。安装前请保存工作并结束组词；SI 将重新启动。如无法继续输入，请注销后重新登录。输入内容和个人短语不会被发送。";
+"Chinese (Simplified)" = "中文（简体）";
+"Chinese + As Typed" = "中文 + 原样输入";
+"Chinese + English" = "中文 + 英文";
+"Chinese Punctuation" = "中文标点";
+"Clear" = "清除";
+"Clear Personal Learning Data" = "清空个人学习数据";
+"Clear Personal Learning Data…" = "清空个人学习数据…";
+"Clear Dictionary" = "清空词典";
+"Clear Dictionary…" = "清空词典…";
+"Clear personal learning data?" = "清空个人学习数据？";
+"Clear all personal phrases?" = "清空所有个人短语？";
+"Collapse candidates" = "收起候选";
+"Collapsed" = "已收起";
+"Confirm Candidate" = "确认候选";
+"Delete" = "删除";
+"Delete Old Shared Learning Data" = "删除旧版共享学习数据";
+"Delete Old Shared Learning Data…" = "删除旧版共享学习数据…";
+"Delete old shared learning data?" = "删除旧版共享学习数据？";
+"Delete phrase %@, code %@" = "删除短语 %@，输入码 %@";
+"Deletes the legacy learning archive on this Mac. Current Personal Learning data and explicit personal phrases are kept." = "删除本机旧版学习文件，保留当前的个人学习数据和手动添加的个人短语。";
+"Deleting old shared data…" = "正在删除旧版共享数据…";
+"Development Preview" = "开发预览版";
+"English Mode by Application" = "按应用配置英文模式";
+"English mode for %@, %@" = "为 %@（%@）启用英文模式";
+"Done" = "完成";
+"Edit" = "编辑";
+"Edit Personal Phrase" = "编辑个人短语";
+"Edit phrase %@, code %@" = "编辑短语 %@，输入码 %@";
+"English" = "英文";
+"English Punctuation" = "英文标点";
+"Enter a nonempty phrase on one line, without control characters. Shorten it if it is too long." = "请输入非空的单行短语，不可包含控制字符。内容过长时请缩短。";
+"Expand candidates" = "展开候选";
+"Expanded" = "已展开";
+"Export…" = "导出…";
+"Finding applications…" = "正在查找应用…";
+"First %ld characters · %@" = "前 %ld 个字符 · %@";
+"Forget" = "忘记";
+"Import failed. Choose a valid SI dictionary JSON file with at most 1,000 phrases. Existing phrases have been kept." = "导入失败。请选择有效的 SI 词典 JSON 文件，最多包含 1,000 条短语。现有短语已保留。";
+"Imported: %ld; already saved: %ld." = "已导入：%ld 条；已存在：%ld 条。";
+"Importing phrases…" = "正在导入短语…";
+"Import…" = "导入…";
+"Input code" = "输入码";
+"Keep Composing" = "继续编辑";
+"Keep punctuation and symbols editable without confirming a candidate. Continue typing domains, email addresses and code. Tab commits the original spelling and passes through." = "标点和符号保持可编辑，不会确认候选。可以继续输入域名、电子邮箱地址和代码。Tab 键会提交原始拼写，并继续传递给应用。";
+"Lists apps in standard Applications folders and running apps. Use Add Application for apps stored elsewhere. Enabled rules remain available after an app is removed." = "列出标准“应用程序”文件夹中的应用及正在运行的应用。其他位置的应用可通过“添加应用”选择。应用移除后，已启用的规则仍会保留。";
+"Manage Learning Data…" = "管理学习数据…";
+"Configure Applications…" = "配置应用…";
+"Manage Personal Phrases…" = "管理个人短语…";
+"Next page" = "下一页";
+"No Matching Applications" = "没有匹配的应用";
+"No Personal Phrases" = "暂无个人短语";
+"Old shared learning data could not be deleted. Please retry." = "无法删除旧版共享学习数据，请重试。";
+"The legacy learning archive is no longer used. You can delete it without affecting Personal Learning or personal phrases." = "旧版学习文件已不再使用。删除它不会影响当前的个人学习数据或个人短语。";
+"One input. Every language." = "一次输入，多种语言。";
+"Open the installed SI app to check for updates." = "请打开已安装的 SI 应用来检查更新。";
+"Opening learning data…" = "正在打开学习数据…";
+"Opening personal phrases…" = "正在打开个人短语…";
+"Optional: common punctuation and Tab confirm a whole Chinese or mixed candidate and keep punctuation unchanged. ASCII periods and non-confirming symbols stay editable in the composition. English words and partial personal codes are not confirmed unless actively selected." = "可选：常用标点和 Tab 键会确认完整的中文或混合候选，并保留标点原样。英文句点和不触发确认的符号仍可编辑。英文词语和未输完的个人输入码只有在主动选择后才会被确认。";
+"Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use Chinese punctuation. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "常用标点和 Tab 键会确认完整的中文或混合候选。中文结尾使用中文标点。英文句点和不触发确认的符号仍可编辑。未主动选择的英文补全和未输完的个人输入码不会被确认。";
+"Page %ld of %ld" = "第 %ld 页，共 %ld 页";
+"Row %ld, column %ld" = "第 %ld 行，第 %ld 列";
+"Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. All apps use normal SI input by default. English mode also stops SI vocabulary learning for that app; saved data is kept." = "将按键直接传递给所选应用（例如终端），不显示候选或自动转换。所有应用默认使用正常 SI 输入。英文模式也会停止该应用的词汇学习；已保存的数据会保留。";
+"Personal" = "个人短语";
+"Personal Phrases" = "个人短语";
+"Personal phrases: %ld" = "个人短语：%ld 条";
+"Personal phrases: %ld of %ld · No automatic expiry" = "个人短语：%ld / %ld 条 · 不会自动过期";
+"Personal · %@" = "个人短语 · %@";
+"Phrase" = "短语";
+"Phrase changes could not be saved. They remain in memory; retry saving before quitting." = "无法保存短语更改。更改仍保留在内存中，请在退出前重试保存。";
+"Phrases changed while the file was being read. Import again to merge with the latest dictionary." = "读取文件期间短语已发生更改。请重新导入，以合并到最新词典。";
+"Phrases could not be prepared for export. Please retry." = "无法准备要导出的短语，请重试。";
+"Prefer this phrase for its full code" = "输入完整输入码时优先显示此短语";
+"Preferred" = "优先显示";
+"Previous page" = "上一页";
+"Punctuation during composition" = "输入时的标点行为";
+"Refresh" = "刷新";
+"Retry Saving" = "重试保存";
+"SI" = "SI";
+"SI Settings" = "SI 设置";
+"SI Settings…" = "SI 设置…";
+"SI candidates" = "SI 候选";
+"SI offers Chinese conversion and English suggestions through one input source, with personal phrases and optional local learning. Chinese sentence quality and host-app compatibility are still under development." = "SI 通过同一个输入源提供中文转换和英文建议，支持个人短语及可选的本地学习。中文句子质量和宿主应用兼容性仍在开发中。";
+"Save" = "保存";
+"Save your own words and shortcuts explicitly. Phrases work independently of personal learning and stay on this Mac until you delete them. You can edit, pin, import, or export them. Exported files contain your phrase text." = "手动保存自己的词语和输入码。短语与个人学习独立，会一直保留在本机，直到你将其删除。可以编辑、设为优先、导入或导出。导出的文件包含个人短语文本。";
+"Saved phrases could not be cleared. Please retry." = "无法清除已保存的短语，请重试。";
+"Saved phrases could not be opened. They have been left untouched. Clear the dictionary to start again." = "无法打开已保存的短语。原数据未被修改。请清空词典后重新开始。";
+"Saving learning data…" = "正在保存学习数据…";
+"Saving phrases…" = "正在保存短语…";
+"Search applications" = "搜索应用";
+"Search phrases or input codes" = "搜索短语或输入码";
+"Selected" = "已选中";
+"Smart Chinese Punctuation" = "智能中文标点";
+"Software Updates" = "软件更新";
+"Space selects a candidate. Return keeps the original text. Escape cancels. Left and Right edit the composition; Up, Down, page keys, and number keys navigate candidates." = "空格键选择候选，回车键保留原文，Escape 键取消输入。左右方向键编辑组词；上下方向键、翻页键和数字键用于选择候选。";
+"The dictionary is full. Remove an entry before adding another phrase." = "词典已满。请先删除一条，再添加新短语。";
+"The file operation could not be completed. Your saved phrases have been kept." = "无法完成文件操作。已保存的短语已保留。";
+"The updater could not start. Reinstall SI from the official download." = "无法启动更新程序。请从官方下载页面重新安装 SI。";
+"This application does not provide a bundle identifier." = "此应用没有提供 bundle 标识符。";
+"This code, language, and phrase are already saved. Edit the existing entry instead." = "此输入码、语言和短语组合已存在，请编辑现有条目。";
+"This phrase could not be saved. Close the editor and check the dictionary status." = "无法保存此短语。请关闭编辑器并检查词典状态。";
+"This removes your saved phrases on this Mac. Exported copies and learning preferences are kept." = "删除本机已保存的短语。导出的副本和学习偏好会保留。";
+"Times used: %ld" = "使用次数：%ld";
+"Try another search or add an application." = "请更换搜索内容，或添加应用。";
+"Turn on English mode for apps where you want keys to pass through unchanged. This applies to the entire app, including every browser tab or editor pane." = "为需要原样接收按键的应用启用英文模式。设置适用于整个应用，包括所有浏览器标签页或编辑器窗格。";
+"Typed text" = "原样文本";
+"Typing" = "输入设置";
+"Unknown" = "未知";
+"Updates are available in the installed Release app." = "请使用已安装的 Release 版应用检查更新。";
+"Use 1–64 letters, with apostrophes only between letters." = "请输入 1–64 个字母，单引号只能放在字母之间。";
+"Use letters and apostrophes for the code, such as xm or xiang'mu. Use v for ü. The phrase is inserted exactly as saved, and its language must be enabled in Settings." = "输入码可使用字母和单引号，例如 xm 或 xiang'mu。用 v 表示 ü。短语会按保存的原文插入，且对应语言必须在设置中启用。";
+"Version" = "版本";
+"View SI on GitHub" = "在 GitHub 上查看 SI";
+"Learning entries: %ld" = "学习记录：%ld 条";
+"Personal Learning" = "个人学习";
+"Personal Learning · %@" = "个人学习 · %@";
+"Enable Personal Learning" = "启用个人学习";
+"Shares learned vocabulary across apps. A deliberate choice of a later candidate becomes the first choice for the same spelling next time, unless a personal phrase is pinned. Frequency rewards remain capped at 32 points. Learning does not decay or expire." = "所有应用共用学习词汇。手动选择非首选候选后，下次输入相同拼写时会优先显示它，个人短语的显式置顶优先。词频奖励仍以 32 分为上限。学习强度不衰减，记录不过期。";
+"Learned words and counts are shared across apps. Forgetting an entry removes it everywhere." = "所有应用共用学习词汇和使用次数。忘记词条后，它会从所有应用中移除。";
+"Search words or input" = "搜索词语或拼写";
+"No Learning Data" = "暂无学习数据";
+"Enable Personal Learning and confirm candidates while typing." = "启用个人学习，并在输入时确认候选。";
+"Forget %@" = "忘记 %@";
+"Previous" = "上一页";
+"Next" = "下一页";
+
+// Optional experimental permissions
+"Accessibility" = "辅助功能";
+"Allowed" = "已允许";
+"Not allowed" = "未允许";
+"Open Settings…" = "打开设置…";
+"Open Accessibility Settings…" = "打开辅助功能权限设置…";
+"Refresh Permission Status" = "刷新权限状态";
+"Experimental Permissions" = "实验权限";
+
+"These permissions are for future experiments. macOS may require restarting SI after authorization." = "这些权限供后续实验使用。授权后，macOS 可能要求重新启动 SI。";
+"Remove Application" = "移除应用";
+
+// Settings navigation and groups
+"Settings" = "设置";
+"Search Settings" = "搜索设置";
+"Clear Search" = "清除搜索";
+"Settings Categories" = "设置分类";
+"Input" = "输入";
+"Personal Data" = "个人数据";
+"System" = "系统";
+"English Mode" = "英文模式";
+"Permissions" = "权限";
+"About SI" = "关于 SI";
+"Composition" = "组字";
+"Applications" = "应用";
+"Dictionary" = "词典";
+"Learning" = "学习";
+"Saved Data" = "已存数据";
+"Legacy Data" = "旧版数据";
+"System Access" = "系统访问权限";
+"Granting Permissions" = "授权方法";
+"Keyboard Shortcuts" = "键盘快捷键";
+
+// English mode shortcut
+"English Mode Shortcut" = "英文模式快捷键";
+"Record Shortcut…" = "录制快捷键…";
+"Reset Shortcut" = "重置快捷键";
+"While SI is selected, the shortcut toggles English mode for the current app and saves the choice for the entire app." = "选用 SI 时，快捷键切换当前应用的英文模式，并为整个应用保存选择。";
+"Record English Mode Shortcut" = "录制英文模式快捷键";
+"Tap Control, Option, Command or Shift, or press a letter, number or punctuation key with Control, Option or Command. Escape cancels." = "单独轻点 Control、Option、Command 或 Shift，或按住 Control、Option 或 Command，再按字母、数字或标点键。按 Escape 取消。";
+
+// Personal phrases and local learning
+"Retry Sentence Learning" = "重试整句学习";
+"Sentence learning could not be saved. Retry while SI is running to process the pending text." = "无法保存候选学习数据。请在 SI 运行期间重试，处理尚未保存的文本。";
+"Personal phrases could not be opened. Delete all phrases to start again." = "无法打开个人词库。请删除全部词条后重试。";
+"Personal phrases could not be deleted. Please try again." = "无法删除个人词库。请重试。";
+"Deleting personal phrases…" = "正在删除个人词库…";
+"Delete All…" = "删除全部…";
+"Delete All" = "删除全部";
+"Delete all personal phrases?" = "删除全部个人词条？";
+"Deletes all personal phrases and learned word statistics on this Mac." = "删除这台 Mac 上的所有个人词条、学到的词频和词组统计。";
+"SI learns from the active field when Return or Command–Return is passed to the app, including when it inserts a newline. Existing, edited or pasted text can be learned. Only words and counts stay on this Mac." = "回车或 Command–回车传给应用时，SI 会从当前输入框学习，包括仅插入换行的情况。已有、修改过或粘贴的文本都可用于学习。只有词条和统计保存在这台 Mac 上。";
+"Delete Old Sentence History…" = "删除旧整句历史…";
+"Delete Old Sentence History" = "删除旧整句历史";
+"Delete old Sentence History?" = "删除旧整句历史？";
+"Deletes sentences saved by the former Sentence History feature on this Mac." = "删除此 Mac 上由原整句历史功能保存的句子。";
+"Old Sentence History could not be deleted. Please retry." = "无法删除旧整句历史。请重试。";
+"Deletes learned vocabulary and candidate preferences on this Mac." = "删除此 Mac 上已学习的词汇和候选偏好。";
+"Personal Learning is off by default and stays on this Mac. It keeps up to 5,000 global entries; when full, the least recently used entries are removed. Candidate-choice learning uses the text you confirm." = "个人学习默认关闭，数据仅保存在本机。最多保留 5,000 条全局词汇记录，达到上限时移除最久未使用的记录。候选学习使用你确认的文本。";
+
+
+"No reading" = "无读音";
+
+"Frequency" = "词频";
+
+"Enter lowercase Pinyin or English spelling. Entries use dictionary ranking; there is no pin or shortcut expansion." = "请输入小写拼音或英文拼写。词条使用词典排序，不支持置顶或快捷短语展开。";
+
+"The entry could not be saved. It may have changed; refresh and try again." = "无法保存词条。词条可能已变更，请重新打开后重试。";
+
+"The entry could not be saved. Check the spelling and duplicates, or reopen the editor if the entry changed." = "无法保存词条。请检查拼写和重复项；若词条已变更，请重新打开编辑器。";
+
+"Spelling correction" = "拼写纠错";
+"Spelling correction · %@" = "拼写纠错 · %@";
+"Pinyin correction" = "拼音纠错";
+"AI ranking" = "AI 排序";
+"Use preceding text to help rank whole-input candidates on this Mac." = "利用前文在本机辅助排列完整输入候选。";
+"Offer spelling suggestions. Press Space to accept a correction highlighted in first place." = "提供拼写建议。按空格确认高亮的首位纠错候选。";
+
+"App Learning" = "应用学习";
+
+"Enable App Learning" = "启用应用学习";
+
+"Every 30 seconds, SI checks for mouse movement, scrolling or keyboard activity within the last 30 seconds and samples eligible foreground app text through Accessibility if there was activity. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. While enabled, SI uses the current app’s saved words and word grams for conversion and ranking." = "SI 每 30 秒检查一次，若最近 30 秒内有鼠标移动、滚轮或键盘活动，则通过辅助功能读取符合条件的前台应用文字。SI 为各应用保存独立的本地词汇和词组模型。按钮文字不参与学习。启用时，SI 使用当前应用已保存的词汇和词组统计进行转换和排序。";
+
+"Allow SI in macOS Accessibility settings, then refresh permission status here. No app text is read until permission is granted." = "请在 macOS 辅助功能设置中允许 SI，然后在这里刷新权限状态。获得授权之前不会读取应用文字。";
+
+"Checking every 30 seconds for activity within the last 30 seconds." = "每 30 秒检查一次最近 30 秒内是否有电脑活动。";
+
+"App vocabulary and word grams saved." = "已保存应用词汇和词组统计。";
+
+"Unchanged text was not counted again." = "文字没有变化，未重复计数。";
+
+"No complete eligible AX snapshot was available. This sample was skipped." = "没有可用的完整 AX 快照，已跳过本次采样。";
+
+"App Learning is paused because data could not be opened or saved. Retry or clear its data." = "无法打开或保存数据，应用学习已暂停。请重试或清除应用学习数据。";
+
+"Retry App Learning" = "重试应用学习";
+
+"Reading app text" = "正在读取应用文字";
+
+"Saved App Data" = "已保存的应用数据";
+"Unavailable Application" = "应用不可用";
+
+"Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and use of saved models, keeping the files." = "仅保存派生词汇、词组统计和应用元数据，不保存原始 AX 快照或原文段落。数据保留在这台 Mac 上，直到你主动删除；关闭应用学习会停止采样和使用已保存的模型，但保留文件。";
+
+"%ld words · %ld word grams" = "%ld 个词 · %ld 条词组统计";
+
+"Delete App Learning for %@" = "删除 %@ 的应用学习数据";
+
+"Clear All App Learning Data…" = "清除所有应用学习数据…";
+
+"Clear all App Learning data?" = "清除所有应用学习数据？";
+
+"This deletes app vocabulary, word grams and metadata. Other personal data is kept." = "这将删除应用词汇、词组统计和元数据，其他个人数据会保留。";
+
+"Delete this app’s learning data?" = "删除此应用的学习数据？";
+
+/* App Learning data browser */
+"App Learning Data — %@" = "应用学习数据 — %@";
+"View Data…" = "查看数据…";
+"View App Learning data for %@" = "查看 %@ 的应用学习数据";
+"Last Updated" = "上次更新";
+"Data Type" = "数据类型";
+"Vocabulary (.silex)" = "词汇 (.silex)";
+"Word Grams (.sigram)" = "词组统计 (.sigram)";
+"Search words or readings" = "搜索词语或读音";
+"Sort by Count" = "按次数排序";
+"Most Frequent First" = "次数从多到少";
+"Least Frequent First" = "次数从少到多";
+"Text" = "文本";
+"Reading" = "读音";
+"Order" = "阶数";
+"Observations" = "观察次数";
+"Opening app data…" = "正在打开应用数据…";
+"No App Data" = "没有应用数据";
+"Try another search or refresh saved data." = "请更换搜索内容，或刷新已保存的数据。";
+"Showing %ld–%ld of %ld" = "显示第 %ld–%ld 条，共 %ld 条";
+"Delete Selected…" = "删除所选条目…";
+"Delete selected app data?" = "删除所选应用数据？";
+"Deleting this word also deletes every word gram that references it. Future app samples can learn it again." = "删除此词语时，也会删除所有引用它的词组统计。后续应用采样可能再次学到它。";
+"Only this word gram is deleted; vocabulary and other grams are kept. Future app samples can learn it again." = "仅删除此条词组统计，保留词汇和其他词组统计。后续应用采样可能再次学到它。";
+"Counts are learning observations, not candidate selections. Search and paging use a fixed snapshot; Refresh opens the latest saved data." = "次数表示学习观察次数，而非候选选择次数。搜索和翻页使用固定快照；点击“刷新”可打开最新保存的数据。";
+"App data could not be opened or has changed. Refresh to try again." = "无法打开应用数据，或数据已更改。请刷新后重试。";
+"App data changed. Refresh before deleting an entry." = "应用数据已更改。请先刷新，再删除条目。";
+"The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings." = "无法删除条目。请刷新以检查已保存的数据。应用学习已暂停，请在设置中点击“重试应用学习”。";
+
+// English mode and automatic input-area memory
+"Tap and release the modifier key on its own. Long holds, key combinations and mouse actions do not switch modes." = "单独轻点并松开修饰键即可切换。长按、组合键和配合鼠标的操作不会切换模式。";
+"About Automatic Memory" = "自动记忆说明";
+"Type English directly without candidates or automatic conversion." = "直接输入英文，不显示候选或自动转换。";
+"Input Areas" = "输入区域";
+"Automatically Remember English Mode" = "自动记忆";
+"Remember your English mode choice for each input area and restore it when you return. Requires Accessibility permission." = "记住各输入区域的英文模式选择，再次使用时自动恢复。需要辅助功能权限。";
+"SI identifies input areas using application and control metadata, without reading their contents. Areas without a usable identity are remembered only while focused. Application-wide rules take priority." = "SI 使用应用与控件元数据识别输入区域，不读取输入内容。无法识别的区域仅在本次聚焦期间记住选择。整个应用的规则优先。";
+"Allow Accessibility to remember input areas. SI does not request permission while typing." = "请允许辅助功能权限以记住输入区域。SI 不会在打字时请求权限。";
+"Remembered input areas: %ld" = "已记住的输入区域：%ld";
+"Clear Remembered Input Areas…" = "清除输入区域记忆…";
+"Up to 1,000 input areas are remembered on this Mac; the oldest saved choice is replaced at capacity. Turning this switch off keeps saved choices and restores the application-wide shortcut." = "本机最多记住 1,000 个输入区域，达到上限时替换最早保存的选择。关闭开关会保留记忆，快捷键恢复为切换整个应用。";
+"While SI is selected, the shortcut toggles English mode for the focused input area. If the app is set to English mode, the shortcut also turns off that application rule." = "选用 SI 时，快捷键切换当前输入区域的英文模式。若整个应用已设为英文模式，快捷键也会关闭该应用规则。";
+"Use English mode throughout selected apps, including every browser tab or editor pane. Application rules take priority over automatically remembered choices." = "在所选应用中始终使用英文模式，适用于所有浏览器标签页或编辑器窗格。应用配置优先于自动记忆。";
+"Clear Remembered Input Areas?" = "清除输入区域记忆？";
+"This removes all remembered input-area choices. Application-wide English Mode rules are kept." = "这会移除所有输入区域的记忆，保留整个应用的英文模式规则。";
+
+// Debug-only AX export
+"Export Current App AX Data…" = "导出当前应用 AX 数据…";
+"AX Export Failed" = "AX 导出失败";
+"No foreground application is available for AX export." = "没有可用于 AX 导出的前台应用。";
+"Allow SI in macOS Accessibility settings before exporting AX data." = "请先在 macOS 辅助功能设置中允许 SI，再导出 AX 数据。";
+"AX export is unavailable during secure input." = "安全输入期间无法导出 AX 数据。";
+"The foreground application changed. Return to the app and export again." = "前台应用已更改。请返回原应用后重新导出。";
+"The focused window or control changed. Keep the input area focused and export again." = "焦点窗口或控件已更改。请保持输入区域处于焦点状态后重新导出。";
+"The application did not expose a readable AX tree." = "此应用没有提供可读取的 AX 树。";
+"The AX export exceeded the file size limit. No file was saved." = "AX 导出超过文件大小限制，未保存文件。";
+
+/* App Learning application management */
+"Manage Applications" = "管理应用";
+"Manage Applications…" = "管理应用…";
+"When App Learning is enabled, all apps are on by default. Turn off individual apps to stop sampling and use of their saved models. Saved data is kept." = "启用应用学习后，所有应用默认开启。你可以逐个关闭应用，停止采样和使用其已保存的模型。已保存的数据会保留。";
+"App Learning for %@, %@" = "%@（%@）的应用学习";
+
+/* Shared application manager */
+"Show applications" = "显示应用";
+"Enabled" = "已开启";
+"Disabled" = "已关闭";
+"Try another search or change the filter." = "请尝试其他搜索词或更改筛选条件。";
+"%ld applications · %ld enabled" = "%ld 个应用 · %ld 个已开启";
+"Clear search" = "清除搜索";
+
+"Punctuation" = "标点符号";
+"Punctuation style" = "标点样式";
+"Default punctuation" = "默认标点";
+"Choose Chinese or English punctuation during normal conversion. English mode always passes punctuation through." = "选择常规转换时使用中文或英文标点。英文模式始终直接输入原始符号。";
+"Customize punctuation" = "自定义标点";
+"Each key can follow the default or use its own style. Periods, slashes and Pinyin apostrophes remain editable during composition." = "每个标点键可跟随默认设置，也可单独选择样式。组词时，句点、斜杠和拼音分隔符仍保留在可编辑的输入中。";
+"Follow default" = "跟随默认";
+"English (%@)" = "英文（%@）";
+"Chinese (%@)" = "中文（%@）";
+"Chinese" = "中文";
+"Restore Default Punctuation" = "恢复默认标点设置";
+"By default, comma and period use Chinese punctuation; all other symbols use English punctuation." = "默认情况下，逗号和句号使用中文标点，其余符号使用英文标点。";
+"Comma" = "逗号";
+"Period" = "句号";
+"Slash / enumeration comma" = "斜杠 / 顿号";
+"Semicolon" = "分号";
+"Colon" = "冒号";
+"Exclamation mark" = "感叹号";
+"Question mark" = "问号";
+"Single quotes" = "单引号";
+"Double quotes" = "双引号";
+"Opening parenthesis" = "左圆括号";
+"Closing parenthesis" = "右圆括号";
+"Opening bracket" = "左方括号";
+"Closing bracket" = "右方括号";
+"Smart Punctuation" = "智能标点";
+"Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "常用标点和 Tab 键会确认完整的中文或混合候选。中文结尾使用你设置的标点样式。英文句点和不触发确认的符号仍可编辑。未主动选择的英文补全和未输完的个人输入码不会被确认。";
+"Candidate window" = "候选框";
+"Font" = "字体";
+"Candidate font" = "候选框字体";
+"System font" = "系统字体";
+"Font size" = "字号";
+"Candidate font size" = "候选框字号";
+"Custom candidate colors" = "自定义候选框颜色";
+"Background" = "背景颜色";
+"Text color" = "文字颜色";
+"Selection background" = "选中背景颜色";
+"Selected text" = "选中文字颜色";
+"Changes apply immediately. Default colors follow the color scheme. Missing fonts use the system font." = "更改立即生效。默认颜色跟随外观模式。字体不可用时使用系统字体。";
+"Restore Candidate Defaults" = "恢复候选框默认设置";
+"Candidate appearance preview" = "候选框外观预览";
+
+"To grant Accessibility permission, drag SI from the floating panel into the list in System Settings." = "要授予辅助功能权限，请将浮动面板中的 SI 拖入系统设置的列表中。";

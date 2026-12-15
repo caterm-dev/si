@@ -1,0 +1,4 @@
+# Training only; nothing here is linked into the macOS input method.
+torch==2.6.0
+# PyTorch's NumPy interoperability should also work in a clean environment.
+numpy==2.2.6

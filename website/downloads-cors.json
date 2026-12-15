@@ -1,0 +1,13 @@
+{
+  "CORSRules": [
+    {
+      "AllowedOrigins": [
+        "https://si.caterm.com",
+        "https://caterm-dev.github.io",
+        "http://127.0.0.1:4173"
+      ],
+      "AllowedMethods": ["GET", "HEAD"],
+      "MaxAgeSeconds": 3600
+    }
+  ]
+}

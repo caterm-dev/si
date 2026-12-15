@@ -1,0 +1,11 @@
+[workspace]
+members = [
+    "crates/si-benchmark",
+    "crates/si-cli",
+    "crates/si-engine",
+    "crates/si-gram",
+    "crates/si-lexicon",
+    "crates/si-macos-bridge",
+    "crates/si-neural",
+]
+resolver = "3"

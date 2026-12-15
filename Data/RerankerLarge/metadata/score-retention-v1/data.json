@@ -1,0 +1,39 @@
+{
+  "kind": "si-score-retention-pilot-v1",
+  "seed": 20261210,
+  "old_pool_manifest_sha256": "c6d569233ff60debcc88e50372315e1010d18d2a4548f81d040c7458dce8a7b0",
+  "old_pool_source_files": {
+    "train.jsonl": "ebc7a9cc7fa24a9e5114971d3ec8d4feb41fd6e1c79648faef2d77c65258c292",
+    "train.index.bin": "e07681490ea6bab053454bae7f5c4f31f001c67103e2fb7c423f7340a9e89e2e",
+    "validation.jsonl": "4a0f44f28f1716a2b269e7c86d108f5a185948d553a8c6b621a4ff4656b52ca8",
+    "validation.index.bin": "7c719f1ee3b15898b8f54cd52aa4f493543caabd3c606058ce9d2ed8b9c249ac",
+    "test.jsonl": "0cd13f7f02e38f2bba830ccc7eb5b3b16819fee041ca19c5829bf78d081bdf20",
+    "test.index.bin": "cb445d3cdb850e5d0ab3931bdf309ddd095a5081ca372c6754502a8370f7f8dd"
+  },
+  "historical_regression_used_for_training": false,
+  "old_test_scored_during_preparation": false,
+  "source": "Existing attributed training pools; no new downloads or personal history",
+  "label_status": "New examples are agent-authored synthetic intentions; old targets reproduce model scores, not gold labels",
+  "counts": {
+    "train.jsonl": 140,
+    "validation.jsonl": 32,
+    "test.jsonl": 40,
+    "fresh-test.jsonl": 48,
+    "old-train.jsonl": 1024,
+    "old-validation.jsonl": 256,
+    "old-test.jsonl": 428
+  },
+  "exclusions": {
+    "new-or-historical-overlap": 73
+  },
+  "files": {
+    "train.jsonl": "bf13bbce3ecf23d402aa53821d6b1a7eecb8038b306318b14f5f411edd56e7fc",
+    "validation.jsonl": "adb65a8501f983002c0bb5f4440419231c0fe66093ebd9dfbe6b059800de933a",
+    "test.jsonl": "64b18bb2a30b631641f68fb4e8d131f3d55eb6294ef08f09a8a7662621988808",
+    "fresh-test.jsonl": "3f7122d6157144f8929b246c28f3c81b08081445387132a48162d5b31bc4cd6c",
+    "old-train.jsonl": "8a64b54bd80079861e1421de25ddb133278a4e615b9b83b3a7347fe0260ec36d",
+    "old-validation.jsonl": "63a0e6c6b1be6a38ea319fc6b88e1ec1c232c8ba564639d2ce6e911b2616aa27",
+    "old-test.jsonl": "5f566aed2e3d766a4f887f9bfffce3c2e3c0d09b793dc9a409f045a91d772587",
+    "replay-exclusions.json": "5f5deb63b4334b1a99b04602f33022d93f1ef385a677e264cf3aee281703bf46"
+  }
+}

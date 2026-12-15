@@ -1,0 +1,384 @@
+// App interface strings. Keep keys and format placeholders aligned across locales.
+"General Settings" = "General Settings";
+"Appearance" = "Appearance";
+"Theme" = "Theme";
+"Color scheme" = "Color scheme";
+"Dark" = "Dark";
+"Light" = "Light";
+"Choose the appearance used by Settings and the candidate window. Changes take effect immediately." = "Choose the appearance used by Settings and the candidate window. Changes take effect immediately.";
+"Language" = "Language";
+"Display language" = "Display language";
+"Follow System" = "Follow System";
+"Choose the language used by SI’s interface. Changes take effect immediately." = "Choose the language used by SI’s interface. Changes take effect immediately.";
+"Add Application" = "Add Application";
+"Add Application…" = "Add Application…";
+"Add Personal Phrase" = "Add Personal Phrase";
+"Add Phrase…" = "Add Phrase…";
+"Add a phrase or try another search." = "Add a phrase or try another search.";
+"All Applications" = "All Applications";
+"Learning data could not be cleared. Recording and suggestions remain paused; retry clearing." = "Learning data could not be cleared. Recording and suggestions remain paused; retry clearing.";
+"Personal Learning data could not be opened. Clear personal learning data to start again." = "Personal Learning data could not be opened. Clear personal learning data to start again.";
+"Personal Learning changes could not be saved. They remain in memory; retry saving before quitting." = "Personal Learning changes could not be saved. They remain in memory; retry saving before quitting.";
+"Application" = "Application";
+"Applications using English mode: %ld" = "Applications using English mode: %ld";
+"As Typed" = "As Typed";
+"Cancel" = "Cancel";
+"Candidate language" = "Candidate language";
+"Check for Updates…" = "Check for Updates…";
+"Checks run only when requested. Save your work and finish composing before installing; SI will restart. If typing does not resume, log out and back in. No typing or personal phrases are sent." = "Checks run only when requested. Save your work and finish composing before installing; SI will restart. If typing does not resume, log out and back in. No typing or personal phrases are sent.";
+"Chinese (Simplified)" = "Chinese (Simplified)";
+"Chinese + As Typed" = "Chinese + As Typed";
+"Chinese + English" = "Chinese + English";
+"Chinese Punctuation" = "Chinese Punctuation";
+"Clear" = "Clear";
+"Clear Personal Learning Data" = "Clear Personal Learning Data";
+"Clear Personal Learning Data…" = "Clear Personal Learning Data…";
+"Clear Dictionary" = "Clear Dictionary";
+"Clear Dictionary…" = "Clear Dictionary…";
+"Clear personal learning data?" = "Clear personal learning data?";
+"Clear all personal phrases?" = "Clear all personal phrases?";
+"Collapse candidates" = "Collapse candidates";
+"Collapsed" = "Collapsed";
+"Confirm Candidate" = "Confirm Candidate";
+"Delete" = "Delete";
+"Delete Old Shared Learning Data" = "Delete Old Shared Learning Data";
+"Delete Old Shared Learning Data…" = "Delete Old Shared Learning Data…";
+"Delete old shared learning data?" = "Delete old shared learning data?";
+"Delete phrase %@, code %@" = "Delete phrase %@, code %@";
+"Deletes the legacy learning archive on this Mac. Current Personal Learning data and explicit personal phrases are kept." = "Deletes the legacy learning archive on this Mac. Current Personal Learning data and explicit personal phrases are kept.";
+"Deleting old shared data…" = "Deleting old shared data…";
+"Development Preview" = "Development Preview";
+"English Mode by Application" = "English Mode by Application";
+"English mode for %@, %@" = "English mode for %@, %@";
+"Done" = "Done";
+"Edit" = "Edit";
+"Edit Personal Phrase" = "Edit Personal Phrase";
+"Edit phrase %@, code %@" = "Edit phrase %@, code %@";
+"English" = "English";
+"English Punctuation" = "English Punctuation";
+"Enter a nonempty phrase on one line, without control characters. Shorten it if it is too long." = "Enter a nonempty phrase on one line, without control characters. Shorten it if it is too long.";
+"Expand candidates" = "Expand candidates";
+"Expanded" = "Expanded";
+"Export…" = "Export…";
+"Finding applications…" = "Finding applications…";
+"First %ld characters · %@" = "First %ld characters · %@";
+"Forget" = "Forget";
+"Import failed. Choose a valid SI dictionary JSON file with at most 1,000 phrases. Existing phrases have been kept." = "Import failed. Choose a valid SI dictionary JSON file with at most 1,000 phrases. Existing phrases have been kept.";
+"Imported: %ld; already saved: %ld." = "Imported: %ld; already saved: %ld.";
+"Importing phrases…" = "Importing phrases…";
+"Import…" = "Import…";
+"Input code" = "Input code";
+"Keep Composing" = "Keep Composing";
+"Keep punctuation and symbols editable without confirming a candidate. Continue typing domains, email addresses and code. Tab commits the original spelling and passes through." = "Keep punctuation and symbols editable without confirming a candidate. Continue typing domains, email addresses and code. Tab commits the original spelling and passes through.";
+"Lists apps in standard Applications folders and running apps. Use Add Application for apps stored elsewhere. Enabled rules remain available after an app is removed." = "Lists apps in standard Applications folders and running apps. Use Add Application for apps stored elsewhere. Enabled rules remain available after an app is removed.";
+"Manage Learning Data…" = "Manage Learning Data…";
+"Configure Applications…" = "Configure Applications…";
+"Manage Personal Phrases…" = "Manage Personal Phrases…";
+"Next page" = "Next page";
+"No Matching Applications" = "No Matching Applications";
+"No Personal Phrases" = "No Personal Phrases";
+"Old shared learning data could not be deleted. Please retry." = "Old shared learning data could not be deleted. Please retry.";
+"The legacy learning archive is no longer used. You can delete it without affecting Personal Learning or personal phrases." = "The legacy learning archive is no longer used. You can delete it without affecting Personal Learning or personal phrases.";
+"One input. Every language." = "One input. Every language.";
+"Open the installed SI app to check for updates." = "Open the installed SI app to check for updates.";
+"Opening learning data…" = "Opening learning data…";
+"Opening personal phrases…" = "Opening personal phrases…";
+"Optional: common punctuation and Tab confirm a whole Chinese or mixed candidate and keep punctuation unchanged. ASCII periods and non-confirming symbols stay editable in the composition. English words and partial personal codes are not confirmed unless actively selected." = "Optional: common punctuation and Tab confirm a whole Chinese or mixed candidate and keep punctuation unchanged. ASCII periods and non-confirming symbols stay editable in the composition. English words and partial personal codes are not confirmed unless actively selected.";
+"Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use Chinese punctuation. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use Chinese punctuation. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed.";
+"Page %ld of %ld" = "Page %ld of %ld";
+"Row %ld, column %ld" = "Row %ld, column %ld";
+"Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. All apps use normal SI input by default. English mode also stops SI vocabulary learning for that app; saved data is kept." = "Pass keys directly to selected apps, such as Terminal, without candidates or automatic conversion. All apps use normal SI input by default. English mode also stops SI vocabulary learning for that app; saved data is kept.";
+"Personal" = "Personal";
+"Personal Phrases" = "Personal Phrases";
+"Personal phrases: %ld" = "Personal phrases: %ld";
+"Personal phrases: %ld of %ld · No automatic expiry" = "Personal phrases: %ld of %ld · No automatic expiry";
+"Personal · %@" = "Personal · %@";
+"Phrase" = "Phrase";
+"Phrase changes could not be saved. They remain in memory; retry saving before quitting." = "Phrase changes could not be saved. They remain in memory; retry saving before quitting.";
+"Phrases changed while the file was being read. Import again to merge with the latest dictionary." = "Phrases changed while the file was being read. Import again to merge with the latest dictionary.";
+"Phrases could not be prepared for export. Please retry." = "Phrases could not be prepared for export. Please retry.";
+"Prefer this phrase for its full code" = "Prefer this phrase for its full code";
+"Preferred" = "Preferred";
+"Previous page" = "Previous page";
+"Punctuation during composition" = "Punctuation during composition";
+"Refresh" = "Refresh";
+"Retry Saving" = "Retry Saving";
+"SI" = "SI";
+"SI Settings" = "SI Settings";
+"SI Settings…" = "SI Settings…";
+"SI candidates" = "SI candidates";
+"SI offers Chinese conversion and English suggestions through one input source, with personal phrases and optional local learning. Chinese sentence quality and host-app compatibility are still under development." = "SI offers Chinese conversion and English suggestions through one input source, with personal phrases and optional local learning. Chinese sentence quality and host-app compatibility are still under development.";
+"Save" = "Save";
+"Save your own words and shortcuts explicitly. Phrases work independently of personal learning and stay on this Mac until you delete them. You can edit, pin, import, or export them. Exported files contain your phrase text." = "Save your own words and shortcuts explicitly. Phrases work independently of personal learning and stay on this Mac until you delete them. You can edit, pin, import, or export them. Exported files contain your phrase text.";
+"Saved phrases could not be cleared. Please retry." = "Saved phrases could not be cleared. Please retry.";
+"Saved phrases could not be opened. They have been left untouched. Clear the dictionary to start again." = "Saved phrases could not be opened. They have been left untouched. Clear the dictionary to start again.";
+"Saving learning data…" = "Saving learning data…";
+"Saving phrases…" = "Saving phrases…";
+"Search applications" = "Search applications";
+"Search phrases or input codes" = "Search phrases or input codes";
+"Selected" = "Selected";
+"Smart Chinese Punctuation" = "Smart Chinese Punctuation";
+"Software Updates" = "Software Updates";
+"Space selects a candidate. Return keeps the original text. Escape cancels. Left and Right edit the composition; Up, Down, page keys, and number keys navigate candidates." = "Space selects a candidate. Return keeps the original text. Escape cancels. Left and Right edit the composition; Up, Down, page keys, and number keys navigate candidates.";
+"The dictionary is full. Remove an entry before adding another phrase." = "The dictionary is full. Remove an entry before adding another phrase.";
+"The file operation could not be completed. Your saved phrases have been kept." = "The file operation could not be completed. Your saved phrases have been kept.";
+"The updater could not start. Reinstall SI from the official download." = "The updater could not start. Reinstall SI from the official download.";
+"This application does not provide a bundle identifier." = "This application does not provide a bundle identifier.";
+"This code, language, and phrase are already saved. Edit the existing entry instead." = "This code, language, and phrase are already saved. Edit the existing entry instead.";
+"This phrase could not be saved. Close the editor and check the dictionary status." = "This phrase could not be saved. Close the editor and check the dictionary status.";
+"This removes your saved phrases on this Mac. Exported copies and learning preferences are kept." = "This removes your saved phrases on this Mac. Exported copies and learning preferences are kept.";
+"Times used: %ld" = "Times used: %ld";
+"Try another search or add an application." = "Try another search or add an application.";
+"Turn on English mode for apps where you want keys to pass through unchanged. This applies to the entire app, including every browser tab or editor pane." = "Turn on English mode for apps where you want keys to pass through unchanged. This applies to the entire app, including every browser tab or editor pane.";
+"Typed text" = "Typed text";
+"Typing" = "Typing";
+"Unknown" = "Unknown";
+"Updates are available in the installed Release app." = "Updates are available in the installed Release app.";
+"Use 1–64 letters, with apostrophes only between letters." = "Use 1–64 letters, with apostrophes only between letters.";
+"Use letters and apostrophes for the code, such as xm or xiang'mu. Use v for ü. The phrase is inserted exactly as saved, and its language must be enabled in Settings." = "Use letters and apostrophes for the code, such as xm or xiang'mu. Use v for ü. The phrase is inserted exactly as saved, and its language must be enabled in Settings.";
+"Version" = "Version";
+"View SI on GitHub" = "View SI on GitHub";
+"Learning entries: %ld" = "Learning entries: %ld";
+"Personal Learning" = "Personal Learning";
+"Personal Learning · %@" = "Personal Learning · %@";
+"Enable Personal Learning" = "Enable Personal Learning";
+"Shares learned vocabulary across apps. A deliberate choice of a later candidate becomes the first choice for the same spelling next time, unless a personal phrase is pinned. Frequency rewards remain capped at 32 points. Learning does not decay or expire." = "Shares learned vocabulary across apps. A deliberate choice of a later candidate becomes the first choice for the same spelling next time, unless a personal phrase is pinned. Frequency rewards remain capped at 32 points. Learning does not decay or expire.";
+"Learned words and counts are shared across apps. Forgetting an entry removes it everywhere." = "Learned words and counts are shared across apps. Forgetting an entry removes it everywhere.";
+"Search words or input" = "Search words or input";
+"No Learning Data" = "No Learning Data";
+"Enable Personal Learning and confirm candidates while typing." = "Enable Personal Learning and confirm candidates while typing.";
+"Forget %@" = "Forget %@";
+"Previous" = "Previous";
+"Next" = "Next";
+
+// Optional experimental permissions
+"Accessibility" = "Accessibility";
+"Allowed" = "Allowed";
+"Not allowed" = "Not allowed";
+"Open Settings…" = "Open Settings…";
+"Open Accessibility Settings…" = "Open Accessibility Settings…";
+"Refresh Permission Status" = "Refresh Permission Status";
+"Experimental Permissions" = "Experimental Permissions";
+
+"These permissions are for future experiments. macOS may require restarting SI after authorization." = "These permissions are for future experiments. macOS may require restarting SI after authorization.";
+"Remove Application" = "Remove Application";
+
+// Settings navigation and groups
+"Settings" = "Settings";
+"Search Settings" = "Search Settings";
+"Clear Search" = "Clear Search";
+"Settings Categories" = "Settings Categories";
+"Input" = "Input";
+"Personal Data" = "Personal Data";
+"System" = "System";
+"English Mode" = "English Mode";
+"Permissions" = "Permissions";
+"About SI" = "About SI";
+"Composition" = "Composition";
+"Applications" = "Applications";
+"Dictionary" = "Dictionary";
+"Learning" = "Learning";
+"Saved Data" = "Saved Data";
+"Legacy Data" = "Legacy Data";
+"System Access" = "System Access";
+"Granting Permissions" = "Granting Permissions";
+"Keyboard Shortcuts" = "Keyboard Shortcuts";
+
+// English mode shortcut
+"English Mode Shortcut" = "English Mode Shortcut";
+"Record Shortcut…" = "Record Shortcut…";
+"Reset Shortcut" = "Reset Shortcut";
+"While SI is selected, the shortcut toggles English mode for the current app and saves the choice for the entire app." = "While SI is selected, the shortcut toggles English mode for the current app and saves the choice for the entire app.";
+"Record English Mode Shortcut" = "Record English Mode Shortcut";
+"Tap Control, Option, Command or Shift, or press a letter, number or punctuation key with Control, Option or Command. Escape cancels." = "Tap Control, Option, Command or Shift, or press a letter, number or punctuation key with Control, Option or Command. Escape cancels.";
+
+// Personal phrases and local learning
+"Retry Sentence Learning" = "Retry Sentence Learning";
+"Sentence learning could not be saved. Retry while SI is running to process the pending text." = "Sentence learning could not be saved. Retry while SI is running to process the pending text.";
+"Personal phrases could not be opened. Delete all phrases to start again." = "Personal phrases could not be opened. Delete all phrases to start again.";
+"Personal phrases could not be deleted. Please try again." = "Personal phrases could not be deleted. Please try again.";
+"Deleting personal phrases…" = "Deleting personal phrases…";
+"Delete All…" = "Delete All…";
+"Delete All" = "Delete All";
+"Delete all personal phrases?" = "Delete all personal phrases?";
+"Deletes all personal phrases and learned word statistics on this Mac." = "Deletes all personal phrases and learned word statistics on this Mac.";
+"SI learns from the active field when Return or Command–Return is passed to the app, including when it inserts a newline. Existing, edited or pasted text can be learned. Only words and counts stay on this Mac." = "SI learns from the active field when Return or Command–Return is passed to the app, including when it inserts a newline. Existing, edited or pasted text can be learned. Only words and counts stay on this Mac.";
+"Delete Old Sentence History…" = "Delete Old Sentence History…";
+"Delete Old Sentence History" = "Delete Old Sentence History";
+"Delete old Sentence History?" = "Delete old Sentence History?";
+"Deletes sentences saved by the former Sentence History feature on this Mac." = "Deletes sentences saved by the former Sentence History feature on this Mac.";
+"Old Sentence History could not be deleted. Please retry." = "Old Sentence History could not be deleted. Please retry.";
+"Deletes learned vocabulary and candidate preferences on this Mac." = "Deletes learned vocabulary and candidate preferences on this Mac.";
+"Personal Learning is off by default and stays on this Mac. It keeps up to 5,000 global entries; when full, the least recently used entries are removed. Candidate-choice learning uses the text you confirm." = "Personal Learning is off by default and stays on this Mac. It keeps up to 5,000 global entries; when full, the least recently used entries are removed. Candidate-choice learning uses the text you confirm.";
+
+
+"No reading" = "No reading";
+
+"Frequency" = "Frequency";
+
+"Enter lowercase Pinyin or English spelling. Entries use dictionary ranking; there is no pin or shortcut expansion." = "Enter lowercase Pinyin or English spelling. Entries use dictionary ranking; there is no pin or shortcut expansion.";
+
+"The entry could not be saved. It may have changed; refresh and try again." = "The entry could not be saved. It may have changed; refresh and try again.";
+
+"The entry could not be saved. Check the spelling and duplicates, or reopen the editor if the entry changed." = "The entry could not be saved. Check the spelling and duplicates, or reopen the editor if the entry changed.";
+
+"Spelling correction" = "Spelling correction";
+"Spelling correction · %@" = "Spelling correction · %@";
+"Pinyin correction" = "Pinyin correction";
+"AI ranking" = "AI ranking";
+"Use preceding text to help rank whole-input candidates on this Mac." = "Use preceding text to help rank whole-input candidates on this Mac.";
+"Offer spelling suggestions. Press Space to accept a correction highlighted in first place." = "Offer spelling suggestions. Press Space to accept a correction highlighted in first place.";
+
+"App Learning" = "App Learning";
+
+"Enable App Learning" = "Enable App Learning";
+
+"Every 30 seconds, SI checks for mouse movement, scrolling or keyboard activity within the last 30 seconds and samples eligible foreground app text through Accessibility if there was activity. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. While enabled, SI uses the current app’s saved words and word grams for conversion and ranking." = "Every 30 seconds, SI checks for mouse movement, scrolling or keyboard activity within the last 30 seconds and samples eligible foreground app text through Accessibility if there was activity. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. While enabled, SI uses the current app’s saved words and word grams for conversion and ranking.";
+
+"Allow SI in macOS Accessibility settings, then refresh permission status here. No app text is read until permission is granted." = "Allow SI in macOS Accessibility settings, then refresh permission status here. No app text is read until permission is granted.";
+
+"Checking every 30 seconds for activity within the last 30 seconds." = "Checking every 30 seconds for activity within the last 30 seconds.";
+
+"App vocabulary and word grams saved." = "App vocabulary and word grams saved.";
+
+"Unchanged text was not counted again." = "Unchanged text was not counted again.";
+
+"No complete eligible AX snapshot was available. This sample was skipped." = "No complete eligible AX snapshot was available. This sample was skipped.";
+
+"App Learning is paused because data could not be opened or saved. Retry or clear its data." = "App Learning is paused because data could not be opened or saved. Retry or clear its data.";
+
+"Retry App Learning" = "Retry App Learning";
+
+"Reading app text" = "Reading app text";
+
+"Saved App Data" = "Saved App Data";
+"Unavailable Application" = "Unavailable Application";
+
+"Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and use of saved models, keeping the files." = "Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and use of saved models, keeping the files.";
+
+"%ld words · %ld word grams" = "%ld words · %ld word grams";
+
+"Delete App Learning for %@" = "Delete App Learning for %@";
+
+"Clear All App Learning Data…" = "Clear All App Learning Data…";
+
+"Clear all App Learning data?" = "Clear all App Learning data?";
+
+"This deletes app vocabulary, word grams and metadata. Other personal data is kept." = "This deletes app vocabulary, word grams and metadata. Other personal data is kept.";
+
+"Delete this app’s learning data?" = "Delete this app’s learning data?";
+
+/* App Learning data browser */
+"App Learning Data — %@" = "App Learning Data — %@";
+"View Data…" = "View Data…";
+"View App Learning data for %@" = "View App Learning data for %@";
+"Last Updated" = "Last Updated";
+"Data Type" = "Data Type";
+"Vocabulary (.silex)" = "Vocabulary (.silex)";
+"Word Grams (.sigram)" = "Word Grams (.sigram)";
+"Search words or readings" = "Search words or readings";
+"Sort by Count" = "Sort by Count";
+"Most Frequent First" = "Most Frequent First";
+"Least Frequent First" = "Least Frequent First";
+"Text" = "Text";
+"Reading" = "Reading";
+"Order" = "Order";
+"Observations" = "Observations";
+"Opening app data…" = "Opening app data…";
+"No App Data" = "No App Data";
+"Try another search or refresh saved data." = "Try another search or refresh saved data.";
+"Showing %ld–%ld of %ld" = "Showing %ld–%ld of %ld";
+"Delete Selected…" = "Delete Selected…";
+"Delete selected app data?" = "Delete selected app data?";
+"Deleting this word also deletes every word gram that references it. Future app samples can learn it again." = "Deleting this word also deletes every word gram that references it. Future app samples can learn it again.";
+"Only this word gram is deleted; vocabulary and other grams are kept. Future app samples can learn it again." = "Only this word gram is deleted; vocabulary and other grams are kept. Future app samples can learn it again.";
+"Counts are learning observations, not candidate selections. Search and paging use a fixed snapshot; Refresh opens the latest saved data." = "Counts are learning observations, not candidate selections. Search and paging use a fixed snapshot; Refresh opens the latest saved data.";
+"App data could not be opened or has changed. Refresh to try again." = "App data could not be opened or has changed. Refresh to try again.";
+"App data changed. Refresh before deleting an entry." = "App data changed. Refresh before deleting an entry.";
+"The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings." = "The entry could not be deleted. Refresh to check saved data. App Learning is paused; use Retry App Learning in Settings.";
+
+// English mode and automatic input-area memory
+"Tap and release the modifier key on its own. Long holds, key combinations and mouse actions do not switch modes." = "Tap and release the modifier key on its own. Long holds, key combinations and mouse actions do not switch modes.";
+"About Automatic Memory" = "About Automatic Memory";
+"Type English directly without candidates or automatic conversion." = "Type English directly without candidates or automatic conversion.";
+"Input Areas" = "Input Areas";
+"Automatically Remember English Mode" = "Automatically Remember English Mode";
+"Remember your English mode choice for each input area and restore it when you return. Requires Accessibility permission." = "Remember your English mode choice for each input area and restore it when you return. Requires Accessibility permission.";
+"SI identifies input areas using application and control metadata, without reading their contents. Areas without a usable identity are remembered only while focused. Application-wide rules take priority." = "SI identifies input areas using application and control metadata, without reading their contents. Areas without a usable identity are remembered only while focused. Application-wide rules take priority.";
+"Allow Accessibility to remember input areas. SI does not request permission while typing." = "Allow Accessibility to remember input areas. SI does not request permission while typing.";
+"Remembered input areas: %ld" = "Remembered input areas: %ld";
+"Clear Remembered Input Areas…" = "Clear Remembered Input Areas…";
+"Up to 1,000 input areas are remembered on this Mac; the oldest saved choice is replaced at capacity. Turning this switch off keeps saved choices and restores the application-wide shortcut." = "Up to 1,000 input areas are remembered on this Mac; the oldest saved choice is replaced at capacity. Turning this switch off keeps saved choices and restores the application-wide shortcut.";
+"While SI is selected, the shortcut toggles English mode for the focused input area. If the app is set to English mode, the shortcut also turns off that application rule." = "While SI is selected, the shortcut toggles English mode for the focused input area. If the app is set to English mode, the shortcut also turns off that application rule.";
+"Use English mode throughout selected apps, including every browser tab or editor pane. Application rules take priority over automatically remembered choices." = "Use English mode throughout selected apps, including every browser tab or editor pane. Application rules take priority over automatically remembered choices.";
+"Clear Remembered Input Areas?" = "Clear Remembered Input Areas?";
+"This removes all remembered input-area choices. Application-wide English Mode rules are kept." = "This removes all remembered input-area choices. Application-wide English Mode rules are kept.";
+
+// Debug-only AX export
+"Export Current App AX Data…" = "Export Current App AX Data…";
+"AX Export Failed" = "AX Export Failed";
+"No foreground application is available for AX export." = "No foreground application is available for AX export.";
+"Allow SI in macOS Accessibility settings before exporting AX data." = "Allow SI in macOS Accessibility settings before exporting AX data.";
+"AX export is unavailable during secure input." = "AX export is unavailable during secure input.";
+"The foreground application changed. Return to the app and export again." = "The foreground application changed. Return to the app and export again.";
+"The focused window or control changed. Keep the input area focused and export again." = "The focused window or control changed. Keep the input area focused and export again.";
+"The application did not expose a readable AX tree." = "The application did not expose a readable AX tree.";
+"The AX export exceeded the file size limit. No file was saved." = "The AX export exceeded the file size limit. No file was saved.";
+
+/* App Learning application management */
+"Manage Applications" = "Manage Applications";
+"Manage Applications…" = "Manage Applications…";
+"When App Learning is enabled, all apps are on by default. Turn off individual apps to stop sampling and use of their saved models. Saved data is kept." = "When App Learning is enabled, all apps are on by default. Turn off individual apps to stop sampling and use of their saved models. Saved data is kept.";
+"App Learning for %@, %@" = "App Learning for %@, %@";
+
+/* Shared application manager */
+"Show applications" = "Show applications";
+"Enabled" = "Enabled";
+"Disabled" = "Disabled";
+"Try another search or change the filter." = "Try another search or change the filter.";
+"%ld applications · %ld enabled" = "%ld applications · %ld enabled";
+"Clear search" = "Clear search";
+
+"Punctuation" = "Punctuation";
+"Punctuation style" = "Punctuation style";
+"Default punctuation" = "Default punctuation";
+"Choose Chinese or English punctuation during normal conversion. English mode always passes punctuation through." = "Choose Chinese or English punctuation during normal conversion. English mode always passes punctuation through.";
+"Customize punctuation" = "Customize punctuation";
+"Each key can follow the default or use its own style. Periods, slashes and Pinyin apostrophes remain editable during composition." = "Each key can follow the default or use its own style. Periods, slashes and Pinyin apostrophes remain editable during composition.";
+"Follow default" = "Follow default";
+"English (%@)" = "English (%@)";
+"Chinese (%@)" = "Chinese (%@)";
+"Chinese" = "Chinese";
+"Restore Default Punctuation" = "Restore Default Punctuation";
+"By default, comma and period use Chinese punctuation; all other symbols use English punctuation." = "By default, comma and period use Chinese punctuation; all other symbols use English punctuation.";
+"Comma" = "Comma";
+"Period" = "Period";
+"Slash / enumeration comma" = "Slash / enumeration comma";
+"Semicolon" = "Semicolon";
+"Colon" = "Colon";
+"Exclamation mark" = "Exclamation mark";
+"Question mark" = "Question mark";
+"Single quotes" = "Single quotes";
+"Double quotes" = "Double quotes";
+"Opening parenthesis" = "Opening parenthesis";
+"Closing parenthesis" = "Closing parenthesis";
+"Opening bracket" = "Opening bracket";
+"Closing bracket" = "Closing bracket";
+"Smart Punctuation" = "Smart Punctuation";
+"Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed.";
+"Candidate window" = "Candidate window";
+"Font" = "Font";
+"Candidate font" = "Candidate font";
+"System font" = "System font";
+"Font size" = "Font size";
+"Candidate font size" = "Candidate font size";
+"Custom candidate colors" = "Custom candidate colors";
+"Background" = "Background";
+"Text color" = "Text color";
+"Selection background" = "Selection background";
+"Selected text" = "Selected text";
+"Changes apply immediately. Default colors follow the color scheme. Missing fonts use the system font." = "Changes apply immediately. Default colors follow the color scheme. Missing fonts use the system font.";
+"Restore Candidate Defaults" = "Restore Candidate Defaults";
+"Candidate appearance preview" = "Candidate appearance preview";
+
+"To grant Accessibility permission, drag SI from the floating panel into the list in System Settings." = "To grant Accessibility permission, drag SI from the floating panel into the list in System Settings.";

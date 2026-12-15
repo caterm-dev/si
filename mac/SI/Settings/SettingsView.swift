@@ -1,0 +1,58 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Bindable var settings: LanguageSettings
+    var updater: AppUpdater
+    var applicationMemory: ApplicationMemorySettings = .shared
+    var sentenceLearning: SentenceLearningSettings = .shared
+
+    @State private var search = ""
+    @State private var selectedPage: SettingsPage = .typing
+
+    var body: some View {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let groups = SettingsPage.groups.compactMap { group in
+            let pages = group.pages.filter { $0.matches(query) }
+            return pages.isEmpty ? nil : (title: group.title, pages: pages)
+        }
+        let matches = groups.flatMap(\.pages)
+        let visiblePage = matches.contains(selectedPage) ? selectedPage : matches.first
+
+        HStack(spacing: 0) {
+            SettingsSidebar(search: $search, selection: visiblePage, groups: groups) { selectedPage = $0 }
+            Divider()
+            if let visiblePage {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        Text(L10n.text(visiblePage.title))
+                            .font(.largeTitle.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        SettingsDetail(
+                            page: visiblePage, settings: settings, updater: updater,
+                            applicationMemory: applicationMemory, sentenceLearning: sentenceLearning
+                        )
+                    }
+                    .frame(maxWidth: 700, alignment: .leading)
+                    .padding(.horizontal, 32)
+                    .padding(.vertical, 26)
+                    .frame(maxWidth: .infinity)
+                }
+                .id(visiblePage)
+                .focusSection()
+            } else {
+                ContentUnavailableView.search(text: query)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(Color(nsColor: .textBackgroundColor))
+        .frame(minWidth: 760, minHeight: 520)
+        .toggleStyle(.switch)
+        .environment(\.locale, L10n.locale)
+    }
+}
+
+#Preview {
+    SettingsView(settings: LanguageSettings(defaults: UserDefaults(suiteName: "SI.Preview") ?? .standard), updater: AppUpdater(),
+                 applicationMemory: ApplicationMemorySettings(isPreview: true),
+                 sentenceLearning: SentenceLearningSettings(defaults: .standard))
+}

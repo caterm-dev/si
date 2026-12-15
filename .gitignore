@@ -1,0 +1,87 @@
+# macOS
+.DS_Store
+
+# Xcode user state and build products
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.hmap
+*.dSYM
+*.dSYM.zip
+*.xcarchive
+*.ipa
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Cargo build products
+/target/
+
+# Generated or personal Rust lexicon and gram snapshots and in-progress saves
+*.silex
+.*.silex.*.tmp
+*.silex.lock
+*.silex.ingest-pending/
+*.silex.review-*.csv
+*.silex.review.*.tmp
+*.silex.csv
+*.csv-export.*.tmp
+*.sigram
+.*.sigram.*.tmp
+*.sigram.lock
+*.sigram.ingest-pending/
+*.sigram.review.csv
+*.sigram.english.csv
+# Packaged word-gram snapshot.
+!/Data/Engine/words.sigram
+*.si-corpus/
+*.si-corpus.lock
+.*.si-corpus.*.tmp/
+*.si-user/
+
+# Old local model artifacts.
+/corpus/kenlm/models/
+
+# Local configuration and signing material
+.env
+.env.*
+*.xcconfig.local
+*.p12
+*.mobileprovision
+*.provisionprofile
+
+# Editor files
+.idea/
+.vscode/
+*~
+
+# Local Python environments and caches
+.venv/
+__pycache__/
+*.pyc
+
+# Generated databases and SQLite journal/WAL/shared-memory sidecars
+*.db
+*.sqlite
+*.sqlite3
+*.db-*
+*.sqlite-*
+*.sqlite3-*
+
+# Retired private exports and derived candidates remain excluded from Git
+/llm/private-history/
+
+# Local evaluation outputs and any explicitly supplied private fixtures
+/eval/requests/
+/eval/predictions/
+/eval/reports/
+/eval/private/
+SI-Input-History*.jsonl
+SI-Sentence-History*.jsonl
+SI-AX-*.json
+AppLearning/
+
+# Old local neural-model staging directory.
+/mac/SI/Core/Resources/Reranker/

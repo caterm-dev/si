@@ -1,0 +1,44 @@
+{
+  "arm64": {
+    "version": "0.1.35",
+    "architecture": "arm64",
+    "assets": {
+      "SI-0.1.35-arm64.dmg": {
+        "sha256": "fdb34b07e8abe6ac460e45ba4d44941b00d7d51296fdee642030c39f760335f6",
+        "size": 77408619,
+        "url": "https://downloads.caterm.com/si/releases/0.1.35/mac/arm64/SI-0.1.35-arm64.dmg"
+      },
+      "SI-0.1.35-arm64.dmg.sha256": {
+        "sha256": "5b2b843d657fa1c8f6e21bbed5ee8351abb8e5e949093e76f1219fc976f58be2",
+        "size": 86,
+        "url": "https://downloads.caterm.com/si/releases/0.1.35/mac/arm64/SI-0.1.35-arm64.dmg.sha256"
+      },
+      "SI-0.1.35-source.tar.gz": {
+        "sha256": "cd6ccf763b4feb7f265955e45dbc2ddcf9469ce0e2547f98f3a482dc36ca58a5",
+        "size": 76501691,
+        "url": "https://downloads.caterm.com/si/releases/0.1.35/mac/arm64/SI-0.1.35-source.tar.gz"
+      }
+    }
+  },
+  "x86_64": {
+    "version": "0.1.34",
+    "architecture": "x86_64",
+    "assets": {
+      "SI-0.1.34-x86_64.dmg": {
+        "sha256": "c987934051276427ef10a7e9fa3ed9f41ec7ac0c716c4e60080697bbb04ea81b",
+        "size": 77684300,
+        "url": "https://downloads.caterm.com/si/releases/0.1.34/mac/x86_64/SI-0.1.34-x86_64.dmg"
+      },
+      "SI-0.1.34-x86_64.dmg.sha256": {
+        "sha256": "e643f7f4f3fe1c1f39896ad64fc9dc9bfd1a445820ec75df7d0cc0a0163e912c",
+        "size": 87,
+        "url": "https://downloads.caterm.com/si/releases/0.1.34/mac/x86_64/SI-0.1.34-x86_64.dmg.sha256"
+      },
+      "SI-0.1.34-source.tar.gz": {
+        "sha256": "64347b5d8808e5dc67f12d7f59555f3b5599aaee373c5078f4b6b480c55f54e6",
+        "size": 76501646,
+        "url": "https://downloads.caterm.com/si/releases/0.1.34/mac/x86_64/SI-0.1.34-source.tar.gz"
+      }
+    }
+  }
+}
