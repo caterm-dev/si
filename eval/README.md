@@ -1,5 +1,9 @@
 # SI conversion evaluation
 
+The [SI Input Quality Benchmark](quality/README.md) replays these sources
+through live decoding, window selection and commits. Its [baseline](quality/baseline.md)
+uses a separate protocol from the component evaluations below.
+
 | Task | Dataset | Unit under test |
 | --- | --- | --- |
 | Recall | [1,020 queries](recall/test.jsonl) | Full Rust decoding before model or window filtering |

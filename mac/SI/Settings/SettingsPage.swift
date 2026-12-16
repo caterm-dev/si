@@ -2,6 +2,8 @@ import Foundation
 
 @MainActor
 enum SettingsPage: Hashable {
+    case quickCommands
+    case wordEditing
     case typing
     case phrases
     case learning
@@ -13,13 +15,15 @@ enum SettingsPage: Hashable {
 
     static let groups: [(title: String, pages: [Self])] = [
         ("General Settings", [.interface, .punctuation]),
-        ("Input", [.typing]),
+        ("Input", [.typing, .wordEditing, .quickCommands]),
         ("Personal Data", [.phrases, .learning, .appLearning]),
         ("System", [.permissions, .about])
     ]
 
     var title: String {
         switch self {
+        case .quickCommands: "Quick Commands"
+        case .wordEditing: "Word Editing"
         case .typing: "Typing"
         case .phrases: "Personal Phrases"
         case .learning: "Personal Learning"
@@ -40,6 +44,8 @@ enum SettingsPage: Hashable {
 
     var icon: String {
         switch self {
+        case .quickCommands: "terminal"
+        case .wordEditing: "text.cursor"
         case .typing: "keyboard"
         case .phrases: "text.badge.plus"
         case .learning: "sparkles"
@@ -60,6 +66,10 @@ enum SettingsPage: Hashable {
 
     private var searchKeys: [String] {
         switch self {
+        case .quickCommands:
+            QuickCommand.allCases.map(\.rawValue) + ["Insert the current local time (HH:mm:ss).", "Random password",
+                "Password letters", "Include digits", "Include special symbols", "Tab"]
+        case .wordEditing: ["Edit words with Tab", "Tab", "Shift-Tab"]
         case .typing:
             ["AI ranking",
              "Punctuation during composition",

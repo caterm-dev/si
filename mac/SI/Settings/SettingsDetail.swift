@@ -9,6 +9,10 @@ struct SettingsDetail: View {
 
     var body: some View {
         switch page {
+        case .quickCommands:
+            QuickCommandsSettingsPage(settings: settings)
+        case .wordEditing:
+            WordEditingSettingsPage(settings: settings)
         case .typing:
             TypingSettingsPage(settings: settings)
         case .phrases:

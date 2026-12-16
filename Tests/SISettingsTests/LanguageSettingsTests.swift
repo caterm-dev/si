@@ -5,6 +5,20 @@ import SICore
 
 @MainActor
 struct LanguageSettingsTests {
+    @Test func tabEditingDefaultsOnAndPersistsWithoutChangingPunctuation() throws {
+        let name = "SI.WordEditingTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = LanguageSettings(defaults: defaults)
+        #expect(settings.wordEditingEnabled)
+        settings.punctuationBehavior = .asTyped
+        let generation = settings.configurationGeneration
+        settings.wordEditingEnabled = false
+        #expect(settings.configurationGeneration == generation + 1)
+        let restored = LanguageSettings(defaults: defaults)
+        #expect(!restored.wordEditingEnabled && restored.punctuationBehavior == .asTyped)
+    }
+
     @Test func modelPreparationStartsExplicitlyAndFollowsOnlyRankingSettings() throws {
         let name = "SI.ModelPreparationTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

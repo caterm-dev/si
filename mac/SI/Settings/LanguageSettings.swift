@@ -12,6 +12,8 @@ final class LanguageSettings {
     })
     static let punctuationKey = "typing.punctuationBehavior"
     static let punctuationConfigurationKey = "typing.punctuationConfiguration.v1"
+    static let quickCommandsKey = "typing.quickCommands.v1"
+    static let wordEditingKey = "typing.tabWordEditing"
     static let pinyinCorrectionKey = "typing.pinyinCorrection"
     // Preserve saved on/off choices from the former Local model ranking label.
     static let localModelRankingKey = "typing.localModelRanking"
@@ -98,6 +100,23 @@ final class LanguageSettings {
         directInputShortcutGeneration &+= 1
     }
 
+    var quickCommands: QuickCommandConfiguration {
+        didSet {
+            guard quickCommands != oldValue else { return }
+            if let data = try? JSONEncoder().encode(quickCommands) {
+                defaults.set(data, forKey: Self.quickCommandsKey)
+            }
+            configurationGeneration &+= 1
+        }
+    }
+
+    var wordEditingEnabled: Bool {
+        didSet {
+            defaults.set(wordEditingEnabled, forKey: Self.wordEditingKey)
+            if oldValue != wordEditingEnabled { configurationGeneration &+= 1 }
+        }
+    }
+
     var pinyinCorrectionEnabled: Bool {
         didSet {
             defaults.set(pinyinCorrectionEnabled ? 1 : 0, forKey: Self.pinyinCorrectionKey)
@@ -145,6 +164,9 @@ final class LanguageSettings {
 
     init(defaults: UserDefaults = .standard, prepareRankingModel: @escaping (Bool) -> Void = { _ in }) {
         self.defaults = defaults
+        quickCommands = defaults.data(forKey: Self.quickCommandsKey)
+            .flatMap { try? JSONDecoder().decode(QuickCommandConfiguration.self, from: $0) }
+            ?? QuickCommandConfiguration()
         punctuationConfiguration = defaults.data(forKey: Self.punctuationConfigurationKey)
             .flatMap { try? JSONDecoder().decode(PunctuationConfiguration.self, from: $0) }
             ?? PunctuationConfiguration()
@@ -164,6 +186,7 @@ final class LanguageSettings {
             .filter { !$0.isEmpty })
         defaults.register(defaults: [
             Self.pinyinCorrectionKey: 1,
+            Self.wordEditingKey: true,
             Self.localModelRankingKey: true,
         ])
         for key in ["typing.aiComparison", "typing.aiContext", "typing.aiWeight",
@@ -172,6 +195,7 @@ final class LanguageSettings {
             defaults.removeObject(forKey: key)
         }
         // Both legacy enabled modes map to the single switch.
+        wordEditingEnabled = defaults.bool(forKey: Self.wordEditingKey)
         let savedCorrection = defaults.integer(forKey: Self.pinyinCorrectionKey)
         pinyinCorrectionEnabled = savedCorrection == 1 || savedCorrection == 2
         aiRankingEnabled = defaults.bool(forKey: Self.localModelRankingKey)

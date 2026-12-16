@@ -69,6 +69,8 @@ typedef struct SICandidateView {
     double context_adjustment;
     uint8_t language;
     bool completion;
+    const size_t *word_ends;
+    size_t word_end_count;
     const size_t *source_boundaries;
     size_t source_boundary_count;
     const SIConversionBoundary *confirmation_boundaries;

@@ -62,8 +62,14 @@ struct CandidateSelection {
         }
     }
 
-    mutating func update(_ candidates: [InputCandidate]) {
+    mutating func update(_ candidates: [InputCandidate], quickCommand: QuickCommand? = nil) {
         self.candidates = CandidateShortlist.candidates(from: candidates)
+        // Prefer an existing whole match, falling back to the retained literal.
+        // Move only that row so the other choices keep their engine order.
+        if let quickCommand, let index = self.candidates.firstIndex(where: quickCommand.matches), index > 0 {
+            let match = self.candidates.remove(at: index)
+            self.candidates.insert(match, at: 0)
+        }
         selectedIndex = 0
         firstVisibleRow = 0
         if self.candidates.isEmpty {

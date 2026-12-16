@@ -382,3 +382,34 @@
 "Candidate appearance preview" = "Candidate appearance preview";
 
 "To grant Accessibility permission, drag SI from the floating panel into the list in System Settings." = "To grant Accessibility permission, drag SI from the floating panel into the list in System Settings.";
+
+"Edit words with Tab" = "Edit words with Tab";
+"Tab and Shift-Tab move between words in Chinese sentences before punctuation rules apply. Shift-Left and Shift-Right resize by syllable. Choose a replacement by number and press Space to commit. While the candidate window is visible, Tab stays in SI even if word editing is off or unavailable." = "Tab and Shift-Tab move between words in Chinese sentences before punctuation rules apply. Shift-Left and Shift-Right resize by syllable. Choose a replacement by number and press Space to commit. While the candidate window is visible, Tab stays in SI even if word editing is off or unavailable.";
+
+"Word Editing" = "Word Editing";
+
+// Quick commands
+"Quick Commands" = "Quick Commands";
+"Enable quick commands" = "Enable quick commands";
+"An exact command appears first. With it highlighted, press Tab to preview the result on a second row. Press Tab again or click the result to insert. Escape dismisses the preview." = "An exact command appears first. With it highlighted, press Tab to preview the result on a second row. Press Tab again or click the result to insert. Escape dismisses the preview.";
+"uuid" = "uuid";
+"date" = "date";
+"time" = "time";
+"pwd" = "pwd";
+"Generate a UUID." = "Generate a UUID.";
+"Insert the local date, optionally with the time." = "Insert the local date, optionally with the time.";
+"Insert the current local time (HH:mm:ss)." = "Insert the current local time (HH:mm:ss).";
+"Date format" = "Date format";
+"Generate a random password locally. Generated values are never saved by quick commands." = "Generate a random password locally. Generated values are never saved by quick commands.";
+"Password length: %ld" = "Password length: %ld";
+"Press Tab to insert" = "Press Tab to insert";
+"Random password" = "Random password";
+"Password letters" = "Password letters";
+"Uppercase and lowercase" = "Uppercase and lowercase";
+"Lowercase only" = "Lowercase only";
+"Uppercase only" = "Uppercase only";
+"Include digits" = "Include digits";
+"Include special symbols" = "Include special symbols";
+"The first character is always a letter. Each enabled character type appears at least once." = "The first character is always a letter. Each enabled character type appears at least once.";
+
+"Word confirmed. Press Space to insert the sentence." = "Word confirmed. Press Space to insert the sentence.";

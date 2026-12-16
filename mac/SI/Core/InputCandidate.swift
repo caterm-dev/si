@@ -16,6 +16,7 @@ public struct InputCandidate: Identifiable, Equatable, Sendable {
     public private(set) var isRememberedChoice = false
     /// Lexical score before learning and the consumed-input coverage reward.
     public var inputScore: Double { rankingScore }
+    private(set) var wordEnds: [Int] = []
     private var displaySourceBoundaries: [Int] = []
     /// Runtime provenance for generated Chinese sentence alternatives.
     private(set) var isChineseSentence = false
@@ -42,8 +43,7 @@ public struct InputCandidate: Identifiable, Equatable, Sendable {
     /// Exact source-character cuts for displaying Chinese syllables and English words.
     /// This is presentation metadata, independent of commit alignment evidence.
     public var sourceSegmentBoundaries: [Int] {
-        var result = displaySourceBoundaries
-        return Array(Set(result)).sorted()
+        Array(Set(displaySourceBoundaries)).sorted()
     }
 
     // Language is part of identity: matching text from two languages remains visible.
@@ -114,9 +114,10 @@ public struct InputCandidate: Identifiable, Equatable, Sendable {
         return result
     }
 
-    func withDisplaySourceBoundaries(_ boundaries: [Int]) -> Self {
+    func withDisplaySourceBoundaries(_ boundaries: [Int], wordEnds: [Int] = []) -> Self {
         var result = self
         result.displaySourceBoundaries = boundaries
+        result.wordEnds = wordEnds
         return result
     }
 
@@ -124,6 +125,8 @@ public struct InputCandidate: Identifiable, Equatable, Sendable {
         var left = self
         var right = other
         // Transient decoder evidence does not change the committed value.
+        left.wordEnds = []
+        right.wordEnds = []
         left.displaySourceBoundaries = []
         right.displaySourceBoundaries = []
         left.isChineseSentence = false

@@ -329,10 +329,11 @@ Complete results precede partial results, and partial results use the
 consumed span when comparing their scores.
 
 The Rust presentation policy shortlists candidates without checking system font
-coverage or reserving statistical leaders. Constructed results qualify only in
-the original first four ranked positions, regardless of output length. Whole
-sentences, multiword prefixes, corrections and dictionary completions use the same
-head, including completions from one dictionary entry. The macOS layout measures
+coverage or reserving statistical leaders. Constructed sentences, multiword prefixes,
+corrections and completions qualify only in the original first four ranked
+positions, regardless of output length. Lower-ranked whole results do not fill
+spare slots, including for long compositions.
+The macOS layout measures
 actual button widths and fits fewer choices per page when the remaining screen
 width is insufficient. Off-page choices remain selectable by paging or expansion.
 No character-count, score-gap, relative-frequency or completion-stem display

@@ -1,0 +1,25 @@
+{"id":"sentence-joined","category":"terminal-retention","input":"zhaojichujuzi","references":["找几处句子"]}
+{"id":"sentence-separated","category":"terminal-retention","input":"zhao'ji'chu'ju'zi","references":["找几处句子"]}
+{"id":"abbr-hello","category":"initials","input":"nh","references":["你好"]}
+{"id":"abbr-know","category":"initials","input":"wzd","references":["我知道"]}
+{"id":"abbr-thanks","category":"initials","input":"xx","references":["谢谢"]}
+{"id":"abbr-meeting","category":"initials","input":"mtkh","references":["明天开会"]}
+{"id":"abbr-see","category":"initials","input":"mtj","references":["明天见"]}
+{"id":"typo-missing-i","category":"typos","input":"wobuzhdao","references":["我不知道"]}
+{"id":"typo-extra","category":"typos","input":"nihaoo","references":["你好"]}
+{"id":"typo-letter","category":"typos","input":"jintiantianqihenhaq","references":["今天天气很好"]}
+{"id":"typo-drop","category":"typos","input":"mingtianjin","references":["明天见"]}
+{"id":"typo-order","category":"typos","input":"xiexei","references":["谢谢"]}
+{"id":"name-poet","category":"rare-and-names","input":"libai","context":"唐代诗人","references":["李白"]}
+{"id":"name-author","category":"rare-and-names","input":"luxun","context":"《呐喊》的作者是","references":["鲁迅"]}
+{"id":"name-scientist","category":"rare-and-names","input":"tuyouyou","references":["屠呦呦"]}
+{"id":"rare-material","category":"rare-and-names","input":"fuyou","references":["蜉蝣"]}
+{"id":"rare-shape","category":"rare-and-names","input":"juju","references":["踽踽"]}
+{"id":"conflict-an-en","category":"conflicts","input":"an","context":"Please send me ","references":["an"],"reference_language":"en"}
+{"id":"conflict-an-zh","category":"conflicts","input":"an","context":"请","references":["按"]}
+{"id":"conflict-can-zh","category":"conflicts","input":"can","context":"一日三","references":["餐"]}
+{"id":"conflict-you-zh","category":"conflicts","input":"you","context":"这里还","references":["有"]}
+{"id":"dev-commit","category":"programming","input":"gitcommit","references":["git commit"],"reference_language":"en"}
+{"id":"dev-merge","category":"programming","input":"hebingfenzhi","references":["合并分支"]}
+{"id":"dev-rollback","category":"programming","input":"huigundaima","references":["回滚代码"]}
+{"id":"dev-debug","category":"programming","input":"tiaoshijiekou","references":["调试接口"]}

@@ -130,6 +130,8 @@ pub struct Candidate {
     pub completion: bool,
     /// Lexical units in the strongest derivation, with direct-word evidence retained.
     pub lexical_tokens: usize,
+    /// Cumulative syllable counts per word for exact, one-Han-per-syllable Chinese paths.
+    pub word_ends: Vec<usize>,
     /// Syllable and word boundaries in original UTF-8 bytes.
     pub source_boundaries: Vec<usize>,
     /// Aligned source and output boundaries from leading exact Chinese words.
@@ -569,6 +571,7 @@ impl<'a> CandidateEngine<'a> {
             reranking_bonus: 0.0,
             completion: false,
             lexical_tokens: 0,
+            word_ends: Vec::new(),
             source_boundaries: Vec::new(),
             confirmation_boundaries: Vec::new(),
             personal: false,

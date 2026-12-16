@@ -729,6 +729,7 @@ impl Node {
                 reranking_bonus: 0.0,
                 completion: false,
                 lexical_tokens: tokens.len(),
+                word_ends: Vec::new(),
                 source_boundaries,
                 confirmation_boundaries,
                 personal: false,

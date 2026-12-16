@@ -10,6 +10,38 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private var session = InputSession(engine: CandidateEngine(usesCoverageAdjustedOrder: false), candidateGeneration: .deferred)
     private let candidateWorker = CandidateGenerationWorker()
     private weak var candidateClient: (any IMKTextInput)?
+    private var quickCommand: (command: QuickCommand, result: String, generation: UInt64)?
+
+    private var commandCandidate: InputCandidate? {
+        session.wordEditing == nil ? currentCandidate : nil
+    }
+
+    private var selectedCommand: QuickCommand? {
+        TabAction.command(for: commandCandidate, input: session.buffer, commands: LanguageSettings.shared.quickCommands)
+    }
+
+    private func dismissQuickCommand() {
+        quickCommand = nil
+        candidatePanel.list.showQuickCommand(nil)
+    }
+
+    private func commitQuickCommand(to client: any IMKTextInput) {
+        guard let preview = quickCommand, candidatePanel.ownsPresentation,
+              (candidateClient as AnyObject?) === (client as AnyObject),
+              configureSession(for: client), quickCommand != nil,
+              !IsSecureEventInputEnabled(), selectedCommand == preview.command,
+              LanguageSettings.shared.configurationGeneration == preview.generation else {
+            dismissQuickCommand()
+            return
+        }
+        dismissQuickCommand()
+        candidateWorker.cancel()
+        session.reset()
+        session.breakContext()
+        // This is a local command result, not a lexical confirmation or learning event.
+        insert(preview.result, into: client)
+    }
+
     private var selection = CandidateSelection()
     private var markedTextState = MarkedTextState()
     private var chinesePunctuation = ChinesePunctuation()
@@ -34,8 +66,19 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
 
     private lazy var candidatePanel: CandidatePanel = {
         let panel = CandidatePanel()
+        panel.list.onQuickCommand = { [weak self] in
+            guard let self, let client = self.client() else { return }
+            self.commitQuickCommand(to: client)
+        }
+        panel.editor.onChoice = { [weak self] revision, index in
+            self?.editFromMouse(revision) { $0.choose(index) }
+        }
+        panel.editor.onBlock = { [weak self] revision, block in
+            self?.editFromMouse(revision) { $0.select(block) }
+        }
         panel.onLosePresentation = { [weak self] in
             guard let self else { return }
+            self.dismissQuickCommand()
             self.presentationRevision &+= 1
             self.markedTextState.resetCandidateStart()
             self.session.setPrecedingText(nil)
@@ -44,6 +87,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         }
         panel.onInterfaceLanguageChange = { [weak self] in
             guard let self, !self.candidatePanel.list.isUpdatingCandidates else { return }
+            if self.session.wordEditing != nil { self.renderWords(); return }
             // Refresh presentation only; language changes must not read the host,
             // regenerate candidates or move selection.
             self.candidatePanel.render(selection: self.selection)
@@ -51,6 +95,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         panel.onCandidateAppearanceChange = { [weak self] in
             guard let self, !self.candidatePanel.list.isUpdatingCandidates,
                   let anchor = self.markedTextState.candidateStart else { return }
+            if self.session.wordEditing != nil { self.renderWords(); return }
             // Refit the existing results without conversion or another host read.
             self.candidatePanel.fit(selection: &self.selection, at: anchor)
         }
@@ -64,12 +109,15 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             guard !self.candidatePanel.list.isUpdatingCandidates,
                   self.session.pendingCandidateRequest == nil || self.session.hasCandidatePreview,
                   let candidate = self.session.candidates.first(where: { $0.id == id }) else { return }
+            self.session.endWordEditing()
+            self.candidatePanel.endEditingWords()
             self.commitCandidate(candidate, to: client)
         }
         panel.list.onToggleExpansion = { [weak self] in
-            guard let self, self.candidatePanel.ownsPresentation,
+            guard let self, self.candidatePanel.ownsPresentation, self.session.wordEditing == nil,
                   let client = self.client() else { return }
             guard self.configureSession(for: client) else { return }
+            self.dismissQuickCommand()
             self.setCandidateListExpanded(!self.selection.isExpanded, to: client)
         }
         return panel
@@ -84,6 +132,17 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     }
 
     private func handleOnMain(_ event: NSEvent!, client sender: Any!) -> Bool {
+        // Remember ownership before conversion or host callbacks can dismiss the card.
+        // A failed editing/confirmation attempt must not turn this Tab into host navigation.
+        let ownsTab = event.map { candidatePanel.ownsTab($0) } == true
+            && (candidateClient as AnyObject?) === (sender as AnyObject?)
+            && !IsSecureEventInputEnabled()
+            && !ControlInputFocus.shared.usesDirectInput(in: applicationID)
+        let handled = processOnMain(event, client: sender)
+        return handled || (ownsTab && !ControlInputFocus.shared.usesDirectInput(in: applicationID))
+    }
+
+    private func processOnMain(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let event, let client = sender as? any IMKTextInput else {
             modifierTap = ModifierTap()
             return false
@@ -132,6 +191,16 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             if isLearningReturn { recordReturnFieldLearning(from: client, keyGeneration: keyGeneration) }
             return false
         }
+
+        if let handled = handleTab(event, client: client) { return handled }
+        if quickCommand != nil {
+            dismissQuickCommand()
+            refreshCandidatePanel(to: client)
+            if event.keyCode == 53 { return true }
+        }
+
+        session.cancelPendingWordTab()
+        if session.wordEditing != nil, handleWordKey(event, client: client) { return true }
 
         if !session.buffer.isEmpty,
            CandidateSelection.action(keyCode: event.keyCode, characters: event.characters) != nil {
@@ -229,6 +298,125 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         return false
     }
 
+    /// Quick commands, word editing and visible-window consumption share this entry.
+    /// Returning nil leaves non-Tab events and hidden-window boundary handling alone.
+    private func handleTab(_ event: NSEvent, client: any IMKTextInput) -> Bool? {
+        let settings = LanguageSettings.shared
+        func resolveTab() -> TabAction? {
+            TabAction.resolve(event, input: session.buffer, candidate: commandCandidate,
+                commands: settings.quickCommands, hasCommandPreview: quickCommand != nil,
+                wordEditingEnabled: settings.wordEditingEnabled,
+                candidatesVisible: candidatePanel.ownsPresentation && candidatePanel.isVisible,
+                secureInput: IsSecureEventInputEnabled())
+        }
+        guard var action = resolveTab() else { return nil }
+        // A provisional literal can give way to a different highlighted candidate.
+        if case .previewCommand = action, session.pendingCandidateRequest != nil {
+            guard resolveCandidateAction(for: client) else { return true }
+            action = resolveTab() ?? .holdCandidates
+        }
+        switch action {
+        case .previewCommand(let command):
+            // A pending word query must never reopen its bubble over a command preview.
+            session.endWordEditing()
+            candidatePanel.endEditingWords()
+            selection.setExpanded(false)
+            let result = settings.quickCommands.generate(command)
+            quickCommand = (command, result, settings.configurationGeneration)
+            candidatePanel.list.showQuickCommand(result)
+            refreshCandidatePanel(to: client)
+        case .commitCommand:
+            session.endWordEditing()
+            candidatePanel.endEditingWords()
+            commitQuickCommand(to: client)
+        case .editWord(let backwards):
+            dismissQuickCommand()
+            _ = session.handleWordTab(candidate: currentCandidate, backwards: backwards)
+            if session.wordEditing != nil { presentWords(to: client) }
+            else {
+                refreshCandidatePanel(to: client)
+                scheduleCandidateGeneration(for: client)
+            }
+        case .holdCandidates:
+            if quickCommand != nil {
+                dismissQuickCommand()
+                refreshCandidatePanel(to: client)
+            }
+        case .ignoreRepeat:
+            break
+        }
+        return true
+    }
+
+    private func editFromMouse(_ revision: UUID, change: (inout WordEditing) -> Void) {
+        guard candidatePanel.ownsPresentation, candidatePanel.editing, let client = client(),
+              (candidateClient as AnyObject?) === (client as AnyObject), configureSession(for: client),
+              session.wordEditing?.revision == revision, !IsSecureEventInputEnabled() else { return }
+        session.changeWord(change)
+        presentWords(to: client)
+    }
+
+    private func handleWordKey(_ event: NSEvent, client: any IMKTextInput) -> Bool {
+        let shift = event.modifierFlags.contains(.shift)
+        switch event.keyCode {
+        case 123 where shift, 124 where shift:
+            session.changeWord { $0.resize(by: event.keyCode == 123 ? -1 : 1) }
+        case 49:
+            acceptCandidate(currentCandidate, to: client)
+            return true
+        case 53:
+            session.endWordEditing()
+            candidatePanel.endEditingWords()
+            refreshCandidatePanel(to: client)
+            return true
+        default:
+            guard let action = CandidateSelection.action(keyCode: event.keyCode, characters: event.characters,
+                                                        isExpanded: true) else {
+                session.endWordEditing()
+                candidatePanel.endEditingWords()
+                refreshCandidatePanel(to: client)
+                return false
+            }
+            // Like whole-input confirmation, an immediate digit must target the latest query.
+            if let request = session.wordRequest {
+                guard session.acceptWords(request.generate()) else { return true }
+                renderWords()
+            }
+            let size = candidatePanel.editor.pageSize
+            session.changeWord { edit in
+                switch action {
+                case .choose(let number):
+                    if number <= size { edit.choose(edit.selected / size * size + number - 1) }
+                case .navigate(.column(let delta)): edit.navigate(by: delta)
+                case .navigate(.row(let delta)), .navigate(.page(let delta)): edit.navigate(by: delta * size)
+                case .expand: break
+                }
+            }
+        }
+        presentWords(to: client)
+        return true
+    }
+
+    private func renderWords() {
+        guard let edit = session.wordEditing, let anchor = markedTextState.candidateStart else { return }
+        candidatePanel.showWords(edit, anchor: anchor, clientLevel: candidatePanel.level.rawValue)
+    }
+
+    private func presentWords(to client: any IMKTextInput) {
+        if markedTextState.candidateStart == nil {
+            positionCandidatePanel(for: client, revision: presentationRevision, placementRevision: candidatePlacementRevision)
+        } else { renderWords() }
+        guard let request = session.wordRequest else { return }
+        candidateWorker.submit(request) { [weak self, weak client] result in
+            guard let self, let client, self.session.wordRequest?.id == request.id,
+                  (self.client() as AnyObject?) === (client as AnyObject), self.candidatePanel.ownsPresentation,
+                  (self.candidateClient as AnyObject?) === (client as AnyObject),
+                  self.configureSession(for: client) else { return }
+            if self.session.acceptWords(result) { self.renderWords() }
+            else if self.session.wordEditing == nil { self.update(client) }
+        }
+    }
+
     @discardableResult
     private func toggleEnglishMode(for client: any IMKTextInput) -> Bool {
         guard !IsSecureEventInputEnabled(), let identifier = client.bundleIdentifier(), !identifier.isEmpty,
@@ -254,6 +442,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let generation = keyEventGeneration
         let configuration = LanguageSettings.shared.configurationGeneration
         let point = event.window?.convertPoint(toScreen: event.locationInWindow) ?? event.locationInWindow
+        if candidatePanel.editing && (candidatePanel.frame.contains(point) || candidatePanel.editor.frame.contains(point)) {
+            return
+        }
         var inside = ObjCBool(false)
         let index = client.characterIndex(for: point, tracking: Int(kIMKNearestBoundaryMode), inMarkedRange: &inside)
         guard index != NSNotFound, index >= 0, !inside.boolValue,
@@ -379,6 +570,11 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             },
             text: { client.attributedSubstring(from: $0)?.string })
         guard isCurrent() else { return }
+        if let (commit, choices) = session.commitWords() {
+            let spacing = CandidateSpacing(commit: commit, before: boundary)
+            apply(commit, prefix: spacing.prefix, wordChoices: choices, to: client)
+            return
+        }
         let commit = session.commitResult(candidate, reason: selection.confirmationReason(for: candidate))
         let spacing = CandidateSpacing(commit: commit, before: boundary)
         apply(commit, prefix: spacing.prefix, to: client)
@@ -400,6 +596,12 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let memory = appSettings.snapshot(sentenceModel: model)
         let languages = LanguageSettings.shared
         let secureInput = IsSecureEventInputEnabled()
+        if let preview = quickCommand,
+           secureInput || preview.command != selectedCommand
+            || preview.generation != languages.configurationGeneration
+            || (candidateClient as AnyObject?) !== ((eventClient ?? client()) as AnyObject?) {
+            dismissQuickCommand()
+        }
         if secureInput { session.setPrecedingText(nil) }
         session.configure(languages: languages.enabledLanguages,
                           learning: memory.learning,
@@ -411,11 +613,14 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                           punctuationCandidatesEnabled: false,
                           pinyinCorrectionMode: languages.pinyinCorrectionEnabled && !secureInput ? .conservative : .off,
                           rerankingEnabled: languages.aiRankingEnabled && !secureInput)
+        if secureInput || !languages.wordEditingEnabled { session.endWordEditing() }
+        if session.wordEditing == nil { candidatePanel.endEditingWords() }
         session.resumeCandidateGeneration()
         return true
     }
 
     private func stopConversionForDirectInput(in client: any IMKTextInput) {
+        dismissQuickCommand()
         chinesePunctuation = ChinesePunctuation()
         candidateWorker.cancel()
         presentationRevision &+= 1
@@ -541,6 +746,10 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         if let anchor {
             let clientLevel = Int(client.windowLevel())
             guard isCurrent() else { return }
+            if let edit = session.wordEditing {
+                candidatePanel.showWords(edit, anchor: anchor, clientLevel: clientLevel)
+                return
+            }
             candidatePanel.fit(selection: &selection, at: anchor)
             candidatePanel.show(at: anchor, clientLevel: clientLevel)
         } else {
@@ -560,11 +769,14 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     nonisolated override func activateServer(_ sender: Any!) {
         super.activateServer(sender)
         MainActor.assumeIsolated {
+            dismissQuickCommand()
             modifierTap = ModifierTap()
             modifierTapClient = nil
             if let client = client() { AppLearningContext.shared.update(client) }
             presentationRevision &+= 1
             candidateWorker.cancel()
+            session.endWordEditing()
+            candidatePanel.endEditingWords()
 
             markedTextState.reset()
             session.setPrecedingText(nil)
@@ -578,6 +790,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     nonisolated override func deactivateServer(_ sender: Any!) {
         commitComposition(sender)
         MainActor.assumeIsolated {
+            dismissQuickCommand()
             modifierTap = ModifierTap()
             modifierTapClient = nil
             AppLearningContext.shared.clear(client())
@@ -651,7 +864,8 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         }
         scheduleCandidateGeneration(for: client)
 
-        selection.update(session.candidates)
+        let command = IsSecureEventInputEnabled() ? nil : LanguageSettings.shared.quickCommands.command(for: session.buffer)
+        selection.update(session.candidates, quickCommand: command)
         explicitlyNavigated = false
         let marked = markedTextState.presentation(buffer: session.buffer, cursor: session.cursor,
             candidates: session.candidates,
@@ -669,13 +883,19 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         // A nested key, commit or focus callback supersedes this host update.
         guard revision == presentationRevision, candidatePanel.ownsPresentation else { return }
         guard revision == presentationRevision else { return }
-        selection.update(session.candidates)
+        selection.update(session.candidates, quickCommand: command)
+        if let preview = quickCommand, selectedCommand != preview.command { dismissQuickCommand() }
         if session.buffer.isEmpty {
             markedTextState.reset()
             candidatePanel.orderOut(nil)
         } else {
+            if let edit = session.wordEditing,
+               let index = selection.candidates.firstIndex(where: { $0.id == edit.candidateID }) {
+                selection.move(by: index - selection.selectedIndex)
+            }
             refreshCandidatePanel(to: client)
             guard revision == presentationRevision, candidatePanel.ownsPresentation else { return }
+            if session.wordEditing != nil { presentWords(to: client) }
         }
     }
 
@@ -694,6 +914,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     }
 
     private func scheduleCandidateGeneration(for client: any IMKTextInput) {
+        guard session.wordEditing == nil else { return }
         guard let request = session.pendingCandidateRequest else { candidateWorker.cancel(); return }
         candidateWorker.submit(request) { [weak self, weak client] result in
             guard let self, let client, self.candidatePanel.ownsPresentation,
@@ -727,6 +948,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
 
     @discardableResult
     private func insert(_ text: String, into client: any IMKTextInput, continuingComposition: Bool = false) -> Bool {
+        dismissQuickCommand()
         presentationRevision &+= 1
         let revision = presentationRevision
         let keepsStart = continuingComposition && (candidateClient as AnyObject?) === (client as AnyObject)
@@ -741,7 +963,8 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         return true
     }
 
-    private func apply(_ commit: InputCommit, prefix: String = "", suffix: String = "", to client: any IMKTextInput) {
+    private func apply(_ commit: InputCommit, prefix: String = "", suffix: String = "",
+                       wordChoices: [InputCommit] = [], to client: any IMKTextInput) {
         let app = applicationID
         let memory = ApplicationMemorySettings.shared
         let generation = memory.generation
@@ -764,6 +987,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
            generation == memory.generation, memory.usesVocabulary {
             let combined = session.recordSuccessfulCommit(commit)
             memory.recordVocabulary(commit)
+            for choice in wordChoices { memory.recordVocabulary(choice) }
             if let combined { memory.recordVocabulary(combined) }
             acceptedLearning = true
         }

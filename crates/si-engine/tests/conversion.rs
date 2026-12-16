@@ -142,6 +142,7 @@ fn configured_search_widths_include_sixty_four_path_completion_masks() -> io::Re
             &directory,
             &[
                 ("full_search_beam_width", &width_text),
+                ("full_search_terminal_width", &width_text),
                 ("preview_search_beam_width", &width_text),
                 ("correction_search_beam_width", &width_text),
             ],
@@ -1971,6 +1972,11 @@ fn explicit_pinyin_boundaries_and_umlaut_aliases_keep_exact_source_bytes() -> io
     let candidates = engine.candidates("xian", CHINESE);
     assert!(has(&candidates, "先", CandidateLanguage::Chinese, 4));
     assert!(has(&candidates, "西安", CandidateLanguage::Chinese, 4));
+    let input = "lü'se'ju";
+    let rows = engine.candidates(input, CHINESE);
+    let phrase = find(&rows, "绿色居", CandidateLanguage::Chinese, input.len());
+    assert_eq!(phrase.word_ends, [2, 3]);
+    assert_eq!(phrase.source_boundaries, [4, 7, 9]);
     let separated = engine.candidates("xi'an", CHINESE);
     assert!(has(&separated, "西安", CandidateLanguage::Chinese, 5));
     assert!(!has(&separated, "先", CandidateLanguage::Chinese, 5));
@@ -2545,13 +2551,54 @@ fn exact_pool_preserves_alias_offsets_disabled_languages_and_empty_input() -> io
 }
 
 #[test]
+fn terminal_capacity_recovers_whole_paths_without_expanding_prefixes() -> io::Result<()> {
+    let directory = Scratch::new()?;
+    let mut lexicon = Lexicon::new();
+    add(&mut lexicon, ZH, "shou", "手", 50);
+    for (index, text) in ["机", "记", "迹", "集"].iter().enumerate() {
+        add(&mut lexicon, ZH, "ji", text, 20 - index as u64);
+    }
+    add(&mut lexicon, ZH, "hao", "好", 50);
+    let resources = directory.resources(&mut lexicon, None)?;
+    let config = engine_config(
+        &directory,
+        &[
+            ("preview_search_beam_width", "2"),
+            ("full_search_beam_width", "2"),
+            ("full_search_terminal_width", "4"),
+        ],
+    )?;
+    let engine = CandidateEngine::new_with_config(&resources, None, config);
+    let spelling = "shouji";
+    let full = engine.candidates(spelling, CHINESE);
+    let preview = engine.preview(spelling, CHINESE);
+    assert!(has(
+        &full,
+        "手集",
+        CandidateLanguage::Chinese,
+        spelling.len()
+    ));
+    assert!(!has(
+        &preview,
+        "手集",
+        CandidateLanguage::Chinese,
+        spelling.len()
+    ));
+    assert_eq!(full[0].text, preview[0].text);
+    let extended = engine.candidates("shoujihao", CHINESE);
+    assert!(!has(&extended, "手集好", CandidateLanguage::Chinese, 9));
+    assert_literal(extended.last().unwrap(), "shoujihao");
+    Ok(())
+}
+
+#[test]
 fn gram_scores_select_a_rare_path_before_the_terminal_limit() -> io::Result<()> {
     let directory = Scratch::new()?;
     let mut lexicon = Lexicon::new();
     let pick_up = add(&mut lexicon, ZH, "shou'shi", "收拾", 100);
     add(&mut lexicon, ZH, "shou'shi", "首饰", 200);
     let luggage = add(&mut lexicon, ZH, "xing'li", "行李", 1);
-    for index in 0..40 {
+    for index in 0..64 {
         add(&mut lexicon, ZH, "xing'li", &format!("行李{index:02}"), 4);
     }
     let mut grams = GramBuilder::new();
@@ -2584,7 +2631,7 @@ fn gram_scores_select_a_rare_path_before_the_terminal_limit() -> io::Result<()> 
                 && candidate.consumed_bytes == 6
                 && !candidate.completion)
             .count(),
-        41
+        65
     );
     Ok(())
 }
@@ -2979,13 +3026,16 @@ fn terminal_completion_keeps_base_and_user_gram_winners() -> io::Result<()> {
     let user = user_dir.resources(&mut user_lexicon, Some(user_grams))?;
     let user_without_grams = EngineResources::open(&user_dir.path("base.silex"), None)?;
 
+    // Force competition with the 26 more frequent completions.
+    let config = engine_config(&base_dir, &[("full_search_terminal_width", "24")])?;
     assert!(!has(
-        &CandidateEngine::new(&base, Some(&user_without_grams)).candidates("gos", ENGLISH),
+        &CandidateEngine::new_with_config(&base, Some(&user_without_grams), config)
+            .candidates("gos", ENGLISH),
         "go swift",
         CandidateLanguage::English,
         3
     ));
-    let engine = CandidateEngine::new(&base, Some(&user));
+    let engine = CandidateEngine::new_with_config(&base, Some(&user), config);
     for preview in [false, true] {
         let rows = engine.convert(
             "gos",

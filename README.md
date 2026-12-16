@@ -229,7 +229,7 @@ again. Cancellation and context removal release the session's cache. Cache state
 is neither logged nor saved. The CLI also reuses a request-local cache across
 input lines. This does not cache final candidates or local-model predictions.
 
-The Rust engine owns final candidate merging, ordering and window shortlisting; Swift owns window layout and client-local selection. The window uses one 27-choice ordinary shortlist, including the exact original input, and additionally retains every generated exact Chinese dictionary character. Spelling corrections, constructed sentences, multiword fragments and dictionary completions qualify through the original first four ranked choices, regardless of output length; statistical leaders have no reserved slots. At most nine exact word choices (including exact prefixes and personal phrases) are retained in engine order, independently of Chinese dictionary characters and punctuation. Completions count as constructed results even when they come from a single dictionary entry. Chinese, English and mixed hypotheses share the same four-choice eligibility without language reservations. Candidates are shortlisted without checking system font coverage; rare characters remain pageable. All retained nonliteral choices keep engine order, without language reservations, and the exact original input stays last. Prefix choices consume only their exact source spelling. For example, choosing `比如` from `biruzhege` leaves `zhege` editable. With `sheguofennudehai`, generated character choices remain pageable, allowing `涉` → `过` → `愤怒` → `的` → `海` to be selected individually. Tooltips and accessibility descriptions retain the exact consumed spelling. Return commits exact remaining spelling. Live host compatibility remains unverified.
+The Rust engine owns final candidate merging, ordering and window shortlisting; Swift owns window layout and client-local selection. The window uses one 27-choice ordinary shortlist, including the exact original input, and additionally retains every generated exact Chinese dictionary character. Constructed sentences, multiword prefixes, corrections and completions qualify only within the original first four ranked positions, regardless of output length. Lower-ranked sentences do not fill spare slots. The window retains up to nine exact words including prefixes and personal phrases. Candidates are shortlisted without checking system font coverage; rare characters remain pageable. The engine keeps retained choices in rank order without language reservations and places the original input last. The macOS window moves an exact enabled [quick command](#quick-commands) to the front. Prefix choices consume only their exact source spelling. For example, choosing `比如` from `biruzhege` leaves `zhege` editable. With `sheguofennudehai`, generated character choices remain pageable, allowing `涉` → `过` → `愤怒` → `的` → `海` to be selected individually. Tooltips and accessibility descriptions retain the exact consumed spelling. Return commits exact remaining spelling. Live host compatibility remains unverified.
 
 The macOS window measures candidate buttons against the available screen width.
 It reduces each page from six choices down to one before truncating an oversized
@@ -609,7 +609,29 @@ keeps its original spelling.
 | Delete / Forward Delete | Remove the previous/next composition character at the caret |
 | Escape | Cancel the composition |
 | Punctuation / symbols | Stay editable in the composition by default; optional punctuation confirmation is configurable |
-| Tab | Apply the configured composition-boundary behavior |
+| Tab / Shift-Tab | Tab previews a highlighted [quick command](#quick-commands). For an editable Chinese candidate, Tab starts at the first word and Shift-Tab at the last. Visible SI candidates always consume Tab. |
+
+**Input → Word Editing → Edit words with Tab** is on by default. For example, type
+`anzhaozhegeshixianba`. With the segmentation `按照 | 这个 | 视线 | 吧`,
+press Shift-Tab twice to edit `shi xian`. The small candidate bubble follows
+the selected word above the original candidate window, moving below when space is limited.
+The original candidate rows and numbers stay visible. Local replacements update
+the selected sentence in place, and the bubble uses the configured candidate font and colors.
+Tab and Shift-Tab cycle through words. Click a word or use Shift-Left/Right
+to shrink/extend the selection by one syllable. Left/Right move through choices
+and Up/Down change pages. A number or click replaces the selection and advances,
+stopping at the last word. Every selection, including the unchanged first choice,
+marks that word as confirmed. A checkmark beside the bubble reading acknowledges
+confirmation of the current word, and confirmed words stay underlined in the
+sentence. Choosing the last word leaves the sentence editable. Space inserts the edited sentence once. Escape
+discards edits and restores ordinary candidates. Typing or deleting resumes
+spelling edits. Return and shortcuts preserve the original input.
+Only full, exact Chinese paths with one Han character per syllable support
+editing. While SI candidates are visible, Tab and Shift-Tab always stay in SI,
+including when word editing is disabled or the candidate cannot be edited. A pending
+conversion opens the editor when its current result arrives. An unsupported candidate
+leaves the composition unchanged. With no candidate window, the configured boundary
+behavior applies. Empty composition and direct input use the host's Tab.
 | A shortcut | Commit original spelling and pass the event through |
 
 Space, number and mouse confirmation insert one leading space when submitted text
@@ -637,7 +659,7 @@ The candidate window uses a slim neutral strip. The selected candidate has a sol
 
 Open **General Settings → Punctuation** to choose the default Chinese or English punctuation style and override individual keys. Initially the default style is English, with Chinese overrides for comma and period: `, .` → `， 。`; all other symbols stay English, including `/`. Each supported key can follow the default or explicitly use English/Chinese output. Chinese mappings are `, . / ; : ! ? ( ) [ ]` → `， 。 、 ； ： ！ ？ （ ） 【 】`; Chinese single/double quotes alternate opening/closing marks independently for the current input client. **Restore Default Punctuation** restores Chinese comma/period and English elsewhere. Changes apply immediately and persist across launches. Outside composition each mapped key inserts one mark without candidates or a space. English mode, secure input and Command/Control/Option shortcuts bypass conversion; unmapped symbols pass through. There is no **Show punctuation candidates** switch. Standalone marks do not train vocabulary/context.
 
-**Typing → Punctuation during composition** defaults to **Smart Punctuation**. Common confirming punctuation converts a whole Chinese candidate and uses the configured punctuation style once; existing English, mixed-ending, prefix, correction and personal-code safeguards remain. ASCII period `.` and non-confirming symbols remain editable in composition, so `example.com`, `user@example.com` and `foo/bar` can continue without confirming a candidate. Apostrophes retain their Pinyin boundary meaning. **Keep Composing** and **Confirm Candidate** remain available, and saved explicit choices are preserved. Keep Composing retains punctuation in the marked spelling, including `nihao,world`; Tab commits literal spelling and passes through. Return and shortcuts preserve the exact spelling under every policy. Space/numbers/mouse still confirm candidates, Escape cancels, and digits remain candidate shortcuts. No English/Chinese punctuation variants are generated by the app. Delimiter confirmations do not train learning. Native host routing and VoiceOver verification remain pending.
+**Typing → Punctuation during composition** defaults to **Smart Punctuation**. Common confirming punctuation converts a whole Chinese candidate and uses the configured punctuation style once; existing English, mixed-ending, prefix, correction and personal-code safeguards remain. ASCII period `.` and non-confirming symbols remain editable in composition, so `example.com`, `user@example.com` and `foo/bar` can continue without confirming a candidate. Apostrophes retain their Pinyin boundary meaning. **Keep Composing** and **Confirm Candidate** remain available, and saved explicit choices are preserved. Keep Composing retains punctuation in the marked spelling, including `nihao,world`; when the candidate window is hidden and no quick command applies, Tab commits literal spelling and passes through. Return and shortcuts preserve the exact spelling under every policy. Space/numbers/mouse still confirm candidates, Escape cancels, and digits remain candidate shortcuts. No English/Chinese punctuation variants are generated by the app. Delimiter confirmations do not train learning. Native host routing and VoiceOver verification remain pending.
 
 While composing, SI can keep symbols such as `-`, `_`, `.`, `@`, `/` and `+`
 between Chinese or English words without inserting spaces next to the symbols.
@@ -786,6 +808,12 @@ the counts already in the snapshot. Higher orders start accumulating when
 enabled. Base word rewards use only trigrams and bigrams; user-model scoring
 can use its higher saved orders. The CLI uses bundled
 settings when `--config` is omitted.
+
+Full conversion keeps 24 paths per intermediate beam and up to 48 at the
+end of the spelling. The `full_search_terminal_width` setting controls this
+last step. Older explicit search sections inherit their own
+`full_search_beam_width` at the end. Preview keeps six paths per beam.
+The input window still limits constructed results to the first four ranks.
 
 Each conversion key has a description and allowed numeric range beside it in
 `si.conf`. Explicit settings are validated before loading conversion resources;
@@ -1136,6 +1164,14 @@ Later exports use a fresh number so you can keep earlier edits. These
 count and share thresholds can still admit common fragments, so corpus
 coverage and word quality require separate evaluation.
 
+## SI Input Quality Benchmark
+
+Run `./scripts/input-quality.sh` on macOS with the paired app snapshots to
+compare full bilingual conversion, candidate window ranks, simulated selections
+and warm latency against the [baseline](eval/quality/baseline.md). Use
+`./scripts/input-quality.sh --watch` during engine work for automatic local
+comparisons. See the [protocol and report paths](eval/quality/README.md).
+
 ## Model training experiments
 
 The [conversion evals](eval/README.md) include 1,020 authored decoder recall
@@ -1166,6 +1202,30 @@ A small [contextual smoke fixture](llm/pinyin_to_text/README.md#contextual-pinyi
 The static website supports English and Simplified Chinese, with dedicated Privacy and Terms pages and a scripted input demonstration at the top of the homepage. Play or pause the examples, or select a scene to inspect the candidates at your own pace. The demo starts paused for reduced motion.
 
 The site explains offline typing, optional local learning and manual update checks. The download section offers separate Apple Silicon (arm64) and Intel (x86_64) images from the published R2 channels, each with its matching checksum and source archive. Each page opening fetches the latest versions directly from those channels; a saved release remains available without JavaScript or when the check fails. Build it with `node scripts/build-website.mjs`; see [website development and GitHub Pages deployment](docs/WEBSITE.md) for preview, localization, download updates, and custom-domain setup.
+
+## Quick commands
+
+Type exactly `uuid`, `date`, `time` or `pwd`. When the command is enabled, its spelling
+appears first and starts highlighted. Press Tab to preview a generated value on
+a second row. Press Tab again or click that value to insert it without an automatic
+space. `time` shows local time in 24-hour format (`HH:mm:ss`, for example
+`14:05:09`). Insertion keeps the time shown in the preview. `date` uses the
+configured local date format. `pwd` generates a local random password (20 characters
+by default). Escape closes the preview and keeps
+the spelling editable. Return still commits the original spelling. Other edits
+close the preview. Settings → Quick Commands provides overall/per-command
+switches, three date formats and a password length of 8–64. Password options select
+mixed/lowercase/uppercase letters and independently include digits and special
+symbols (`!@#$%^&*_-+=`). The first character is always a letter, and every enabled
+character type appears at least once. Existing saved lengths and command settings
+are preserved when these options are added. If you highlight a different candidate,
+Tab edits that candidate when possible and otherwise keeps the candidate window open.
+During word editing, Tab moves to the next word. Shift-Tab
+only navigates words backwards and never confirms a command. Holding Tab cannot
+confirm or regenerate the preview. Disabled or nonmatching commands fall back to
+word editing. A visible candidate window keeps Tab inside SI even when neither
+feature can act. Generated values stay transient and do not
+create candidate-confirmation learning records. Host behavior remains unverified.
 
 ## Contributing
 

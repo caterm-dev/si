@@ -34,7 +34,28 @@ struct WindowRankingRegressionTests {
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SI_TEST_ENGINE_RESOURCE_DIRECTORY"] != nil))
-    func fourSentenceChoicesRemainWhileTypingAndDeletingTheReportedTail() throws {
+    func longSentenceWindowKeepsOnlyFourRankedConstructedChoices() throws {
+        for spelling in ["wobuzhidaoshibushi", "wobuzhidaonishibushi", "chufangdeshuilongtouyoudishuile"] {
+            var session = InputSession()
+            session.append(spelling)
+            var selection = CandidateSelection()
+            selection.update(session.candidates)
+            let constructed = selection.candidates.filter { !$0.isLiteral && $0.lexicalTokenCount != 1 }
+            #expect(constructed.count <= 4)
+            #expect(selection.candidates.prefix(4).map(\.id) == session.candidates.prefix(4).map(\.id))
+            #expect(selection.candidates.last?.text == spelling)
+            if let prefix = selection.candidates.first(where: \.isLexicalPrefix) {
+                let index = try #require(selection.candidates.firstIndex(of: prefix))
+                selection.move(by: index)
+                let selected = try #require(selection.candidate(number: index % selection.visiblePageSize + 1))
+                let result = session.commitResult(selected, reason: selection.confirmationReason(for: selected))
+                #expect(result.text == prefix.text && !session.buffer.isEmpty)
+            }
+        }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SI_TEST_ENGINE_RESOURCE_DIRECTORY"] != nil))
+    func leadingSentenceChoicesRemainWhileTypingAndDeletingTheReportedTail() throws {
         for reranking in [false, true] {
             var session = InputSession(engine: CandidateEngine(usesCoverageAdjustedOrder: false))
             session.configure(languages: Set(InputLanguage.allCases), applicationMemory: try Self.memory(reranking: reranking),
@@ -43,11 +64,11 @@ struct WindowRankingRegressionTests {
             var selection = CandidateSelection()
             session.append("wobuzhidaonishibushi")
             selection.update(session.candidates)
-            #expect(selection.candidates.filter { !$0.isLiteral && !$0.isPartial }.count == 4)
+            #expect(selection.candidates.prefix(4).map(\.id) == session.candidates.prefix(4).map(\.id))
             for suffix in ["yige", "xiao", "de", "x"] {
                 session.append(suffix)
                 selection.update(session.candidates)
-                #expect(selection.candidates.filter { !$0.isLiteral && !$0.isPartial }.count == 4)
+                #expect(selection.candidates.prefix(4).map(\.id) == session.candidates.prefix(4).map(\.id))
                 #expect(selection.candidates.last?.text == session.buffer)
             }
             #expect(session.candidates.filter { !$0.isLiteral && !$0.isPartial }.count > 3)
@@ -59,7 +80,7 @@ struct WindowRankingRegressionTests {
             for edit in ["delete", "xi", "delete", "delete"] {
                 if edit == "delete" { session.deleteBackward() } else { session.append(edit) }
                 selection.update(session.candidates)
-                #expect(selection.candidates.filter { !$0.isLiteral && !$0.isPartial }.count == 4)
+                #expect(selection.candidates.prefix(4).map(\.id) == session.candidates.prefix(4).map(\.id))
                 #expect(selection.candidates.last?.text == session.buffer)
             }
         }

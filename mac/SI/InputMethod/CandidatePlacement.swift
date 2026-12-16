@@ -53,3 +53,14 @@ enum CandidatePlacement {
         return CGRect(x: x, y: y, width: size.width, height: size.height)
     }
 }
+
+extension CandidatePlacement {
+    static func wordBubble(size: CGSize, card: CGRect, center: CGFloat, visible: CGRect) -> CGRect {
+        let width = min(size.width, visible.width)
+        let x = min(max(visible.minX, center - width / 2), visible.maxX - width)
+        let above = card.maxY + lineGap
+        let below = card.minY - lineGap - size.height
+        let y = above + size.height <= visible.maxY ? above : max(visible.minY, below)
+        return CGRect(x: x, y: y, width: width, height: size.height)
+    }
+}

@@ -88,14 +88,22 @@ pub(super) fn run(
         return Vec::new();
     }
     let has_user = scoring.has_user();
+    let beam_width = if preview {
+        config.candidate_search.preview_search_beam_width
+    } else {
+        config.candidate_search.full_search_beam_width
+    };
     let mut search = Search {
         config,
         input,
         limit,
-        beam_width: if preview {
-            config.candidate_search.preview_search_beam_width
+        beam_width,
+        // Only complete, full-search paths can use the larger terminal
+        // budget. They never fan out into subsequent positions.
+        terminal_width: if !preview && limit == input.len() {
+            config.candidate_search.full_search_terminal_width
         } else {
-            config.candidate_search.full_search_beam_width
+            beam_width
         },
         scoring,
         lattice: (0..=limit).map(|_| Frontier::default()).collect(),
@@ -357,6 +365,7 @@ struct Search<'input, 'model, 'data, 'preferences> {
     input: &'input Input<'input>,
     limit: usize,
     beam_width: usize,
+    terminal_width: usize,
     scoring: ScoreSession<'model, 'data>,
     lattice: Vec<Frontier>,
     results: Results,
@@ -623,6 +632,11 @@ impl Search<'_, '_, '_, '_> {
                 reranking_bonus: 0.0,
                 completion: edge.missing != 0,
                 lexical_tokens: 1,
+                word_ends: if details.aligned && edge.end == self.input.len() {
+                    vec![details.cuts.len()]
+                } else {
+                    Vec::new()
+                },
                 source_boundaries: details.cuts.clone(),
                 confirmation_boundaries: details.confirmation.clone().unwrap_or_default(),
                 personal,
@@ -754,12 +768,14 @@ impl Search<'_, '_, '_, '_> {
                     }
                     seen.push(path.output.as_str());
                 }
-                let (source_boundaries, confirmation_boundaries) = path.trace.boundaries(
-                    !path.confirmation_ambiguous
-                        && !path.personal
-                        && !path.has_literal()
-                        && !path.corrected,
-                );
+                let (source_boundaries, confirmation_boundaries, word_ends) =
+                    path.trace.boundaries(
+                        !path.confirmation_ambiguous
+                            && !path.personal
+                            && !path.has_literal()
+                            && !path.corrected,
+                        end == self.input.len() && mask == Language::Chinese.mask(),
+                    );
                 self.results.insert(
                     Candidate {
                         text: path.output.clone(),
@@ -770,6 +786,7 @@ impl Search<'_, '_, '_, '_> {
                         reranking_bonus: 0.0,
                         completion: path.completion,
                         lexical_tokens: path.lexical_tokens,
+                        word_ends,
                         source_boundaries,
                         confirmation_boundaries,
                         personal: path.personal,
@@ -858,7 +875,7 @@ impl Search<'_, '_, '_, '_> {
         for (destination, (lane, beam)) in
             terminal.beams().take(ORDINARY_FRONTIER_BEAMS).enumerate()
         {
-            if beam.paths.len() == self.beam_width {
+            if beam.paths.len() == self.terminal_width {
                 let last = beam.paths.last().expect("full beam has a last path");
                 minimum_adjusted[destination] =
                     lane.score(last.score + last.context_adjustment, last.search_adjustment);
@@ -990,6 +1007,11 @@ impl Search<'_, '_, '_, '_> {
         let language = edge.word.language;
         let surface = render(edge, self.input.source_span(start, edge.end));
         let terminal = edge.end == self.limit;
+        let ordinary_width = if terminal {
+            self.terminal_width
+        } else {
+            self.beam_width
+        };
         let details = std::cell::OnceCell::new();
         let symbols_were_typed = std::cell::OnceCell::new();
         let word_score = WordScore::new(edge.word);
@@ -1130,7 +1152,7 @@ impl Search<'_, '_, '_, '_> {
                                 bonus,
                             ),
                             lane,
-                            self.beam_width,
+                            ordinary_width,
                             false,
                         )
                 {
@@ -1240,7 +1262,7 @@ impl Search<'_, '_, '_, '_> {
                         self.config.candidate_search.correction_search_beam_width,
                     )
                 } else {
-                    (frontier.beam(lane, mask, private), self.beam_width)
+                    (frontier.beam(lane, mask, private), ordinary_width)
                 };
                 if !has_path_preferences
                     && !target.could_enter(
@@ -1570,6 +1592,7 @@ impl Path {
 }
 
 struct EdgeDetails {
+    aligned: bool,
     cuts: Vec<usize>,
     confirmation: Option<Vec<ConversionBoundary>>,
     correction_kind: Option<CorrectionKind>,
@@ -1578,6 +1601,7 @@ struct EdgeDetails {
 impl EdgeDetails {
     fn new(edge: Match<'_>, input: &Input<'_>, start: usize) -> Self {
         let cuts = edge.cuts(start, input);
+        let mut aligned = false;
         let confirmation = if edge.word.language == Language::Chinese
             && !edge.is_abbreviated()
             && edge.correction_cost == 0.0
@@ -1586,6 +1610,7 @@ impl EdgeDetails {
         {
             let output = edge.word.text;
             if output.chars().count() == cuts.len() && output.chars().all(han::is_han) {
+                aligned = true;
                 Some(
                     cuts.iter()
                         .copied()
@@ -1611,6 +1636,7 @@ impl EdgeDetails {
             None
         };
         Self {
+            aligned,
             cuts,
             confirmation,
             correction_kind: edge.correction_kind,
@@ -1664,7 +1690,11 @@ impl Trace {
         output.push_str(&original[start..]);
     }
 
-    fn boundaries(&self, include_confirmation: bool) -> (Vec<usize>, Vec<ConversionBoundary>) {
+    fn boundaries(
+        &self,
+        include_confirmation: bool,
+        editable: bool,
+    ) -> (Vec<usize>, Vec<ConversionBoundary>, Vec<usize>) {
         let mut nodes = Vec::new();
         let mut current = Some(self);
         while let Some(node) = current {
@@ -1674,8 +1704,13 @@ impl Trace {
         let mut cuts = Vec::new();
         let mut confirmation = Vec::new();
         let mut leading = include_confirmation;
+        let aligned = editable && nodes.iter().all(|node| node.details.aligned);
+        let mut word_ends = Vec::new();
         for node in nodes.into_iter().rev() {
             cuts.extend(&node.details.cuts);
+            if aligned {
+                word_ends.push(cuts.len());
+            }
             if let Some(aligned) = node.details.confirmation.as_ref().filter(|_| leading) {
                 confirmation.extend(aligned.iter().take(8 - confirmation.len()).map(|boundary| {
                     ConversionBoundary {
@@ -1687,7 +1722,7 @@ impl Trace {
                 leading = false;
             }
         }
-        (cuts, confirmation)
+        (cuts, confirmation, word_ends)
     }
 }
 
@@ -1728,7 +1763,8 @@ impl Beam {
                 && !current.confirmation_ambiguous
                 && !Arc::ptr_eq(&path.trace, &current.trace)
                 && (path.confirmation_ambiguous
-                    || path.trace.boundaries(true).1 != current.trace.boundaries(true).1)
+                    || path.trace.boundaries(true, false).1
+                        != current.trace.boundaries(true, false).1)
             {
                 current.confirmation_ambiguous = true;
             }

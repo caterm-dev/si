@@ -71,6 +71,7 @@ settings_group!(PinyinCorrectionConfig, "pinyin_correction", {
 
 settings_group!(CandidateSearchConfig, "candidate_search", {
     full_search_beam_width: usize = (1, 64),
+    full_search_terminal_width: usize = (1, 64),
     preview_search_beam_width: usize = (1, 64),
     correction_search_beam_width: usize = (1, 64),
     completion_missing_letter_limit: usize = (0, 32),
@@ -132,6 +133,16 @@ impl EngineConfig {
     }
     fn parse(path: &Path, text: &str, defaults: Option<Self>) -> io::Result<Self> {
         let mut sections = sections(path, text)?;
+        // Older explicit search sections used one width for all positions.
+        if defaults.is_some()
+            && let Some(section) = sections.get_mut("candidate_search")
+            && let Some(&width) = section.values.get("full_search_beam_width")
+        {
+            section
+                .values
+                .entry("full_search_terminal_width")
+                .or_insert(width);
+        }
         // Existing supplied ranking sections inherit the new English-only cap.
         if defaults.is_some()
             && let Some(section) = sections.get_mut("local_model_ranking")
@@ -338,6 +349,15 @@ mod tests {
     use super::EngineConfig;
     use std::path::Path;
     const BUNDLED: &str = include_str!("../../../../config/si.conf");
+    #[test]
+    fn older_search_sections_use_their_explicit_width_at_the_terminal() {
+        let old =
+            change("full_search_beam_width", "13").replace("full_search_terminal_width = 48", "");
+        let settings = parse(&old).unwrap().candidate_search;
+        assert_eq!(settings.full_search_beam_width, 13);
+        assert_eq!(settings.full_search_terminal_width, 13);
+    }
+
     #[test]
     fn older_ranking_sections_inherit_the_english_cap_and_accept_overrides() {
         let old = BUNDLED.replace("model_english_score_gap_limit_bits = 4", "");
@@ -626,6 +646,7 @@ mod tests {
                 "33",
                 false,
             ),
+            ("full_search_terminal_width", "1", "64", "0", "65", true),
             ("full_search_beam_width", "1", "64", "0", "65", true),
             ("preview_search_beam_width", "1", "64", "0", "65", true),
             ("correction_search_beam_width", "1", "64", "0", "65", true),

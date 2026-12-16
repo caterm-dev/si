@@ -55,6 +55,90 @@ public struct InputSession: Sendable {
         let candidate: CandidateContext
         let committedAt: Date
     }
+    private struct PendingWordTab: Sendable {
+        let requestID: UUID
+        let candidateID: String?
+        let backwards: Bool
+        var steps = 0
+    }
+    private var pendingWordTab: PendingWordTab?
+    private(set) var wordEditing: WordEditing?
+    private(set) var wordRequest: CandidateRequest?
+
+    /// Called only after the controller's settings, modifier and secure/direct-input guards.
+    /// Every Tab during a nonempty composition is consumed, even without an editable path.
+    mutating func handleWordTab(candidate: InputCandidate?, backwards: Bool) -> Bool {
+        guard !buffer.isEmpty else { return false }
+        if wordEditing != nil {
+            changeWord { $0.move(backwards: backwards) }
+        } else if let request = pendingCandidateRequest {
+            if pendingWordTab?.requestID == request.id {
+                pendingWordTab?.steps += backwards ? -1 : 1
+            } else {
+                pendingWordTab = PendingWordTab(requestID: request.id,
+                    candidateID: hasCandidatePreview && candidate?.isLiteral == false ? candidate?.id : nil, backwards: backwards)
+            }
+        } else if let candidate {
+            _ = beginWordEditing(candidate, backwards: backwards)
+        }
+        return true
+    }
+
+    /// Other composition actions cancel an unfulfilled Tab, so a late result cannot
+    /// enter editing after navigation, confirmation or Escape.
+    mutating func cancelPendingWordTab() { pendingWordTab = nil }
+
+    mutating func beginWordEditing(_ row: InputCandidate, backwards: Bool) -> Bool {
+        guard pendingCandidateRequest == nil, candidates.contains(row),
+              let edit = WordEditing(input: buffer, candidate: row, backwards: backwards) else { return false }
+        wordEditing = edit
+        requestWords()
+        return true
+    }
+
+    mutating func changeWord(_ change: (inout WordEditing) -> Void) {
+        guard var edit = wordEditing else { return }
+        let old = edit.revision
+        change(&edit)
+        wordEditing = edit
+        if edit.revision != old { requestWords() }
+    }
+
+    private mutating func requestWords() {
+        wordRequest?.cancel()
+        guard let edit = wordEditing else { return }
+        var local = engine
+        local.pinyinCorrectionMode = .off
+        local.rerankingEnabled = false
+        wordRequest = CandidateRequest(work: CandidateWork(cache: CandidateGenerationCache()),
+            input: edit.spelling, languages: languages, engine: local, learning: learning, dictionary: dictionary,
+            now: .now, context: nil, precedingText: nil, precedingTextCache: nil, applicationMemory: applicationMemory)
+    }
+
+    @discardableResult
+    mutating func acceptWords(_ result: CandidateResult) -> Bool {
+        guard wordRequest?.id == result.requestID, wordRequest?.isCancelled == false,
+              !result.isPreview, !result.isCancelled else { return false }
+        wordRequest = nil
+        wordEditing?.load(result.candidates)
+        return true
+    }
+
+    mutating func endWordEditing() {
+        cancelPendingWordTab()
+        wordRequest?.cancel()
+        wordRequest = nil
+        wordEditing = nil
+    }
+
+    mutating func commitWords() -> (InputCommit, [InputCommit])? {
+        guard let edit = wordEditing else { return nil }
+        let row = InputCandidate(text: edit.text, language: .simplifiedChinese, score: 0)
+        let commit = InputCommit(input: buffer, candidate: row, reason: .passthrough)
+        reset()
+        return (commit, edit.evidence)
+    }
+
     public private(set) var buffer = ""
     public private(set) var cursor = 0
     public var cursorUTF16Offset: Int { buffer.prefix(cursor).utf16.count }
@@ -209,6 +293,7 @@ public struct InputSession: Sendable {
     }
 
     public mutating func reset() {
+        endWordEditing()
         pendingCandidateRequest?.cancel()
         generationCache = nil
         compositionLearning = CompositionLearning()
@@ -233,6 +318,7 @@ public struct InputSession: Sendable {
     }
 
     public mutating func cancelCandidateGeneration() {
+        endWordEditing()
         pendingCandidateRequest?.cancel()
         generationCache = nil
     }
@@ -279,6 +365,7 @@ public struct InputSession: Sendable {
     }
 
     private mutating func refresh(now: Date = .now) {
+        endWordEditing()
         pendingCandidateRequest?.cancel()
         guard !buffer.isEmpty else {
             generationCache = nil
@@ -315,6 +402,16 @@ public struct InputSession: Sendable {
         hasCandidatePreview = result.isPreview
         if !result.isPreview {
             pendingCandidateRequest = nil
+            if let tab = pendingWordTab, tab.requestID == result.requestID {
+                pendingWordTab = nil
+                let row = tab.candidateID.flatMap { id in candidates.first { $0.id == id } }
+                    ?? (tab.candidateID == nil ? candidates.first : nil)
+                if let row, beginWordEditing(row, backwards: tab.backwards), let edit = wordEditing {
+                    let count = edit.blocks.count
+                    let steps = tab.steps % count
+                    for _ in 0..<abs(steps) { changeWord { $0.move(backwards: steps < 0) } }
+                }
+            }
         }
         return true
     }

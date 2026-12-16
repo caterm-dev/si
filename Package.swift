@@ -27,7 +27,7 @@ let package = Package(
                           "ApplicationManagementView.swift", "ApplicationManagementRow.swift", "ApplicationSearchField.swift",
                           "AppLearningDataView.swift", "AppLearningDataWindowController.swift",
                           "SettingsView.swift", "SettingsPage.swift", "SettingsSidebar.swift", "SettingsDetail.swift",
-                          "SettingsGroup.swift", "SettingsRow.swift", "TypingSettingsPage.swift", "AboutSettingsPage.swift",
+                          "QuickCommandsSettingsPage.swift", "WordEditingSettingsPage.swift", "SettingsGroup.swift", "SettingsRow.swift", "TypingSettingsPage.swift", "AboutSettingsPage.swift",
                           "UISettingsPage.swift", "CandidateAppearanceSettings.swift", "CandidateAppearancePreview.swift",
                           "PunctuationSettingsPage.swift",
                           "UserDictionarySection.swift", "UserDictionaryView.swift",

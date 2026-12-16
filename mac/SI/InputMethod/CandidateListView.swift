@@ -7,6 +7,23 @@ import SILocalization
 final class CandidateListView: NSView {
     private(set) var rows: [CandidateRowButton] = []
     private(set) var isUpdatingCandidates = false
+    let quickCommandButton = NSButton(title: "", target: nil, action: nil)
+    var onQuickCommand: (() -> Void)?
+    private(set) var quickCommandResult: String?
+    private var quickCommandHeight: CGFloat { quickCommandResult == nil ? 0 : rowHeight + 4 }
+
+    func showQuickCommand(_ result: String?) {
+        quickCommandResult = result
+        quickCommandButton.title = result.map { "⇥  " + $0 } ?? ""
+        quickCommandButton.setAccessibilityLabel(result)
+        quickCommandButton.setAccessibilityHelp(L10n.text("Press Tab to insert"))
+        quickCommandButton.isHidden = result == nil
+        quickCommandButton.font = style.font
+        quickCommandButton.contentTintColor = style.text
+        needsLayout = true
+        needsDisplay = true
+    }
+
     private var renderedRange = 0..<0
     private(set) var expandButton = NSButton(title: "", target: nil, action: nil)
     private(set) var isExpanded = false
@@ -31,12 +48,20 @@ final class CandidateListView: NSView {
         expandButton.target = self
         expandButton.action = #selector(toggleExpansion)
         addSubview(expandButton)
+        quickCommandButton.isBordered = false
+        quickCommandButton.alignment = .left
+        quickCommandButton.target = self
+        quickCommandButton.action = #selector(selectQuickCommand)
+        quickCommandButton.isHidden = true
+        addSubview(quickCommandButton)
     }
 
     required init?(coder: NSCoder) { nil }
 
     func applyStyle(_ style: CandidateStyle) {
         self.style = style
+        quickCommandButton.font = style.font
+        quickCommandButton.contentTintColor = style.text
         measurementRow.applyStyle(style)
         rows.forEach { $0.applyStyle(style) }
         expandButton.contentTintColor = style.secondaryText
@@ -109,7 +134,7 @@ final class CandidateListView: NSView {
         }
         expandButton.isHidden = rows.isEmpty
         expandButton.isEnabled = !rows.isEmpty
-        setAccessibilityChildren((rows as [NSView]) + [expandButton])
+        setAccessibilityChildren((rows as [NSView]) + [expandButton] + (quickCommandResult == nil ? [] : [quickCommandButton]))
         isUpdatingCandidates = false
         needsLayout = true
         needsDisplay = true
@@ -141,21 +166,24 @@ final class CandidateListView: NSView {
     }
 
     private var cardRadius: CGFloat {
-        isExpanded ? 12 : (rowHeight + 8) / 2
+        isExpanded || quickCommandResult != nil ? 12 : (rowHeight + 8) / 2
     }
 
     var preferredSize: NSSize {
         preferredSize(constrainedTo: .greatestFiniteMagnitude)
     }
 
-    var candidateContentWidth: CGFloat { naturalColumnWidths.reduce(0, +) + 38 }
+    var candidateContentWidth: CGFloat {
+        let commandWidth = quickCommandResult == nil ? 0 : quickCommandButton.intrinsicContentSize.width + 24
+        return max(naturalColumnWidths.reduce(0, +) + 38, commandWidth)
+    }
 
     func preferredSize(constrainedTo maximumWidth: CGFloat) -> NSSize {
         let naturalWidth = max(CandidatePlacement.minimumWidth, candidateContentWidth)
         let width = min(max(1, maximumWidth), naturalWidth)
         let lines = isExpanded ? max(1, (rows.count + columnsPerRow - 1) / columnsPerRow) : 1
         let contentHeight = CGFloat(lines) * (rowHeight + 4) + 4
-        return NSSize(width: width, height: contentHeight)
+        return NSSize(width: width, height: contentHeight + quickCommandHeight)
     }
 
     private var naturalColumnWidths: [CGFloat] {
@@ -203,11 +231,12 @@ final class CandidateListView: NSView {
             let available = max(0, bounds.width - 38)
             var x: CGFloat = 5
             for (row, width) in zip(rows, cellWidths(naturalColumnWidths, available: available)) {
-                row.frame = NSRect(x: x, y: (bounds.height - rowHeight) / 2,
+                row.frame = NSRect(x: x, y: quickCommandHeight + (bounds.height - quickCommandHeight - rowHeight) / 2,
                                    width: width, height: rowHeight)
                 x += width
             }
         }
+        quickCommandButton.frame = NSRect(x: 10, y: 4, width: max(0, bounds.width - 20), height: rowHeight)
         expandButton.frame = NSRect(x: bounds.width - 32, y: bounds.height - rowHeight - 4,
                                    width: 26, height: rowHeight)
     }
@@ -243,5 +272,6 @@ final class CandidateListView: NSView {
         guard !isUpdatingCandidates, sender.isEnabled, rows.contains(where: { $0 === sender }) else { return }
         onSelect?(sender.candidateID)
     }
+    @objc private func selectQuickCommand() { if quickCommandResult != nil { onQuickCommand?() } }
     @objc private func toggleExpansion() { if !isUpdatingCandidates, expandButton.isEnabled { onToggleExpansion?() } }
 }

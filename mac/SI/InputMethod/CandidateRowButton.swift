@@ -19,6 +19,72 @@ final class CandidateRowButton: NSButton {
     private var usesBadge = false
     private var hasSourceIndicator = false
     private var style = CandidateStyle()
+    private var wordEdit: WordEditing?
+    private var wordRects: [(Range<Int>, CGRect)] = []
+    var onWord: ((UUID, Range<Int>) -> Void)?
+
+    func endWordEditing() {
+        guard wordEdit != nil else { return }
+        wordEdit = nil
+        wordRects = []
+        onWord = nil
+        if let candidate = configuredCandidate { candidateLabel.stringValue = candidate.text }
+        updateColors()
+    }
+
+    /// The existing row keeps its number, identity and position. Only its text
+    /// receives a transient selection, using the same candidate font and palette.
+    func showWordEditing(_ edit: WordEditing) -> CGRect {
+        wordEdit = edit
+        candidateLabel.stringValue = edit.text
+        layoutSubtreeIfNeeded()
+        let font = style.font
+        func width(_ value: String) -> CGFloat { (value as NSString).size(withAttributes: [.font: font]).width }
+        let text = edit.text
+        let before = width(String(edit.characters.prefix(edit.range.lowerBound)))
+        let selectedWidth = width(String(edit.characters[edit.range]))
+        let available = max(1, candidateLabel.bounds.width - 4)
+        // Scroll the text inside this row when the active word would be truncated.
+        var first = 0
+        var offset: CGFloat = 0
+        while first < edit.range.lowerBound && before + selectedWidth - offset > available {
+            offset += width(String(edit.characters[first]))
+            first += 1
+        }
+        let shown = String(text.dropFirst(first))
+        let foreground = isCurrent ? style.selectionText : style.text
+        let attributed = NSMutableAttributedString(string: shown, attributes: [.font: font, .foregroundColor: foreground])
+        for block in edit.blocks where block.lowerBound >= first && edit.confirmed(block) {
+            let start = String(edit.characters[first..<block.lowerBound]).utf16.count
+            let count = String(edit.characters[block]).utf16.count
+            attributed.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: foreground],
+                                     range: NSRange(location: start, length: count))
+        }
+        let prefix = String(edit.characters[first..<edit.range.lowerBound])
+        let selected = String(edit.characters[edit.range])
+        attributed.addAttributes([.underlineStyle: NSUnderlineStyle.thick.rawValue,
+                                  .underlineColor: foreground,
+                                  .backgroundColor: foreground.withAlphaComponent(0.18)],
+                                 range: NSRange(location: prefix.utf16.count, length: selected.utf16.count))
+        candidateLabel.attributedStringValue = attributed
+        wordRects = edit.blocks.filter { $0.lowerBound >= first }.map { block in
+            let left = width(String(edit.characters[first..<block.lowerBound]))
+            return (block, CGRect(x: candidateLabel.frame.minX + 2 + left, y: candidateLabel.frame.minY,
+                                  width: width(String(edit.characters[block])), height: candidateLabel.frame.height))
+        }
+        return CGRect(x: candidateLabel.frame.minX + 2 + before - offset, y: candidateLabel.frame.minY,
+                      width: min(selectedWidth, available), height: candidateLabel.frame.height)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if let edit = wordEdit {
+            let point = convert(event.locationInWindow, from: nil)
+            if let block = wordRects.first(where: { $0.1.contains(point) })?.0 { onWord?(edit.revision, block) }
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
 
     override var acceptsFirstResponder: Bool { false }
 
@@ -49,6 +115,7 @@ final class CandidateRowButton: NSButton {
 
     func configure(candidate: InputCandidate, number: Int, selected: Bool, compact: Bool = false,
                    keyboardRow: Bool = true, bundle: Bundle = L10n.interfaceBundle) {
+        endWordEditing()
         if let previous = configuredCandidate, previous == candidate,
            configuredBundleURL == bundle.bundleURL,
            previous.text.utf8.elementsEqual(candidate.text.utf8),
@@ -144,6 +211,11 @@ final class CandidateRowButton: NSButton {
     }
 
     var preferredWidth: CGFloat {
+        if wordEdit != nil, let candidate = configuredCandidate {
+            let textWidth = (candidate.text as NSString).size(withAttributes: [.font: style.font]).width
+            let detailWidth = detailLabel.isHidden ? 0 : min(90, detailLabel.intrinsicContentSize.width + 8) + 10
+            return 40 + textWidth + detailWidth + (hasSourceIndicator ? 16 : 0)
+        }
         if usesBadge, !detailLabel.isHidden {
             return 39 + candidateLabel.intrinsicContentSize.width + punctuationBadgeWidth
         }

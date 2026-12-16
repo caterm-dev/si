@@ -360,6 +360,22 @@ checks exact-key validation after bounded replacement. Repeat the synthetic
 host checks above after an explicitly requested build/install; cached engine
 parity alone does not establish InputMethodKit compatibility.
 
+### SI Input Quality Benchmark
+
+Run `./scripts/input-quality.sh` with the paired app resources. Inspect
+`.build/quality/latest.md` for gains and losses against the
+[baseline](../eval/quality/baseline.md). Use `./scripts/input-quality.sh --watch`
+for local reruns. Run `python3 -m unittest discover -s Tests/RankingEvalTests`
+to check the frozen query identity, denominators and paired changes.
+The [protocol](../eval/quality/README.md) covers full search and simulated
+prefix commits. Continue to check live host behavior separately.
+
+Compare engine recall and Top-4 independently. A result that reappears
+outside the first four still needs ranking work. Check incomplete spellings
+separately because the benchmark references are complete outputs. Run
+`cargo test --locked -p si-engine --test conversion terminal` for final
+capacity, prefix independence and completion coverage.
+
 ### Known Rust recall misses
 
 These authored examples are absent from the engine's whole-input results.
@@ -907,6 +923,61 @@ reported failures; the storage test process also terminated with an array-bounds
 trap (signal 5). The marked-text suites passed within that run. No installation,
 live host typing, keyboard, VoiceOver or appearance check was performed.
 
+## Tab word editing
+
+Run `./scripts/test.sh --filter 'WordEditingTests|WordBubbleTests|LanguageSettingsTests'`.
+In TextEdit and a browser field, type `anzhaozhegeshixianba` and repeat with
+explicit apostrophes. Check Tab from the start and Shift-Tab from the end,
+wraparound and rapid reversal. Press Tab immediately after typing, before final
+results arrive, and repeat with Shift-Tab and several rapid Tabs. With word editing
+enabled, test a single word, an English candidate and unknown spelling too. None
+should commit spelling or move host focus on Tab. With conversion pending, type
+another letter or press Escape after Tab and verify no delayed editor appears.
+Disable word editing with candidates visible and verify Tab stays in SI without
+committing. Hide the panel and verify normal boundary/host behavior returns. Empty
+composition, secure/direct input and Command/Control/Option shortcuts retain their
+normal routing. Select `shi xian`, shrink and expand by one
+syllable with Shift-Left/Right, and choose a different word by number or mouse.
+Repeat with `wobuzhidao` and a nonfirst main candidate. In the bubble for
+`zhi dao`, click its first `知道` choice and repeat using digit 1. Verify the
+reading gains a checkmark, the main selection and all candidate rows stay intact,
+and no whole-candidate 1 action or host insertion occurs. Select a different local
+word too. With Personal Learning enabled, unchanged confirmations add no correction
+evidence. The acknowledgement survives the local candidate refresh.
+Verify the rest stays intact, the last word never auto-commits and Space inserts
+once. Check Escape, exact Return, deletion, shortcuts, focus change, secure and
+direct input, disabling the option and switching to a single word or English.
+Verify all original candidate rows and numbers remain visible after Tab.
+Check the independent Input → Word Editing page and its persisted toggle.
+Check matching fonts and selected-text colors in the bubble and original list.
+Check the bubble above and below, near the Dock and screen edges, on another
+display, under Reduce Motion, with custom fonts/colors, VoiceOver and both
+appearances. Confirm it never takes focus or restores stale choices. With
+Personal Learning enabled only final explicit replacements should train.
+Native host and accessibility checks remain pending.
+
+On December 16, 2026, the retained-list UI revision passed focused word editing,
+AppKit bubble ownership/placement/animation, custom font/selected-text colors,
+settings and localization tests, plus the unsigned Debug build. Synthetic AppKit
+renders were visually inspected with the original rows and numbers retained.
+The complete Swift run still reported App Learning data/settings and existing
+vocabulary/ranking failures, including an App Learning array bounds crash.
+Installed host routing and VoiceOver remain unverified.
+
+The subsequent visible-window Tab fix passed the pending/final conversion, repeated
+Tab, cancellation and unsupported-candidate session tests, the standalone AppKit
+visible/hidden/pending window routing test, and the unsigned Debug build. The
+full suite still reported the App Learning and vocabulary/ranking failures above.
+A later rebuild of tests was blocked by concurrent QuickCommandTests changes;
+the standalone window test was rerun from its already compiled test binary.
+Native host routing remains unverified.
+
+The sentence-final confirmation feedback change passed nine focused core,
+localization and AppKit tests, including clicking local choice 1 while main choice
+2 remains selected, stale-button rejection and neutral unchanged confirmation.
+The unsigned Debug build passed. The full suite retained App Learning and
+vocabulary/ranking failures. Installed host and VoiceOver checks remain pending.
+
 ## Configurable punctuation
 
 Run `./scripts/test.sh --filter 'PunctuationConfigurationTests|PunctuationSettingsTests|ChinesePunctuationTests|PunctuationCandidateTests|CompositionBoundaryTests|LanguageSettingsTests'`. Synthetic cases cover the Chinese comma/period defaults, global style and per-key overrides, removing overrides, reset, persistence/invalid data, direct mappings, independent alternating quotes and client-state reset; retired preference cleanup without changing saved composition policies or consent; and the retained library-only candidate API. Composition tests cover exact spelling, Pinyin separators, editable periods/domains/code and confirmation safeguards. These tests do not establish native event routing or host compatibility.
@@ -1229,16 +1300,21 @@ The full engine result remains available before window shortlisting.
 
 Presentation tests cover output-length-independent retention of the original
 four-choice constructed head across languages, prefixes, corrections and
-completions, preserved word/character/literal choices, unchanged full results and
-absence of promotion from below the original ranked head. No word-frequency or
+completions. Lower-ranked sentences must not use spare ordinary slots. Verify
+that words, characters and the literal remain selectable.
+No word-frequency or
 contextual-support eligibility metadata is used. `CandidateWidthTests` covers
 long English/mixed alternatives remaining selectable as screen width reduces the
 page size, including mouse/digit agreement and accessible full text.
 
 On an intentionally installed build, compare compact/expanded candidates in TextEdit
 and a browser using `iwanttocallyou`, `wobuzhidaonishibushi`, `heihe` and `lü'se'`.
-Verify long whole candidates in the original first four remain in the shortlist;
-`I want to call you` must remain selectable when generated within that head.
+With the paired resources, type `wobuzhidaoshibushi` and expand the window.
+Verify that no more than four constructed choices appear, with exact words
+and prefix choices after them. A long whole result below the first four
+must remain absent even when ordinary slots are unused. Check number/mouse
+confirmation, accessible labels and exact prefix consumption on a narrow
+display.
 Continue with longer spelling, move near the right screen edge and repeat on
 different display widths: fewer choices should fit each page, while paging and
 expansion retain the other choices. Type and delete `i` and `e` after
@@ -1668,3 +1744,67 @@ tradeoff, not a typing-speed improvement or a representative host latency claim.
 Raw inputs, outputs, harness source, counts and measurements remain local under
 `.build/current-memory-analysis/`. No private typing or personal profiles were
 used in the harness or added to diagnostics.
+
+## Quick command host checks
+
+In TextEdit and a second compatible host, type `uuid`, verify it is highlighted first
+and press Tab twice. Verify one ordinary
+candidate row plus a generated second row, identical preview/committed bytes, no
+automatic space and no literal Tab insertion. Repeat with `date`, `time` and `pwd`.
+For `time`, check local 24-hour `HH:mm:ss` with leading zeros. Wait a few seconds
+before confirming and verify the inserted time matches the preview. Disable
+`time` and confirm `date` still uses its configured format. Reverse the switches
+and verify `time` still works. For `pwd`, check lengths
+8/20/64, all letter-case choices, digits and symbols independently on/off; the
+first character must be a letter and each enabled type must occur at least once.
+Verify these settings survive reopening Settings and restarting SI. Click the generated row.
+Check Escape keeps the spelling, Return commits `uuid`, edits dismiss the result,
+held Tab does not confirm from key repeat, and disabled/unknown commands fall back
+to word editing or visible-window Tab consumption. Check Shift-Tab word editing, focus changes, direct/secure input, Settings
+changes while previewing, narrow screens, dark/light appearance, keyboard-only
+Settings and VoiceOver. No live host check is implied by automated coverage.
+
+December 16, 2026 quick-command implementation checks: the Debug universal app
+build passed, as did the new generator, settings persistence and second-row
+presentation tests and localization validation. The full Swift run was not green:
+Xianshi presentation order, Chinese/English/mixed vocabulary recall, App Learning
+settings and App Learning browser assertions failed. These were outside the
+quick-command changes and were not modified here. No install, live IMK host check
+or VoiceOver check was performed.
+
+Password-option follow-up: the focused quick-command/localization run passed,
+including all twelve letter-case/digit/symbol combinations at lengths 8, 20 and
+64, first-letter and required-type checks, settings persistence and old-field
+compatibility. The Debug universal build passed. The full Swift run still failed
+in vocabulary recall and App Learning settings/storage; the storage test process
+also terminated after an out-of-range assertion. Live Settings/VoiceOver and host
+checks were not performed for this follow-up.
+
+### Shared Tab dispatch
+
+Run `./scripts/test.sh --filter 'TabActionTests|CandidateTabRoutingTests|WordTabRoutingTests|QuickCommandTests|QuickCommandSettingsTests|QuickCommandPresentationTests'`.
+In compatible hosts, type each exact enabled command with word editing on and off.
+Check that its spelling starts highlighted at number 1 and stays first after
+conversion finishes, including when another choice normally outranks it. Check
+the compact and expanded lists. Confirm that Space or 1 inserts the command
+spelling and that Tab previews its result.
+Highlight a different candidate for `pwd` and press Tab. Check that an eligible
+candidate opens word editing when enabled and otherwise stays highlighted without
+generating a password. Check that Tab cycles words during editing. Repeat for
+`uuid`, `date` and `time`. Return to the exact command spelling, including a later matching row if present.
+Verify the first Tab shows one preview, held Tab does not insert or regenerate,
+and the second separate Tab inserts the same value once. Press Shift-Tab from a
+preview and verify it dismisses without insertion and uses word editing if eligible.
+Move off a previewed command or let a pending result change the highlighted text.
+Verify the old preview disappears and cannot be inserted by Tab or click.
+Disable the command and test nonexact spellings such as `PWD`, `dat` and `uuidx`.
+Verify normal ranking and fallback to word editing.
+With both options disabled, visible candidates still consume Tab. Exercise pending
+conversion, Escape, Return, edits, settings changes, focus changes and secure/direct
+input. A late conversion must not restore a word bubble over a command preview.
+Native host verification remains pending.
+
+On December 16, 2026, the unified Tab dispatcher passed all 16 focused command,
+settings, preview, dispatch and pending-word tests and the unsigned Debug build.
+The full Swift suite still reported the existing vocabulary/ranking and App
+Learning failures. No installation or native host check was performed.

@@ -382,3 +382,34 @@
 "Candidate appearance preview" = "候选框外观预览";
 
 "To grant Accessibility permission, drag SI from the floating panel into the list in System Settings." = "要授予辅助功能权限，请将浮动面板中的 SI 拖入系统设置的列表中。";
+
+"Edit words with Tab" = "使用 Tab 局部重选";
+"Tab and Shift-Tab move between words in Chinese sentences before punctuation rules apply. Shift-Left and Shift-Right resize by syllable. Choose a replacement by number and press Space to commit. While the candidate window is visible, Tab stays in SI even if word editing is off or unavailable." = "中文整句优先使用 Tab 和 Shift-Tab 切换词语，Shift-左箭头和 Shift-右箭头按音节缩小或扩大选区。按数字替换，按空格提交整句。候选框显示期间，即使关闭局部重选或候选不可编辑，Tab 也不会传给应用。";
+
+"Word Editing" = "局部重选";
+
+// Quick commands
+"Quick Commands" = "快捷命令";
+"Enable quick commands" = "启用快捷命令";
+"An exact command appears first. With it highlighted, press Tab to preview the result on a second row. Press Tab again or click the result to insert. Escape dismisses the preview." = "完整输入命令后，命令原文会排在首位。选中它时按 Tab，在第二行预览结果。再次按 Tab 或点击结果即可输入。按 Escape 关闭预览。";
+"uuid" = "uuid";
+"date" = "date";
+"time" = "time";
+"pwd" = "pwd";
+"Generate a UUID." = "生成 UUID。";
+"Insert the local date, optionally with the time." = "输入本地日期，可同时包含时间。";
+"Insert the current local time (HH:mm:ss)." = "输入当前本地时间（HH:mm:ss）。";
+"Date format" = "日期格式";
+"Generate a random password locally. Generated values are never saved by quick commands." = "在本地生成随机密码。快捷命令不会保存生成的内容。";
+"Password length: %ld" = "密码长度：%ld";
+"Press Tab to insert" = "按 Tab 输入";
+"Random password" = "随机密码";
+"Password letters" = "密码字母";
+"Uppercase and lowercase" = "大小写字母";
+"Lowercase only" = "仅小写字母";
+"Uppercase only" = "仅大写字母";
+"Include digits" = "包含数字";
+"Include special symbols" = "包含特殊符号";
+"The first character is always a letter. Each enabled character type appears at least once." = "首位始终为字母，每种启用的字符类型至少出现一次。";
+
+"Word confirmed. Press Space to insert the sentence." = "词语已确认。按空格提交整句。";

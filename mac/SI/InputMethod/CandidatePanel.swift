@@ -1,5 +1,6 @@
 import AppKit
 #if SWIFT_PACKAGE
+import SICore
 import SILocalization
 import SIAppearance
 #endif
@@ -13,6 +14,12 @@ final class CandidatePanel: NSPanel {
     var onLosePresentation: (() -> Void)?
     var onInterfaceLanguageChange: (() -> Void)?
     var onCandidateAppearanceChange: (() -> Void)?
+
+    /// Visible candidates own plain Tab, independently of the word-editing toggle.
+    /// Command, Control and Option combinations keep their shortcut behavior.
+    func ownsTab(_ event: NSEvent) -> Bool {
+        ownsPresentation && isVisible && TabAction.isTab(event)
+    }
 
     func claimPresentation() {
         if let previous = Self.presentationOwner, previous !== self {
@@ -28,6 +35,29 @@ final class CandidatePanel: NSPanel {
     }
 
     let list = CandidateListView()
+    lazy var editor = WordEditorPanel()
+    var editing: Bool { editor.parent === self }
+
+    func showWords(_ edit: WordEditing, anchor: CandidateAnchor, clientLevel: Int) {
+        guard ownsPresentation else { return }
+        lastAnchor = anchor
+        level = NSWindow.Level(rawValue: max(NSWindow.Level.popUpMenu.rawValue, clientLevel))
+        guard updateLayout(at: anchor) else { return }
+        if !isVisible { orderFrontRegardless() }
+        editor.show(edit, in: self, anchor: anchor, style: CandidateStyle(appearance: appearanceSettings.candidateAppearance))
+    }
+
+    func endEditingWords() {
+        guard editing else { return }
+        editor.dismiss()
+        list.rows.forEach { $0.endWordEditing() }
+    }
+
+    override func orderOut(_ sender: Any?) {
+        endEditingWords()
+        super.orderOut(sender)
+    }
+
     private let appearanceSettings: AppearanceSettings
     private var lastAnchor: CandidateAnchor?
     override var canBecomeKey: Bool { false }
@@ -59,12 +89,13 @@ final class CandidatePanel: NSPanel {
         list.applyStyle(CandidateStyle(appearance: appearanceSettings.candidateAppearance))
         if ownsPresentation { onCandidateAppearanceChange?() }
         // Pending rows stay disabled, but their new font still needs a fitted frame.
-        if isVisible, let lastAnchor { _ = updateLayout(at: lastAnchor) }
+        if !editing, isVisible, let lastAnchor { _ = updateLayout(at: lastAnchor) }
     }
 
     @objc private func updateAppearance() {
         appearance = appearanceSettings.appearance.appKitAppearance
         list.needsDisplay = true
+        if editing { onCandidateAppearanceChange?() }
     }
 
     @objc private func updateInterfaceLanguage() {

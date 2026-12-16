@@ -57,9 +57,9 @@ its exact spelling as the final literal candidate.
 The window uses a 27-result ordinary budget that includes the literal,
 without checking system font coverage. Generated exact Chinese
 dictionary characters remain pageable beyond that budget. Statistical leaders
-have no reserved slots. Only the original first
-four ranked positions can retain ordinary constructed multiword results or
-dictionary completions, including single-entry completions. At most nine
+have no reserved slots. Only the original first four ranked positions admit
+constructed sentences, multiword prefixes, corrections and completions.
+Lower-ranked whole results do not fill spare ordinary slots. At most nine
 exact word choices (including prefixes and personal phrases) remain, in
 engine order. Chinese dictionary characters and punctuation do not consume
 the nine-word budget.

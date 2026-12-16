@@ -218,6 +218,7 @@ final class RustConversion: @unchecked Sendable {
             let language: InputLanguage = row.language == 2 ? .english : .simplifiedChinese
             let boundaries = UnsafeBufferPointer(start: row.source_boundaries, count: row.source_boundary_count)
                 .compactMap { offsets[$0] }
+            let words = Array(UnsafeBufferPointer(start: row.word_ends, count: row.word_end_count))
             let confirmation = UnsafeBufferPointer(start: row.confirmation_boundaries,
                 count: includesConfirmation && !row.personal && row.language == 1 ? row.confirmation_boundary_count : 0)
                 .compactMap { boundary -> ConfirmationBoundary? in
@@ -233,7 +234,7 @@ final class RustConversion: @unchecked Sendable {
                 rankingScore: row.score_bits, hasCompletion: row.completion, tokenLearningBonus: row.token_bonus,
                 isPreferred: row.preferred,
                 lexicalTokenCount: row.lexical_tokens,
-                confirmationBoundaries: confirmation, isPinyinCorrection: isCorrection).withDisplaySourceBoundaries(boundaries)
+                confirmationBoundaries: confirmation, isPinyinCorrection: isCorrection).withDisplaySourceBoundaries(boundaries, wordEnds: words)
             if (candidate.canLearn || isCorrection) && row.context_adjustment.isFinite {
                 candidate.fieldContextAdjustment = row.context_adjustment
             }

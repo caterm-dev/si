@@ -28,6 +28,7 @@ impl Search<'_, '_, '_, '_> {
         }
         let details = Arc::new(EdgeDetails {
             cuts: vec![self.input.source_end(end)],
+            aligned: false,
             confirmation: None,
             correction_kind: None,
         });
@@ -67,7 +68,16 @@ impl Search<'_, '_, '_, '_> {
                 };
                 self.lattice[end]
                     .beam(Lane::Personalized, path.mask, true)
-                    .insert(next, Lane::Personalized, end == self.limit, self.beam_width);
+                    .insert(
+                        next,
+                        Lane::Personalized,
+                        end == self.limit,
+                        if end == self.limit {
+                            self.terminal_width
+                        } else {
+                            self.beam_width
+                        },
+                    );
             }
         }
     }
@@ -90,6 +100,7 @@ impl Search<'_, '_, '_, '_> {
                 reranking_bonus: 0.0,
                 completion: false,
                 lexical_tokens: 0,
+                word_ends: Vec::new(),
                 source_boundaries: vec![source.len()],
                 confirmation_boundaries: Vec::new(),
                 personal: false,

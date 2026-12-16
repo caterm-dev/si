@@ -223,9 +223,15 @@ identifier uses the verbatim cost of 24 bits plus four per alphanumeric
 component. It competes by score with lexical derivations, independently of
 the mandatory last literal. Symbol-only input does not create an identifier.
 
-Conversion uses a word lattice with a default of 24 paths per input position,
-language combination and scoring lane, or six in preview. Configured full,
-preview and correction beams accept 1 through 64 paths. Completion-pruning
+Conversion uses a word lattice with 24 paths per intermediate position,
+language combination and ordinary scoring lane by default. The full search
+retains up to 48 paths per ordinary beam at the true end of input. These
+paths never expand further. A truncated search uses the intermediate width.
+Terminal completion pruning and final insertion use the same capacity.
+Preview keeps six paths at every position and correction has its own budget.
+An older supplied search section without `full_search_terminal_width` uses
+its explicit full width for both stages. All widths accept 1 through 64 paths.
+Completion-pruning
 masks use 64-bit integers and explicitly handle a full 64-path beam.
 The base lane preserves dictionary
 paths when user evidence is enabled. A bounded lane keeps personal and
@@ -1137,6 +1143,84 @@ same ranking into a vertically scrolling grid. Space, numbers and mouse clicks c
 the displayed global first choice stays neutral for Personal Learning. Pending
 engine searches disable stale rows until revision-checked results arrive.
 
+### Tab word editing
+
+The controller consumes unmodified Tab and Shift-Tab whenever its client-owned
+candidate panel is visible, independently of the word-editing toggle. It records
+ownership before host callbacks, so an unsuccessful action cannot pass Tab through.
+Command/Control/Option shortcuts and secure/direct input retain their boundaries.
+The session queues a revision-bound request when final conversion is pending. Final delivery opens editing and
+applies intervening Tab navigation. Edits, other composition actions, settings
+changes and cancellation discard that request. Unsupported candidates keep the
+composition unchanged. This path never falls through to punctuation confirmation
+or inserts a Tab into marked text.
+
+For whole exact Chinese paths, Rust exports cumulative word ends in syllables
+alongside the original UTF-8 source cuts. Each edge must have exactly one Han
+scalar per syllable. The winning path owns both arrays. These transient ends
+are independent of capped prefix evidence, identity and scoring. Swift validates
+source-character cuts and output length before opening a client-local editor.
+The marked spelling stays unchanged. A new selection cancels its predecessor
+and requests bilingual conversion of just its exact source slice. Only whole
+Chinese alternatives with identical syllable cuts can replace that span.
+Overlapping replacements invalidate older learning evidence. After Space and
+successful host insertion, only explicit changes are eligible for opt-in
+Personal Learning. Neither the assembled sentence nor pending choices train it.
+
+The original candidate list remains mounted with its rows and numbering intact.
+Only the edited sentence receives transient text and word-range decoration.
+Word confirmation ranges are transient presentation state independent of correction
+learning evidence. Choosing the unchanged first local candidate marks it confirmed,
+including at sentence end. The reading shows a checkmark for a confirmed range,
+and the original sentence underlines confirmed blocks. Confirmation never submits
+the sentence or adds correction evidence unless the local output changed.
+The child bubble reuses CandidateRowButton for font, number and selection colors.
+The nonactivating child panel follows the selected block in screen points,
+preferring the space above the candidate panel. Motion can be interrupted by
+another Tab and respects Reduce Motion. Losing ownership dismisses both cards
+and cancels outstanding queries.
+
+### Quick commands
+
+`QuickCommandConfiguration` generates UUIDs, dates, times and random passwords
+locally, independently of lexical conversion. The `time` command formats the
+preview instant in the current time zone using `HH:mm:ss`. Its switch defaults
+to on, including for older configurations, and respects the global switch.
+The `date` switch and date format are independent of `time`. Password generation uses
+`SystemRandomNumberGenerator`, bounds length to 8–64, starts with a letter from
+the configured letter case, seeds one character of each remaining enabled type,
+fills the remaining suffix from the enabled alphabet and shuffles only that suffix.
+Mixed case guarantees both cases; digits and `!@#$%^&*_-+=` symbols have separate
+switches. Missing new settings fields retain prior defaults without resetting
+saved length, command switches or date format. `LanguageSettings` persists only
+the configuration as `typing.quickCommands.v1` and advances configuration generation
+on edits. No external command or shell is run.
+
+For an exact enabled command outside secure/direct input, `CandidateSelection`
+moves the first matching whole candidate to the front of the Rust shortlist.
+The retained literal supplies the match when no lexical choice qualifies.
+This applies to provisional and final lists. It preserves all candidate IDs,
+the relative order of the other choices and the full engine ranking.
+The initial highlight, number 1 and first-choice learning policy use this order.
+
+The shared `TabAction` dispatcher
+matches enabled commands against the highlighted whole candidate at any index.
+Its text must equal the exact lowercase input. Prefixes and completions are excluded.
+If resolving a provisional literal changes the selection, the dispatcher checks
+the new selection before acting. Other candidates follow normal word editing or
+visible-window consumption. Active word editing keeps Tab navigation. Shift-Tab bypasses
+commands and navigates words backwards, or holds the visible candidate window.
+Key repeats cannot generate a new value or confirm a command preview. Starting
+or confirming a command cancels pending word editing. Starting word editing
+removes any command preview. Other keys dismiss the preview before following
+their normal composition behavior. The first Tab resolves
+current ordinary candidates and adds a second preview row without replacing them;
+the second inserts the same generated bytes, bypassing lexical learning and spacing.
+Before insertion, the controller checks the highlighted command, input spelling,
+client, settings generation, presentation ownership and secure/direct-input state.
+Edits, focus changes and configuration changes invalidate the preview. Escape dismisses
+only the preview; Return and shortcuts keep the ordinary literal contract.
+
 ## Manual prefix confirmation and alignment
 
 Only explicit Space, number or mouse selection confirms a candidate prefix.
@@ -1323,7 +1407,7 @@ never normalized, including when combining marks join across token boundaries.
 
 `InputCandidate.lexicalTokenCount` carries transient lexical evidence independently of identity, score and commit text. Deduplication preserves single-lexical-unit evidence when a stronger composed derivation shares an identity. `rankingScore`/`inputScore` retain base lexical scores; Swift resolves eligible learning/context records into transient statistical scores; Rust combines them with model and consumed-input coverage rewards. `InputSession.presentationScore` exposes the returned score or delegates its coverage calculation to Rust. Keeping coverage outside the decoders leaves same-span terminal/prefix beam selection and source/output alignment evidence unchanged. Prefix preferences retain their full capped bonus and never use pending spelling. Punctuation variants embed only the prefix's lexical/preferences score, so coverage is added once during their own merge. Exact personal pins retain their explicit override.
 
-The Rust presentation policy supplies a 27-choice ordinary budget including exact literal input, plus independently pageable generated exact Chinese dictionary characters. Spelling corrections, constructed sentences, multiword fragments and dictionary completions qualify only through the original first four ranked choices across Chinese, English and mixed candidates, regardless of output length and without statistical-leader reservations. A completion counts as constructed even with one lexical unit. At most nine exact word choices, including exact prefixes and explicit personal phrases, are retained in engine order. Chinese dictionary characters and punctuation do not consume this nine-word budget; mixed/verbatim spans do not qualify as ordinary word choices. Words already ranked in the leading four keep their own positions rather than causing lower sentences to be promoted. Every retained nonliteral candidate keeps engine order, with no language reservation; the literal remains last. Both layouts, number shortcuts and mouse actions use the same client-local shortlist. Base lexical scores, coverage rewards, search bounds, committed bytes and candidate identities are unchanged by this presentation restriction.
+The Rust presentation policy supplies a 27-choice ordinary budget including exact literal input, plus independently pageable generated exact Chinese dictionary characters. Constructed sentences, multiword prefixes, spelling corrections and completions qualify only in the original first four ranked positions. Lower-ranked whole results do not fill spare slots, including for long compositions. Retain the literal, punctuation and up to nine exact words including prefixes and personal phrases. Chinese dictionary characters and punctuation do not consume the word budget. The Rust shortlist keeps every retained nonliteral candidate in engine order with no language reservation and places the literal last. The macOS window then applies the [quick command](#quick-commands) rule. Both layouts, number shortcuts and mouse actions use the same client-local shortlist. Base lexical scores, coverage rewards, search bounds, committed bytes and candidate identities are unchanged by this presentation restriction.
 
 Constructed choices within the original four-choice head remain eligible
 regardless of output length, script or whitespace. The macOS layout measures
@@ -1332,16 +1416,14 @@ the page from six columns down to one before truncating an oversized single
 choice. Off-page candidates remain in the same client-local shortlist for paging
 and expansion; fitting never removes a candidate or changes its ranking or commit
 text. Exact words, explicit personal phrases and Chinese dictionary characters
-keep their existing rules. A word occupying a ranked-head position does not
-promote a lower constructed candidate. Original literal input remains last,
-and the full engine/Settings result set remains independently available.
+keep their existing rules. The full engine/Settings result set remains independently available.
 
 This policy inspects existing candidate metadata only. It adds no score-gap,
 word-frequency eligibility, contextual-support or completion-stem filters, and
 needs no additional decoder/bridge evidence. Lexical scoring, field-context
 adjustments, enabled-language identity and source/output bytes keep their existing
 contracts. AI ranking continues to affect incoming order, while the
-window adds only a display-count restriction. UI state remains per client.
+window applies its display limit and exact command placement. UI state remains per client.
 
 The controller consumes navigation and number-selection events while composing. `CandidateSelection.action` maps the first Down Arrow while collapsed to expansion without advancing selection, and otherwise maps event key codes/characters to moves or numbered choices; digit lookup reads the active row at its fitted one-to-six column count. Left/Right selects in the collapsed strip and changes columns when expanded. Expanded Up/Down moves by one row across the entire list and scrolls just enough to keep the active row visible. Page Up/Down moves one row when collapsed or up to five rows when expanded, preserving the column where possible. There is no `IMKCandidates` instance or dependency on its selection-key display, identifiers, or callbacks. Out-of-range row numbers do not commit another candidate. Shortcuts retain literal passthrough, and outside composition these keys pass through. Candidate edits/reset invalidate the previous selection. Mouse buttons return candidate identities and use the same current-candidate validation/learning path as digit keys.
 
