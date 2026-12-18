@@ -34,7 +34,8 @@ build/
 *.sigram.ingest-pending/
 *.sigram.review.csv
 *.sigram.english.csv
-# Packaged word-gram snapshot.
+# Packaged base snapshots.
+!/Data/Engine/main.silex
 !/Data/Engine/words.sigram
 *.si-corpus/
 *.si-corpus.lock

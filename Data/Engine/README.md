@@ -6,25 +6,25 @@ The build copies them to
 
 | File | Contents |
 | --- | --- |
-| `main.silex` | Locally generated base lexicon, ignored by Git |
+| `main.silex` | Git LFS-tracked base lexicon |
 | `words.sigram` | Git LFS-tracked word-gram counts keyed by the paired lexicon's word IDs |
 
-Install Git LFS and retrieve the snapshot before building or validating:
+Install Git LFS and retrieve both snapshots before building or validating:
 
 ```sh
 git lfs install
 git lfs pull
 ```
 
-The repository's `.gitattributes` rule stores this file as an LFS pointer in
-Git; the working copy must contain the downloaded binary snapshot.
+The repository's `.gitattributes` rules store both files as LFS pointers.
+The working copy must contain both downloaded binaries.
 
 These snapshots were moved byte-for-byte from the existing local
 `.build/si-data/` resources. The
 [resource workflow](../../README.md#rust-engine-workspace) documents dictionary
 compilation, corpus ingestion and word discovery.
 
-Generate a missing base lexicon from the maintained CSVs with
+To rebuild from scratch, generate a new base lexicon from the maintained CSVs with
 `./scripts/si-lexicon-build.sh`. Validate the pair after generating or updating
 either snapshot. A fresh lexicon must use the word IDs expected by the gram
 snapshot. Regenerate its word grams when the pair fails compatibility checks.

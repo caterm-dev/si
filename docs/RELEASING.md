@@ -7,7 +7,7 @@ SI is a development preview. These scripts build distributables and the user-ini
 Requires macOS 14+, Xcode 26+ with Swift 6.2+, and Python 3.9+. No extra Python packages or DMG utilities are needed.
 
 Packaging requires Rust 1.89+ with the targets for the selected app
-architectures. Packaging uses the locally generated `Data/Engine/main.silex`
+architectures. Packaging uses the LFS-tracked `Data/Engine/main.silex`
 and its paired, tracked `Data/Engine/words.sigram`. Xcode builds the static Rust
 bridge, validates the pair and bundles both snapshots alongside the Large
 FP16 scorer in `Data/RerankerLarge/`. The packaging verifier checks the snapshot

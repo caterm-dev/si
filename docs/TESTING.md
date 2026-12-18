@@ -30,7 +30,7 @@ manifest sandbox from running. For a focused bridge check, use
 bridge the app uses, including bilingual results, exact UTF-8 spans, personal
 phrases, confirmation evidence and token preferences.
 SwiftPM uses a separate dictionary generated from the tracked CSVs.
-The Release build and its package check use the locally generated lexicon
+The Release build and its package check use the LFS-tracked lexicon
 and tracked word grams under `Data/Engine/`. The verifier checks the packaged Large
 scorer and rejects obsolete Small and LambdaRank resources in incremental builds.
 The selected Large scorer is the score-retention top-two-layer checkpoint at

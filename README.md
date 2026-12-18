@@ -246,9 +246,8 @@ Ordinary conversion runs locally. SI has no analytics, raw-keystroke logging, or
 Debug and Release bundle `Data/Engine/main.silex` and
 `Data/Engine/words.sigram`. Xcode validates the paired snapshots before
 staging them, and SI opens them before starting the input-method server.
-The word-gram snapshot is tracked with Git LFS. Install Git LFS, run
-`git lfs install` once, and run `git lfs pull` after checkout to retrieve it.
-`main.silex` is generated locally from the maintained CSVs. See
+Each snapshot is tracked with Git LFS. Install Git LFS, run
+`git lfs install` once, and run `git lfs pull` after checkout to retrieve both. See
 [engine resources](Data/Engine/README.md) for validation and maintenance.
 
 After marked-text layout, every candidate-panel refresh samples `attributes(forCharacterIndex: 0, lineHeightRectangle:)` at the current composition start. SI does not use document `firstRect` geometry for candidate placement. Rectangles must be on-screen and have at least one point of line height. Unavailable geometry clears the old anchor and hides the panel until a later refresh succeeds. The latest sample replaces the previous screen position, including after host layout changes and prefix confirmations; caret movement still queries the composition start, not the caret. Moving or scrolling the host is reflected on the next candidate-panel refresh, without polling. Full commit, cancellation and client/focus changes reset the sample. The panel has a hard 480-point minimum width. It measures space to the display's visible right edge and shifts left when necessary, without changing the sampled anchor. On a display narrower than 480 points, the window keeps its width at the visible left edge and can extend beyond the right edge. Rows fit from six choices down to one before truncating a single oversized label; complete text remains in tooltips, accessibility and commits. Candidates containing unconverted text have no ellipsis source icon. Visible text and panel size update together using the latest sample before deferred placement resamples it. The panel leaves a five-point gap below the line, flips above it when needed, and stays within the display's visible vertical bounds. See the [native positioning checks](docs/TESTING.md#candidate-positioning); live search-field compatibility still requires verification.
@@ -493,8 +492,7 @@ cd si
 ./scripts/test.sh
 ```
 
-Generate a missing `Data/Engine/main.silex` with
-`./scripts/si-lexicon-build.sh`, then validate the pair following
+Retrieve both snapshots with `git lfs pull`, then validate the pair following
 [engine resources](Data/Engine/README.md). Run `./scripts/build.sh` to
 package the local lexicon and matching `words.sigram`. The application is built
 at `.build/xcode/Build/Products/Debug/SI.app`. See the
