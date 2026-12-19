@@ -413,3 +413,18 @@
 "The first character is always a letter. Each enabled character type appears at least once." = "The first character is always a letter. Each enabled character type appears at least once.";
 
 "Word confirmed. Press Space to insert the sentence." = "Word confirmed. Press Space to insert the sentence.";
+"Secure Notes" = "Secure Notes";
+"Open Secure Notes" = "Open Secure Notes";
+"Save this text?" = "Save this text?";
+"Delete Permanently" = "Delete Permanently";
+"Lock" = "Lock";
+"Cannot access notes. Check Keychain and storage limits." = "Cannot access notes. Check Keychain and storage limits.";
+"Drop text or files" = "Drop text or files";
+"Drag text or files onto the menu bar lock to save it." = "Drag text or files onto the menu bar lock to save it.";
+"Save an encrypted copy?" = "Save an encrypted copy?";
+"Choose a folder for an unencrypted copy." = "Choose a folder for an unencrypted copy.";
+"Could not export this attachment." = "Could not export this attachment.";
+"Original files stay in place. Folders are unsupported." = "Original files stay in place. Folders are unsupported.";
+"Use readable files with unique names. Folders and links are unsupported." = "Use readable files with unique names. Folders and links are unsupported.";
+"Not enough disk space." = "Not enough disk space.";
+"Attachment storage" = "Attachment storage";

@@ -413,3 +413,18 @@
 "The first character is always a letter. Each enabled character type appears at least once." = "首位始终为字母，每种启用的字符类型至少出现一次。";
 
 "Word confirmed. Press Space to insert the sentence." = "词语已确认。按空格提交整句。";
+"Secure Notes" = "安全笔记";
+"Open Secure Notes" = "打开安全笔记";
+"Save this text?" = "保存这段文本？";
+"Delete Permanently" = "永久删除";
+"Lock" = "锁定";
+"Cannot access notes. Check Keychain and storage limits." = "无法访问笔记，请检查钥匙串和存储限制。";
+"Drop text or files" = "拖入文本或文件";
+"Drag text or files onto the menu bar lock to save it." = "将文本或文件拖到菜单栏锁形图标上即可保存。";
+"Save an encrypted copy?" = "保存加密副本？";
+"Choose a folder for an unencrypted copy." = "请选择文件夹以保存未加密的副本。";
+"Could not export this attachment." = "无法导出此附件。";
+"Original files stay in place. Folders are unsupported." = "保留原文件。暂不支持文件夹。";
+"Use readable files with unique names. Folders and links are unsupported." = "请使用可读取且不重名的文件。暂不支持文件夹和链接。";
+"Not enough disk space." = "磁盘空间不足。";
+"Attachment storage" = "附件已用空间";

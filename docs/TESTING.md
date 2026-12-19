@@ -1808,3 +1808,19 @@ On December 16, 2026, the unified Tab dispatcher passed all 16 focused command,
 settings, preview, dispatch and pending-word tests and the unsigned Debug build.
 The full Swift suite still reported the existing vocabulary/ranking and App
 Learning failures. No installation or native host check was performed.
+
+## Secure Notes preview
+
+With synthetic multilingual text in TextEdit, drag onto the menu bar lock and
+move into the expanded target. Check both drop locations, drag cancellation,
+authentication cancellation and an unsupported link. Drag a rich selection,
+a screenshot, a PDF and multiple documents including an empty file and a file
+over 50 MiB. Check progress and storage totals. Reject a mixed file and folder
+drop and confirm a legacy folder attachment still exports. Export to a
+disposable directory and compare contents. Check original files remain
+unchanged. Cancel a large save and export, check for partial results and
+repeat on a low-space test volume. Try WeChat separately and record
+whether it supports dragging text out. Verify Save, reopen from Settings after a
+restart, compare line breaks, cancel deletion and permanently delete the last
+entry. Check Escape, switching apps, keyboard access,
+VoiceOver and both appearances. Use a disposable profile and no real secrets.

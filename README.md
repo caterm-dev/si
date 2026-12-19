@@ -1255,3 +1255,20 @@ See [Intel benchmark instructions](docs/TESTING.md#incremental-conversion-and-ba
 
 SI is licensed under [GPLv3](LICENSE). Dictionary data retains its own terms.
 See the [wordfreq English frequency notice](mac/SI/Resources/RankingNotices.txt).
+
+## Secure Notes preview
+
+Drag text, images or regular files onto the menu bar lock or its expanded
+target. Authenticate and choose Save. SI saves an encrypted copy and leaves
+originals in place. Click the lock or open Settings → Personal Data → Secure
+Notes to read text, export attachments or permanently delete entries. Export
+creates an unencrypted SI-UUID folder inside the directory you choose. Closing
+the window or switching away discards an unsaved preview.
+
+SI accepts multiple regular files together. Folders, links, special files and
+duplicate names reject the whole drop. Files stream in 1 MiB chunks. Save and
+Export show progress and support cancellation. Available disk space determines
+attachment capacity. The list reports encrypted attachment usage. Text and the
+file index still share an 8 MiB encoded limit. Existing folder attachments
+remain exportable. Use synthetic data during evaluation. Losing the login
+Keychain key makes the notes unreadable.

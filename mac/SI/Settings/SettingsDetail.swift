@@ -9,6 +9,8 @@ struct SettingsDetail: View {
 
     var body: some View {
         switch page {
+        case .notes:
+            Button(L10n.text("Open Secure Notes")) { NotesWindow.shared.open() }
         case .quickCommands:
             QuickCommandsSettingsPage(settings: settings)
         case .wordEditing:

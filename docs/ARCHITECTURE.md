@@ -1713,3 +1713,23 @@ for the current Chinese and English paths.
 - [Apple: IMKCandidates](https://developer.apple.com/documentation/inputmethodkit/imkcandidates)
 
 The installed SDK headers are the source of truth for imported Swift method names and callback signatures.
+
+## Secure Notes preview
+
+The status item accepts copy drags of file URLs or a single inline item
+(plain text, URL, RTF, PNG, JPEG, TIFF or PDF). Inline bytes come from the
+drag pasteboard at drop time. File reads begin on Save. New attachments use 1 MiB AES-GCM chunks. Each chunk authenticates the note
+UUID, file position, file size and offset. The encrypted index holds the ordered
+names and lengths. Empty files have one authenticated box. Regular files stream
+from disk while inline items arrive in memory. The former sealed property list
+format is read only for legacy exports, including folders. Export uses a new private directory under a chosen folder. SI does not send it to
+conversion or learning. LocalAuthentication gates the window. This is an app UI
+check, not a user-presence requirement on the login Keychain item. NoteStore
+serializes changes off the main actor and atomically replaces an AES-GCM archive
+at ~/Library/Application Support/SI/SecureNotes/notes-v1.enc. Notes persist until
+deleted. Removing the last note removes the archive and retains the random key.
+Deletion removes the index entry before the attachment. A pending UUID marker allows the next load to clean up an interrupted
+attachment change after checking the index. Failed and cancelled exports
+attempt to remove the newly created directory. Process termination during
+export may leave a partial plaintext copy. Deletion does not erase backups
+or previously exported copies.
