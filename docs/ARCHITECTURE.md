@@ -4,6 +4,16 @@
 
 SI exposes one macOS input source with Simplified Chinese and English always enabled together. Settings and the input menu contain no input-language switches or active-language mode. Matching Chinese, English and mixed candidates coexist; ambiguity is a choice for the user rather than a reason to switch modes. Literal input is always offered. Engine/library language filters remain available for fixtures and offline tools.
 
+## iOS keyboard demo
+
+The separate SIInput app and SIKeyboard extension both compile
+`iOS/SIInput/Shared/KeyboardView.swift`. Each view owns its current
+key layout and one-shot Shift state. The extension forwards literal text
+and backspace to the current `UITextDocumentProxy` and delegates the globe
+key to UIKit when requested. It reads no document context, requests no
+open access and uses no conversion or learning engine. The app's built-in
+demo sends the same actions to temporary view state.
+
 ## Data flow
 
 The app links the Rust conversion engine through a C ABI. Swift owns the

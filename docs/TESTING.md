@@ -6,6 +6,24 @@ Chinese and English; record explicit language filters for offline/library checks
 Automated checks cover the engine and bridge. InputMethodKit event routing,
 registration and live accessibility require host checks in a macOS login session.
 
+## iOS keyboard demo checks
+
+Build the app and embedded extension independently of the macOS scripts.
+
+```sh
+xcodebuild -project iOS/SIInput/SIInput.xcodeproj -scheme SIInput \
+  -configuration Debug -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath .build/ios-demo build
+```
+
+Run SIInput and type `nihao`, a space, Shift then `s`, lowercase `i`, and
+`123!` using the number layout. Expect `nihao Si123!`. Check **#+=**,
+**ABC**, Return, backspace at the start, Clear, rotation and both appearances.
+Repeat the input checks in a host text field with the keyboard enabled and
+Full Access off. Verify deletion of selected text, switching with the globe
+key, and VoiceOver labels. Testing the in-app demo alone does not verify
+system keyboard routing.
+
 ## Automated checks
 
 For the Caps Lock input-source capability, validate the source plist with

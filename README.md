@@ -6,6 +6,8 @@ SI is an open-source macOS input method with Chinese and English always enabled 
 
 > **Status: development preview.** macOS conversion uses the Rust SI engine through a native bridge. Live host compatibility and ranking quality still need verification.
 
+The separate [iOS keyboard demo](#ios-keyboard-demo) inserts characters directly.
+
 The English dictionary includes the article `a` for exact lookup and continuous word segmentation, such as `sendaenglish` → `send a english`. Existing ranking and candidate-window limits still apply; see [common English additions](docs/ENGLISH_VOCABULARY.md#common-english-additions).
 
 ## How it works
@@ -476,6 +478,22 @@ SI batches learning text in memory and reuses the Rust ingestion and word discov
 Open **SI Settings → Personal Phrases** to view and search the active `user.silex` entries. Add, edit or delete words, their Pinyin/English readings and frequency counts directly. This is the same private vocabulary that Sentence Learning updates and SI uses for conversion.
 
 The former separate shortcut dictionary, pins and JSON import/export have been removed from the app. Existing `phrases-v1.json` files are left untouched and are no longer loaded or migrated. Edits atomically update the paired user model; deleting or changing a word identity removes its associated word grams while keeping unrelated entries and counts. **Delete All…** clears the shared vocabulary and word grams, including queued learning. See [storage and controls](docs/USER_PHRASES.md).
+
+## iOS keyboard demo
+
+Open `iOS/SIInput/SIInput.xcodeproj` in Xcode and run the **SIInput** scheme
+on an iOS 27 or later simulator. Try the keys in the app immediately. The demo
+and keyboard extension share the same QWERTY layout. Typing `nihao` inserts
+`nihao`. Shift applies to the next letter. Use **123** for numbers and
+**#+=** for more symbols. Pinyin conversion and suggestions are outside this demo.
+
+For device signing, put `DEVELOPMENT_TEAM = YOUR_TEAM_ID` in
+`iOS/SIInput/Signing.xcconfig.local`. Git ignores this optional file. Both
+targets inherit it through `Signing.xcconfig` in Debug and Release.
+
+To use the extension, go to **Settings → General → Keyboard → Keyboards →
+Add New Keyboard** and select SI Keyboard. Hold the globe key in a text
+field to switch keyboards. Full Access is unnecessary.
 
 ## Requirements
 

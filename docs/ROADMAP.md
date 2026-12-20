@@ -8,8 +8,9 @@ The macOS app uses the Rust decoder and bundles `main.silex` with its
 paired `words.sigram` model. The app uses Rust for
 lexical search, final candidate merging, ordering and window shortlisting.
 Swift owns InputMethodKit, client-local session state and candidate-window UI.
-The presentation policy is reusable by future platforms; iOS, iPadOS and Linux
-input-method frontends are not implemented.
+The presentation policy is reusable by future platforms. The iOS and iPadOS
+keyboard demo supports literal input only. Rust conversion on those platforms
+and a Linux input-method frontend remain unimplemented.
 Native host behavior and parity with the earlier Chinese ranking still
 require verification. See [architecture](ARCHITECTURE.md#rust-conversion)
 and [bridge checks](TESTING.md#automated-checks).

@@ -1,0 +1,2 @@
+// Optional personal team for automatic signing of both the app and keyboard.
+#include? "Signing.xcconfig.local"
