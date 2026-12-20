@@ -12,11 +12,13 @@ final class CandidateListView: NSView {
     private(set) var quickCommandResult: String?
     private var quickCommandHeight: CGFloat { quickCommandResult == nil ? 0 : rowHeight + 4 }
 
-    func showQuickCommand(_ result: String?) {
+    func showQuickCommand(_ result: String?, isPassword: Bool = false) {
         quickCommandResult = result
         quickCommandButton.title = result.map { "⇥  " + $0 } ?? ""
         quickCommandButton.setAccessibilityLabel(result)
-        quickCommandButton.setAccessibilityHelp(L10n.text("Press Tab to insert"))
+        let hint = L10n.text(isPassword ? "Press Tab to insert. Auto-save requires a master password." : "Press Tab to insert")
+        quickCommandButton.setAccessibilityHelp(hint)
+        quickCommandButton.toolTip = isPassword ? hint : nil
         quickCommandButton.isHidden = result == nil
         quickCommandButton.font = style.font
         quickCommandButton.contentTintColor = style.text

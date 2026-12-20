@@ -11,6 +11,54 @@ struct NoteVaultTests {
         NoteStore(testArchive: root.appending(path: "notes-v1.enc"), key: SymmetricKey(size: .bits256))
     }
 
+    @Test func generatedPasswordsSkipUnconfiguredAndLegacyArchives() async throws {
+        let root = manager.temporaryDirectory.appending(path: UUID().uuidString)
+        try manager.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: root) }
+        let store = store(root)
+        try await store.appendGeneratedPassword("Synthetic1", applicationName: "Example Editor")
+        #expect(try manager.contentsOfDirectory(atPath: root.path).isEmpty)
+
+        try await store.append(text: "Existing local note", drop: nil)
+        let index = root.appending(path: "notes-v1.enc")
+        let original = try Data(contentsOf: index)
+        try await store.appendGeneratedPassword("Synthetic2", applicationName: "Example Editor")
+        #expect(try Data(contentsOf: index) == original)
+        try await store.relocateVault(to: root.appending(path: "New.sivault"), newPassword: password)
+        #expect(try await store.load().map(\.text) == ["Existing local note"])
+    }
+
+    @Test func generatedPasswordsUseTheSelectedEncryptedStoreAndKeepExactBytes() async throws {
+        let root = manager.temporaryDirectory.appending(path: UUID().uuidString)
+        try manager.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: root) }
+        let store = store(root)
+        let vault = root.appending(path: "Passwords.sivault")
+        try await store.relocateVault(to: vault, newPassword: password)
+        let first = "Synthetic-Only!@#$%^&*_-+="
+        try await store.appendGeneratedPassword(first, applicationName: "Example Editor")
+        let encrypted = try Data(contentsOf: vault.appending(path: "notes-v1.enc"))
+        #expect(encrypted.range(of: Data(first.utf8)) == nil)
+        #expect(encrypted.range(of: Data("Example Editor".utf8)) == nil)
+        try await store.appendGeneratedPassword("Synthetic2", applicationName: "Example Editor")
+        try await store.appendGeneratedPassword("Synthetic3", applicationName: nil)
+        let notes = try await store.load()
+        #expect(notes.map(\.listTitle) == ["Unknown application saved password",
+                                         "Example Editor application saved password",
+                                         "Example Editor application saved password"])
+        #expect(notes.map(\.text) == ["Synthetic3", "Synthetic2", first])
+        #expect(notes.allSatisfy { $0.attachmentBytes == nil && $0.files == nil })
+        let saved = try #require(notes.first)
+        let remaining = try await store.update(saved, delete: true)
+        #expect(remaining.count == 2)
+
+        try manager.moveItem(at: vault, to: root.appending(path: "Offline.sivault"))
+        await #expect(throws: Error.self) {
+            try await store.appendGeneratedPassword("Synthetic4", applicationName: "Example Editor")
+        }
+        #expect(!manager.fileExists(atPath: root.appending(path: "notes-v1.enc").path))
+    }
+
     @Test func migrateMoveReopenAndChangePassword() async throws {
         let root = manager.temporaryDirectory.appending(path: UUID().uuidString)
         let second = root.appending(path: "second")

@@ -1221,6 +1221,18 @@ client, settings generation, presentation ownership and secure/direct-input stat
 Edits, focus changes and configuration changes invalidate the preview. Escape dismisses
 only the preview; Return and shortcuts keep the ordinary literal contract.
 
+Both preview clicks and a second Tab use `commitQuickCommand`. After the
+insertion helper returns success, only `pwd` queues an encrypted note. The
+controller captures the IMK client bundle ID before insertion, resolves the
+matching running application's display name after the event and falls back
+to the bundle ID or `Unknown`. It never samples the foreground window or reads
+the inserted password back. The storage actor appends the exact generated
+bytes with the title `<app> application saved password` only for a selected
+master-password vault. Without one it silently skips the write, even when a
+legacy archive exists. Failure to write
+a selected vault shows a nonactivating warning without changing the target
+or retrying the insertion. IMK does not confirm that a host retained the text.
+
 ## Manual prefix confirmation and alignment
 
 Only explicit Space, number or mouse selection confirms a candidate prefix.

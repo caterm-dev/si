@@ -47,6 +47,17 @@ struct QuickCommandPresentationTests {
         #expect(selection.selected == first)
     }
 
+    @Test func onlyPasswordPreviewsExplainTheAutomaticSave() {
+        let list = CandidateListView()
+        list.showQuickCommand("Synthetic1!", isPassword: true)
+        #expect(list.quickCommandResult == "Synthetic1!")
+        #expect(list.quickCommandButton.toolTip != nil)
+        list.showQuickCommand(nil)
+        #expect(list.quickCommandButton.toolTip == nil)
+        list.showQuickCommand("14:05:09")
+        #expect(list.quickCommandButton.toolTip == nil)
+    }
+
     @Test func previewAddsASecondRowWithoutChangingLexicalChoices() {
         let list = CandidateListView()
         var selection = CandidateSelection()

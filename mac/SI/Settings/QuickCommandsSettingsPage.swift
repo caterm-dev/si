@@ -31,7 +31,7 @@ struct QuickCommandsSettingsPage: View {
                     Toggle("time", isOn: $settings.quickCommands.timeEnabled).labelsHidden()
                 }
                 Divider()
-                SettingsRow(title: Text("pwd"), detail: Text("Generate a random password locally. Generated values are never saved by quick commands.")) {
+                SettingsRow(title: Text("pwd"), detail: Text("Generate a random password locally. SI saves it with the app name only if you have set a master password for Secure Notes.")) {
                     Toggle("pwd", isOn: $settings.quickCommands.passwordEnabled).labelsHidden()
                 }
                 VStack(alignment: .leading, spacing: 12) {

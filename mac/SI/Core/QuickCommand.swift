@@ -18,7 +18,7 @@ public enum QuickCommandLetterCase: String, Codable, CaseIterable, Sendable {
     case mixed, lowercase, uppercase
 }
 
-/// Only configuration persists. Generated values live in the current client session.
+/// Configuration contains no generated values. The host handles confirmed results.
 public struct QuickCommandConfiguration: Codable, Equatable, Sendable {
     public var enabled = true
     public var uuidEnabled = true

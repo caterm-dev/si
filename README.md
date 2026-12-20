@@ -1209,7 +1209,12 @@ a second row. Press Tab again or click that value to insert it without an automa
 space. `time` shows local time in 24-hour format (`HH:mm:ss`, for example
 `14:05:09`). Insertion keeps the time shown in the preview. `date` uses the
 configured local date format. `pwd` generates a local random password (20 characters
-by default). Escape closes the preview and keeps
+by default). Confirming it with Tab or a click inserts the password. If a
+master-password vault is selected, SI also adds one encrypted note to
+[Secure Notes](#secure-notes-preview). Its title uses the receiving
+app name, for example `Safari application saved password`. The body contains
+only the inserted password. Previewing or cancelling saves nothing.
+Escape closes the preview and keeps
 the spelling editable. Return still commits the original spelling. Other edits
 close the preview. Settings → Quick Commands provides overall/per-command
 switches, three date formats and a password length of 8–64. Password options select
@@ -1222,8 +1227,8 @@ During word editing, Tab moves to the next word. Shift-Tab
 only navigates words backwards and never confirms a command. Holding Tab cannot
 confirm or regenerate the preview. Disabled or nonmatching commands fall back to
 word editing. A visible candidate window keeps Tab inside SI even when neither
-feature can act. Generated values stay transient and do not
-create candidate-confirmation learning records. Host behavior remains unverified.
+feature can act. Generated values do not create candidate-confirmation learning
+records. Host behavior remains unverified.
 
 ## Contributing
 
@@ -1264,8 +1269,10 @@ or Settings page. The editor and drop area share the available height equally.
 Use the gear button to open **Note Settings** after device authentication.
 Choose **Set Up Vault**, select a destination folder and confirm a master
 password of at least 12 characters. Setup moves existing local notes and
-attachments into `Secure Notes.sivault`. For a new profile, the first Save
-opens setup if needed. Return to the draft and save it after setup.
+attachments into `Secure Notes.sivault`. With no existing archive, the first
+manual Save opens setup. Return to the draft and save it after setup.
+Before setup, `pwd` inserts passwords without saving them. Setup does not
+recover or save earlier passwords.
 
 Enter an optional title and type or paste multiline text in the upper half.
 Drag text, images or files to the lower half, or use **Choose Files…** (Command-O). Review the attachment

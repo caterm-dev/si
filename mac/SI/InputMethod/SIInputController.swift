@@ -39,7 +39,17 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         session.reset()
         session.breakContext()
         // This is a local command result, not a lexical confirmation or learning event.
-        insert(preview.result, into: client)
+        let bundleID = applicationID
+        guard insert(preview.result, into: client), preview.command == .pwd else { return }
+        let password = preview.result
+        Task {
+            let name = bundleID.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first?.localizedName }
+            do {
+                try await NoteStore.shared.appendGeneratedPassword(password, applicationName: name ?? bundleID)
+            } catch {
+                PasswordSaveWarning.show()
+            }
+        }
     }
 
     private var selection = CandidateSelection()
@@ -324,7 +334,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             selection.setExpanded(false)
             let result = settings.quickCommands.generate(command)
             quickCommand = (command, result, settings.configurationGeneration)
-            candidatePanel.list.showQuickCommand(result)
+            candidatePanel.list.showQuickCommand(result, isPassword: command == .pwd)
             refreshCandidatePanel(to: client)
         case .commitCommand:
             session.endWordEditing()

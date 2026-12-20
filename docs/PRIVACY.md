@@ -2,6 +2,21 @@
 
 SI processes ordinary input locally, with no analytics or raw-keystroke logging. SI does not record a chronological history of composition submissions. Network requests are limited to user-initiated software updates.
 
+## Password quick command
+
+Without a selected master-password vault, confirming a `pwd` preview only
+inserts the password. SI does not save it for later setup. With a vault
+selected, SI saves the inserted password and receiving application name
+in Secure Notes. The app identifier is used if its display
+name is unavailable. Only the generated value is used as the note body.
+This action does not read a password from the host or clipboard. Previews,
+cancelled results and literal spellings are discarded by the command.
+
+Each saved password creates a separate encrypted note retained until deleted
+in **View Notes**. These notes follow the selected vault location, including any backup
+or synchronization performed by the storage provider. Deleting a note does
+not remove external copies. Disabling `pwd` stops future generation.
+
 ## Local candidate ranking
 
 The Rust decoder scores the current composition with bundled dictionary

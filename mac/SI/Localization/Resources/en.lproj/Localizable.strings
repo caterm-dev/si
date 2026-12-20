@@ -400,7 +400,9 @@
 "Insert the local date, optionally with the time." = "Insert the local date, optionally with the time.";
 "Insert the current local time (HH:mm:ss)." = "Insert the current local time (HH:mm:ss).";
 "Date format" = "Date format";
-"Generate a random password locally. Generated values are never saved by quick commands." = "Generate a random password locally. Generated values are never saved by quick commands.";
+"Generate a random password locally. SI saves it with the app name only if you have set a master password for Secure Notes." = "Generate a random password locally. SI saves it with the app name only if you have set a master password for Secure Notes.";
+"Press Tab to insert. Auto-save requires a master password." = "Press Tab to insert. Auto-save requires a master password.";
+"Password inserted but not saved. Check Secure Notes." = "Password inserted but not saved. Check Secure Notes.";
 "Password length: %ld" = "Password length: %ld";
 "Press Tab to insert" = "Press Tab to insert";
 "Random password" = "Random password";

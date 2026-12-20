@@ -140,6 +140,14 @@ actor NoteStore {
         try PropertyListDecoder().decode(NoteAttachment.self, from: data).export(to: folder)
     }
 
+    /// Only a selected master-password vault may receive generated passwords.
+    func appendGeneratedPassword(_ password: String, applicationName: String?) throws {
+        guard try currentVault() != nil else { return }
+        let name = applicationName?.split(whereSeparator: \.isWhitespace).joined(separator: " ") ?? ""
+        let title = "\(name.isEmpty ? "Unknown" : name) application saved password"
+        try append(text: password, title: title, drop: nil)
+    }
+
     // Keep the decrypted index inside the actor when adding from the public composer.
     func append(text: String, title: String = "", drop: NoteDrop?,
                 progress: Progress = Progress(totalUnitCount: -1)) throws {

@@ -1758,6 +1758,18 @@ and verify `time` still works. For `pwd`, check lengths
 8/20/64, all letter-case choices, digits and symbols independently on/off; the
 first character must be a letter and each enabled type must occur at least once.
 Verify these settings survive reopening Settings and restarting SI. Click the generated row.
+Before setup on a disposable profile, confirm `pwd` by Tab and click.
+Verify insertion without a note, setup prompt or warning. Repeat with an
+existing legacy archive and verify its contents remain unchanged. Set up a
+master password and check no earlier passwords appear. Confirm one new synthetic `pwd` preview
+by Tab and another by click. Verify two distinct encrypted notes with the
+receiving application name followed by ` application saved password` and
+only the matching preview in each body. Switch apps immediately after insertion
+and check the original name is retained.
+With the selected volume disconnected, verify the warning leaves the host
+focused, reveals no password and does not repeat insertion or create a local
+copy. Check that preview alone, Escape, literal `pwd`, focus loss before
+confirmation and other quick commands create no notes.
 Check Escape keeps the spelling, Return commits `uuid`, edits dismiss the result,
 held Tab does not confirm from key repeat, and disabled/unknown commands fall back
 to word editing or visible-window Tab consumption. Check Shift-Tab word editing, focus changes, direct/secure input, Settings
