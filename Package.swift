@@ -15,7 +15,7 @@ let package = Package(
         .target(name: "SIAppearance", path: "mac/SI/Appearance"),
         .systemLibrary(name: "CSIRust", path: "mac/Bridge/include"),
         .target(name: "SICore", dependencies: ["CSIRust"], path: "mac/SI/Core"),
-        .target(name: "SIStorage", dependencies: ["SICore"], path: "mac/SI/Storage"),
+        .target(name: "SIStorage", dependencies: ["SICore", "CSIRust"], path: "mac/SI/Storage"),
         .target(name: "SIAppLearning", dependencies: ["SICore"], path: "mac/SI/App",
                 exclude: ["AppDelegate.swift", "SIApplication.swift", "AppUpdater.swift",
                           "AppLearningContext.swift", "AppLearningSampler.swift", "AXDataExport.swift"]),

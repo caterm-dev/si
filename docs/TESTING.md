@@ -888,7 +888,7 @@ Run `./scripts/test.sh` and `./scripts/build.sh`. `LanguageSettingsTests` covers
 
 On an intentionally installed build, confirm that **SI** appears under **Chinese, Simplified** in System Settings → Keyboard → Text Input → Edit → +, with exactly one selectable source. Run `xcrun swift scripts/register-input-source.swift --check "$HOME/Library/Input Methods/SI.app"`; it must report primary discovery language `zh-Hans`. Test both a fresh installation and upgrade from the previous English classification, keeping the same bundle/source identifier and connection name. Reopen System Settings; if registration remains stale, log out and back in without forcing a logout or changing enabled sources from scripts.
 
-Open the input menu and **Typing** settings: neither should offer English/Chinese enable switches. Settings and Check for Updates remain in the menu, and display-language selection remains under Appearance. Check keyboard navigation, VoiceOver and both interface languages in light/dark appearance. With synthetic legacy language flags set to false, restart and type `he`, `nihao`, `iwanttobuild` and `woxiangyaodeploy`: bilingual/mixed conversion and exact literal submission must remain available. Repeat in TextEdit, a browser field, an editor and Terminal, including focus changes, prefix commits and host shortcuts. Direct-input app rules still override conversion; learning/history consent and existing data must remain unchanged. Automated tests/builds do not establish native registration, menu routing, accessibility or host compatibility.
+Open the input menu and **Typing** settings: neither should offer English/Chinese enable switches. Settings, Open Secure Notes and Check for Updates remain in the menu, and display-language selection remains under Appearance. Check keyboard navigation, VoiceOver and both interface languages in light/dark appearance. With synthetic legacy language flags set to false, restart and type `he`, `nihao`, `iwanttobuild` and `woxiangyaodeploy`: bilingual/mixed conversion and exact literal submission must remain available. Repeat in TextEdit, a browser field, an editor and Terminal, including focus changes, prefix commits and host shortcuts. Direct-input app rules still override conversion; learning/history consent and existing data must remain unchanged. Automated tests/builds do not establish native registration, menu routing, accessibility or host compatibility.
 
 On December 2, 2026, removal of the language-enable controls passed 40 focused settings/localization/bridge tests (including the four legacy-language combinations), the unsigned Debug app build, source/packaged plist checks, registration-script type checking and installer shell syntax checks. The packaged primary language is `zh-Hans`; bundle/source IDs, controller name, connection and Latin/Hans repertoire are preserved. Website generation/link checks and generated release installation-copy checks also passed. The full Swift suite did not pass: it reported vocabulary/ranking, presentation and app-data failures, and a storage test terminated with an array-bounds trap. No installation, live registration-category refresh, host typing, keyboard or VoiceOver check was performed.
 
@@ -1811,16 +1811,80 @@ Learning failures. No installation or native host check was performed.
 
 ## Secure Notes preview
 
-With synthetic multilingual text in TextEdit, drag onto the menu bar lock and
-move into the expanded target. Check both drop locations, drag cancellation,
-authentication cancellation and an unsupported link. Drag a rich selection,
+With SI selected, confirm a single SI icon appears with no separate lock.
+Check that the Settings sidebar and search have no Secure Notes page. Choose
+**Open Secure Notes** from the input menu by keyboard and mouse in both
+interface languages. Repeat and verify the same standalone window returns.
+Verify the window opens directly on **New Note** without an authentication
+prompt, saved content, note counts or storage totals. Check that the editor
+and drop area share the available height equally at minimum, default and
+enlarged sizes, including after clearing an attachment. Check the attachment
+count, scrolling and long filenames for a multi-file drop. Confirm the Save
+shortcut hint, success and error messages fit at minimum width in both
+languages. Check that the progress bar and Cancel remain visible during a
+large save. In the library, verify text and attachment icons, copy, the
+labeled trash button with VoiceOver, and file sizes beside each attachment.
+Enter an optional title and confirm that a title alone allows Clear but
+leaves Save disabled. Type synthetic multilingual text, select, copy and
+paste it, check line breaks and verify
+Return inserts a newline. On a fresh profile, complete vault setup first.
+Test Command-S and the Save button. Confirm a
+successful save clears title, text, attachment and undo history without opening the
+library or prompting. Confirm a failed save leaves the draft intact. Try
+Clear, closing and reopening. Confirm an unsaved draft survives switching
+to TextEdit. With learning on, verify note text does not create vocabulary
+or Return field records. Check normal conversion and shortcuts back in TextEdit.
+
+Choose **View Notes** and cancel authentication. Check that the draft
+remains and no notes appear. Close or minimize during authentication and
+check that a late completion reveals nothing. Retry with the system password
+and separately with Touch ID where available. Confirm the progress indicator
+clears and the library opens once without another click, including when
+focus returns after the password prompt closes. If focus does not return
+within three seconds, verify a retry message appears and a later focus change
+does not open the library. Check saved text and attachments. Verify a titled
+note shows its title in place of the body preview and above the body in
+the detail pane. Copy and paste into a disposable document to check that
+only the original body is copied. Verify old notes and new notes with blank
+titles still show their first-line preview. Check that Back,
+Escape, minimizing, switching to Settings and switching apps hide the library,
+including during loading and export. Check reauthentication on each visit.
+
+Drag synthetic multilingual text from TextEdit onto **Drop text or files**.
+Verify the border highlights and resets on exit, cancellation and drop.
+Test **Choose Files…** (Command-O), removing an attachment, adding a caption,
+and saving without authentication. Check the editor, sidebar, selection,
+export and deletion at the minimum window size. Verify changing selection
+cancels a pending deletion confirmation. Test an unsupported link. Drag a rich selection,
 a screenshot, a PDF and multiple documents including an empty file and a file
 over 50 MiB. Check progress and storage totals. Reject a mixed file and folder
 drop and confirm a legacy folder attachment still exports. Export to a
 disposable directory and compare contents. Check original files remain
 unchanged. Cancel a large save and export, check for partial results and
 repeat on a low-space test volume. Try WeChat separately and record
-whether it supports dragging text out. Verify Save, reopen from Settings after a
+whether it supports dragging text out. Verify Save, reopen from the input menu after a
 restart, compare line breaks, cancel deletion and permanently delete the last
 entry. Check Escape, switching apps, keyboard access,
 VoiceOver and both appearances. Use a disposable profile and no real secrets.
+
+### Secure Notes vaults
+
+Use disposable accounts and synthetic notes only. On a fresh profile, check
+the first Save opens setup and preserves the unsaved draft. Test device
+authentication, cancellation and keyboard access for the Note Settings gear.
+Reject short and mismatched master passwords. Set up a vault in a chosen
+directory, then save the draft without a prompt. Repeat with a local v1
+archive and verify the original index and attachment files disappear after
+migration. Move to another volume, compare attachments after export and
+check the old package is gone. A name collision, permission error, missing
+volume or cancellation before publication must preserve the source.
+
+Copy a complete idle package to a second Mac without the original Keychain.
+Open it in Note Settings. Try a wrong password first and verify the original
+selection remains. Check the correct password restores the contents and
+future saves require no password. Try both View Notes authentication methods,
+focus loss, returning to the local archive, changing the master password,
+restarting and deleting the last note. Check that only the new password
+opens the updated package. Verify a disconnected storage volume never
+creates a replacement archive. Repeat at minimum width in both languages,
+with VoiceOver and light and dark appearances.

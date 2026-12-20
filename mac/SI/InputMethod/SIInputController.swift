@@ -50,6 +50,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private var explicitlyNavigated = false
     private weak var memoryClient: (any IMKTextInput)?
     private var applicationID: String?
+    private var editingNote = false
     private var memoryGeneration: UInt64?
     private var memoryLanguageGeneration: UInt64?
     private var sessionContextGeneration: UInt64 = 0
@@ -465,14 +466,14 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
     private func recordReturnFieldLearning(from client: any IMKTextInput, keyGeneration: UInt64) {
         let learning = SentenceLearningSettings.shared
         let languages = LanguageSettings.shared
-        guard learning.canRecord, let app = applicationID, !ControlInputFocus.shared.usesDirectInput(in: app) else { return }
+        guard !editingNote, learning.canRecord, let app = applicationID, !ControlInputFocus.shared.usesDirectInput(in: app) else { return }
         let learningGeneration = learning.generation
         let languageGeneration = languages.configurationGeneration
         let revision = presentationRevision
         func isCurrent() -> Bool {
             let activeClient = self.client()
             return (activeClient as AnyObject?) === (client as AnyObject)
-                && self.ownsReturnField(client, application: app) && self.presentationRevision == revision
+                && !self.editingNote && self.ownsReturnField(client, application: app) && self.presentationRevision == revision
                 && self.keyEventGeneration == keyGeneration && learning.canRecord
                 && learning.generation == learningGeneration && languages.configurationGeneration == languageGeneration
                 && !ControlInputFocus.shared.usesDirectInput(in: app)
@@ -520,7 +521,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                 && secure == IsSecureEventInputEnabled()
         }
         func isCurrent() -> Bool {
-            canContinue() && revision == presentationRevision && app != nil && !secure
+            canContinue() && revision == presentationRevision && app != nil && !secure && !editingNote
         }
         guard let capture = PrecedingTextReader.capture(isCurrent: isCurrent, canContinue: canContinue,
             selection: { client.selectedRange() }, markedRange: { client.markedRange() },
@@ -602,14 +603,14 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             || (candidateClient as AnyObject?) !== ((eventClient ?? client()) as AnyObject?) {
             dismissQuickCommand()
         }
-        if secureInput { session.setPrecedingText(nil) }
+        if secureInput || editingNote { session.setPrecedingText(nil) }
         session.configure(languages: languages.enabledLanguages,
                           learning: memory.learning,
                           dictionary: UserDictionary(),
                           contextGeneration: sessionContextGeneration,
                           configurationGeneration: languages.configurationGeneration,
                           applicationMemory: memory,
-                          compositionLearningEnabled: !secureInput,
+                          compositionLearningEnabled: !secureInput && !editingNote,
                           punctuationCandidatesEnabled: false,
                           pinyinCorrectionMode: languages.pinyinCorrectionEnabled && !secureInput ? .conservative : .off,
                           rerankingEnabled: languages.aiRankingEnabled && !secureInput)
@@ -665,6 +666,11 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             applicationID = identifier.flatMap { $0.isEmpty ? nil : $0 }
             memoryGeneration = nil
             sessionContextGeneration &+= 1
+        }
+        // A delayed commit must keep the draft's privacy boundary even after focus moves.
+        if !sameClient || session.buffer.isEmpty {
+            editingNote = (applicationID == nil || applicationID == Bundle.main.bundleIdentifier)
+                && NSApp.keyWindow is SecureNotesPanel
         }
         let settings = ApplicationMemorySettings.shared
         let languageGeneration = LanguageSettings.shared.configurationGeneration
@@ -811,11 +817,13 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         // Menu callbacks use the same IMK main-thread boundary as showPreferences.
         let state = MainActor.assumeIsolated {
             (canCheckForUpdates: (NSApplication.shared.delegate as? AppDelegate)?.updater.canCheckForUpdates ?? false,
-             settingsTitle: L10n.text("SI Settings…"), updatesTitle: L10n.text("Check for Updates…"))
+             settingsTitle: L10n.text("SI Settings…"), notesTitle: L10n.text("Open Secure Notes"),
+             updatesTitle: L10n.text("Check for Updates…"))
         }
         let menu = NSMenu(title: "SI")
         menu.autoenablesItems = false
         menu.addItem(withTitle: state.settingsTitle, action: #selector(showPreferences(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: state.notesTitle, action: #selector(openSecureNotes(_:)), keyEquivalent: "")
         #if DEBUG
         let exportState = MainActor.assumeIsolated {
             (title: L10n.text("Export Current App AX Data…"), enabled: !AXDataExport.shared.isExporting)
@@ -827,6 +835,10 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let item = menu.addItem(withTitle: state.updatesTitle, action: #selector(checkForUpdates(_:)), keyEquivalent: "")
         item.isEnabled = state.canCheckForUpdates
         return menu
+    }
+
+    @objc nonisolated private func openSecureNotes(_ sender: Any!) {
+        Task { @MainActor in NotesWindow.shared.open() }
     }
 
     @objc nonisolated private func checkForUpdates(_ sender: Any!) {
@@ -970,7 +982,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         let generation = memory.generation
         let contextGeneration = sessionContextGeneration
         let languageGeneration = LanguageSettings.shared.configurationGeneration
-        let recordsVocabulary = memory.usesVocabulary && !IsSecureEventInputEnabled()
+        let recordsVocabulary = !editingNote && memory.usesVocabulary && !IsSecureEventInputEnabled()
         var acceptedLearning = false
         defer { if !acceptedLearning { session.discardCompositionLearning() } }
         guard insert(prefix + commit.text + suffix, into: client,
@@ -980,7 +992,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             configureSession(for: client)
             return
         }
-        if recordsVocabulary,
+        if recordsVocabulary, !editingNote,
            (memoryClient as AnyObject?) === (client as AnyObject),
            (self.client() as AnyObject?) === (client as AnyObject), contextGeneration == sessionContextGeneration,
            languageGeneration == LanguageSettings.shared.configurationGeneration, !IsSecureEventInputEnabled(),

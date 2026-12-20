@@ -3,6 +3,7 @@
 mod app_data;
 mod app_learning;
 mod models;
+mod note_vault;
 mod presentation;
 #[cfg(test)]
 mod work_tests;

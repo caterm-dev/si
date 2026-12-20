@@ -11,3 +11,4 @@ crate-type = ["staticlib"]
 
 [dependencies]
 si-engine = { path = "../si-engine" }
+argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "zeroize"] }

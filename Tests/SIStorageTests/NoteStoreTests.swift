@@ -131,3 +131,64 @@ extension NoteStoreTests {
         }
     }
 }
+
+extension NoteStoreTests {
+    @Test func optionalTitlesPreserveLegacyNotesAndBodyBytes() async throws {
+        struct LegacyNote: Encodable {
+            let id = UUID()
+            let date = Date()
+            let text = "\nLegacy heading\nBody"
+        }
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let key = SymmetricKey(size: .bits256)
+        let legacy = LegacyNote()
+        let data = try JSONEncoder().encode([legacy])
+        let box = try AES.GCM.seal(data, using: key)
+        try #require(box.combined).write(to: url)
+
+        let store = NoteStore(testArchive: url, key: key)
+        let body = "  Synthetic e\u{301}\n第二行  "
+        try await store.append(text: "Plain", title: "  \n\t", drop: nil)
+        try await store.append(text: body, title: "  示例应用 pwd  ", drop: nil)
+        await #expect(throws: NoteStore.Failure.self) {
+            try await store.append(text: "", title: "Title only", drop: nil)
+        }
+
+        let encrypted = try Data(contentsOf: url)
+        #expect(encrypted.range(of: Data("示例应用 pwd".utf8)) == nil)
+        let notes = try await NoteStore(testArchive: url, key: key).load()
+        #expect(notes.map(\.title) == ["示例应用 pwd", nil, nil])
+        #expect(notes.map(\.listTitle) == ["示例应用 pwd", "Plain", "Legacy heading"])
+        #expect(notes.first?.text.utf8.elementsEqual(body.utf8) == true)
+        #expect(notes.last?.id == legacy.id)
+        #expect(notes.last?.text == legacy.text)
+    }
+
+    @Test func composerAppendsWithoutReturningTheLibrary() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "index")
+        let key = SymmetricKey(size: .bits256)
+        let store = NoteStore(testArchive: url, key: key)
+        let original = "  Synthetic e\u{301}\n第二行  "
+        try await store.append(text: original, drop: nil)
+        let first = try Data(contentsOf: url)
+        #expect(first.range(of: Data(original.utf8)) == nil)
+        await #expect(throws: NoteStore.Failure.self) {
+            try await store.append(text: " \n\t", drop: nil)
+        }
+        let wrongKey = NoteStore(testArchive: url, key: SymmetricKey(size: .bits256))
+        await #expect(throws: Error.self) { try await wrongKey.append(text: "Ignored", drop: nil) }
+        #expect(try Data(contentsOf: url) == first)
+        try await store.append(text: "Caption", title: "Example file", drop: .bytes("Example.txt", Data("File".utf8)))
+        let notes = try await NoteStore(testArchive: url, key: key).load()
+        #expect(notes.count == 2)
+        #expect(notes.first?.text == "Caption")
+        #expect(notes.first?.listTitle == "Example file")
+        #expect(notes.last?.title == nil)
+        #expect(notes.first?.files?.first?.name == "Example.txt")
+        #expect(notes.last?.text.utf8.elementsEqual(original.utf8) == true)
+    }
+}

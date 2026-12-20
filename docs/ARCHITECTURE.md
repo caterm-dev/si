@@ -1437,7 +1437,7 @@ App Sandbox is disabled because the legacy InputMethodKit server uses interproce
 
 `LanguageSettings` is main-actor-isolated and observable. Its `enabledLanguages` always returns English and Simplified Chinese, without reading or writing the retired `languages.english` and `languages.simplifiedChinese` preferences. Existing saved false values cannot disable either language. The core and Rust language identities, mixed decoding, learning/history metadata and resource formats are unchanged. Other typing preferences still use the stable `com.caterm.si` defaults domain. A separate punctuation-candidate boolean defaults to false, persists independently of the delimiter policy and increments the configuration generation when changed. InputSession copies this option into each immutable request engine; reconfiguration rejects obsolete results while retaining exact marked input. Absent or unknown punctuation preferences default to Keep Composing (`asTyped`); explicit saved smart/confirm policies remain selected. Settings take effect when the next key event refreshes a composition. Shift and Caps Lock do not select a language mode.
 
-The Release input menu exposes Settings and Check for Updates, without language checkmarks or language selectors. Direct-input application rules still take precedence over conversion. The input source retains its bundle/source identifier and connection name when moving discovery from English to Chinese, Simplified. The installer and registration checker require `zh-Hans` as its primary language. Existing installations may need System Settings reopened or a logout/login to refresh cached registration; neither script changes enabled/selected input sources.
+The Release input menu exposes Settings, Open Secure Notes and Check for Updates, without language checkmarks or language selectors. Direct-input application rules still take precedence over conversion. The input source retains its bundle/source identifier and connection name when moving discovery from English to Chinese, Simplified. The installer and registration checker require `zh-Hans` as its primary language. Existing installations may need System Settings reopened or a logout/login to refresh cached registration; neither script changes enabled/selected input sources.
 
 The Settings window uses a sidebar and a scrollable detail pane. General Settings contains the Appearance page with its existing display-language and theme controls. Search matches page names and common setting labels in the current interface language and English. The visible page binds to the existing settings models. English mode, automatic memory and application rules share the Typing page; their localized search terms also resolve there. Typing, personal data, optional permissions and software updates have separate pages, and their existing management sheets and confirmation actions remain attached to their controls.
 
@@ -1716,20 +1716,91 @@ The installed SDK headers are the source of truth for imported Swift method name
 
 ## Secure Notes preview
 
-The status item accepts copy drags of file URLs or a single inline item
+The system owns the input source icon. SI adds an Open Secure Notes command
+through `SIInputController.menu()` and creates no separate status item.
+The command presents one resizable window on the main actor. It passes no
+IMK client or command dictionary to the window. Settings has no notes page.
+
+The default page owns a window-local `NoteComposer`. It only holds unsaved
+input, progress and status. The editor supports normal text editing and
+explicit paste. SI suppresses preceding-text capture, Return field learning
+and vocabulary recording for its own Secure Notes editor. App Learning
+already excludes SI. The draft remains in memory and visible across focus
+changes. Clear, a successful save or closing the window discards it.
+`NoteStore.append` updates the existing encrypted index inside the storage
+actor and returns no notes to the composer. Saving uses the login Keychain
+key without invoking LocalAuthentication. The optional title shares the
+encrypted index with the unchanged body. The store trims surrounding
+whitespace from titles and omits blank titles. Existing entries decode
+without a title and retain their first-line preview. A titled entry shows
+only its title and date in the list. Copy always uses the body alone.
+
+View Notes and Note Settings use LocalAuthentication. A separate password
+action opens the current vault with its master password. The system dialog can
+finish before SI becomes active or the notes window becomes key. The current
+verified request waits for both conditions in either order, with a three-second
+timeout. Expiration clears the request and shows a retry message. Only a
+focused, visible window can consume the request to create a separate
+`NotesLibrary` and present the list and detail pane. Back,
+Escape, minimization and loss of focus discard the library session, cancel
+pending work and return to the composer. The export sheet stays in the same
+session. Deactivating SI ends viewing even with a sheet attached. Closing
+or minimizing invalidates pending authentication. Late store results cannot
+reopen a closed session. Explicit Copy writes the selected note's text to the
+general pasteboard. SI does not monitor the clipboard or clear it on exit.
+
+The AppKit drop view accepts copy drags of file URLs or a single inline item
 (plain text, URL, RTF, PNG, JPEG, TIFF or PDF). Inline bytes come from the
 drag pasteboard at drop time. File reads begin on Save. New attachments use 1 MiB AES-GCM chunks. Each chunk authenticates the note
 UUID, file position, file size and offset. The encrypted index holds the ordered
 names and lengths. Empty files have one authenticated box. Regular files stream
 from disk while inline items arrive in memory. The former sealed property list
 format is read only for legacy exports, including folders. Export uses a new private directory under a chosen folder. SI does not send it to
-conversion or learning. LocalAuthentication gates the window. This is an app UI
-check, not a user-presence requirement on the login Keychain item. NoteStore
-serializes changes off the main actor and atomically replaces an AES-GCM archive
-at ~/Library/Application Support/SI/SecureNotes/notes-v1.enc. Notes persist until
-deleted. Removing the last note removes the archive and retains the random key.
+conversion or learning. The UI gates viewing. The local Keychain entry
+permits saving without a separate user-presence challenge. NoteStore
+serializes changes off the main actor and atomically replaces the AES-GCM
+index. Notes persist until deleted. Removing the last note keeps a valid
+encrypted empty index in a vault. Legacy archives remove their empty index.
 Deletion removes the index entry before the attachment. A pending UUID marker allows the next load to clean up an interrupted
 attachment change after checking the index. Failed and cancelled exports
 attempt to remove the newly created directory. Process termination during
 export may leave a partial plaintext copy. Deletion does not erase backups
 or previously exported copies.
+
+
+### Portable vaults
+
+Note Settings lives in the notes window. The default location is
+`~/Library/Application Support/SI/SecureNotes/Secure Notes.sivault`.
+An atomic `notes-v1.enc.location` file in that Application Support folder
+records the selected path and UUID. An unavailable selected vault fails
+closed. Without a selection, SI reads the original `notes-v1.enc` and v1
+Keychain entry. Setup migrates the existing encrypted index and UUID
+attachments using their original key, or generates a random 256-bit key
+for an empty vault. Each selected vault has its own Keychain account.
+Opening a different package validates the password, index and attachment
+sizes before switching. An unmigrated local collection can be reselected.
+
+Vault format 1 stores a public UUID, version, random 16-byte salt and
+AES-GCM-wrapped data key in `vault.json`. The wrapping key comes from
+Argon2id v19 over exact password UTF-8, 64 MiB, three passes, four lanes,
+32 output bytes ([RFC 9106 §4](https://www.rfc-editor.org/rfc/rfc9106.html#section-4)).
+The version and UUID are authenticated as additional data. An HMAC-SHA256
+over the salt and wrapped key uses a separate HKDF-SHA256 key scoped to
+the version and UUID. This lets the cached-key path check the header too.
+Password changes require the current password and atomically replace the
+header with a new salt and wrapping. Previously copied headers or cached
+keys remain usable with their original data key. There is no recovery server.
+
+The macOS bridge uses [RustCrypto argon2 0.6.0](https://crates.io/crates/argon2/0.6.0)
+for this operation only. Cargo.lock pins the sources. The MIT license option
+permits GPLv3 redistribution with notices. The app build copies the upstream
+MIT notices for this dependency and its linked dependencies from
+`crates/si-macos-bridge/licenses/SecureNotes-MIT.txt`. No data generation is required.
+
+Moves stage a private package in the chosen parent folder, compare encrypted
+attachments, verify the header and index and publish to a free name. The local
+selection changes before removing known source files. SI never recursively
+deletes the original folder. A cleanup failure reports that the new vault is
+active and some originals may remain. A crash can leave staging or source
+files. Use one writer per package. There is no cross-device coordination.

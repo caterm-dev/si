@@ -73,6 +73,6 @@ for model in RerankerLarge; do
 done
 rm -rf "$resource_dir/Notices/Chinese" "$resource_dir/Notices/English"
 mkdir -p "$resource_dir/Notices/Engine"
-for notice in crates/si-engine/licenses/*.txt; do
+for notice in crates/si-engine/licenses/*.txt crates/si-macos-bridge/licenses/*.txt; do
     install -m 644 "$notice" "$resource_dir/Notices/Engine/"
 done

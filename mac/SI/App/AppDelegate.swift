@@ -5,7 +5,6 @@ import OSLog
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let updater = AppUpdater()
-    private var notesMenu: NotesMenu?
     private var server: IMKServer?
     private var settingsWindow: NSWindow?
     private var initialSettingsScreen: NSScreen?
@@ -26,7 +25,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         self.server = server
-        notesMenu = NotesMenu()
         LanguageSettings.shared.prepareRankingModel()
         updater.start()
         AppLearningSampler.shared.start()

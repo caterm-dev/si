@@ -1,161 +1,198 @@
-import SwiftUI
 import LocalAuthentication
+import SwiftUI
 
 @MainActor
 final class NotesWindow: NSObject, NSWindowDelegate {
     static let shared = NotesWindow()
     private var window: NSWindow?
     private var authentication: LAContext?
+    private var focusTimeout: Task<Void, Never>?
+    private var library: NotesLibrary?
+    private var settings: NoteVaultSettings?
+    private var requestingSettings = false
+    private var composer: NoteComposer?
 
-    func open(text: String? = nil, drop: NoteDrop? = nil) {
+    private override init() {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(lock),
+            name: NSApplication.didResignActiveNotification, object: NSApp)
+        NotificationCenter.default.addObserver(self, selector: #selector(applicationBecameActive),
+            name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateTitle),
+            name: InterfaceLanguageSettings.didChange, object: InterfaceLanguageSettings.shared)
+    }
+
+    func open() {
         NSApp.setActivationPolicy(.accessory)
-        NSApp.activate(ignoringOtherApps: true)
-        authentication?.invalidate()
-        window?.close()
-        let context = LAContext()
-        authentication = context
-        Task {
-            defer { if authentication === context { authentication = nil } }
-            guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication,
-                localizedReason: L10n.text("Open Secure Notes"))) == true,
-                  authentication === context else { return }
-            let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 420),
-                                 styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        if window == nil {
+            let panel = SecureNotesPanel(contentRect: NSRect(x: 0, y: 0, width: 780, height: 520),
+                                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                                 backing: .buffered, defer: false)
             panel.isReleasedWhenClosed = false
-            panel.title = L10n.text("Secure Notes")
+            panel.isRestorable = false
+            panel.tabbingMode = .disallowed
+            panel.contentMinSize = NSSize(width: 620, height: 420)
             panel.delegate = self
-            panel.contentViewController = NSHostingController(rootView: NotesView(
-                draft: text.map { SecureNote(id: UUID(), date: Date(), text: $0) }, drop: drop))
             window = panel
+            updateTitle()
+            composer = NoteComposer()
+            showComposer()
             panel.center()
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func updateTitle() {
+        window?.title = L10n.text("Secure Notes")
+    }
+
+    private func show(_ view: some View) {
+        guard let window else { return }
+        let host = NSHostingController(rootView: view)
+        host.sizingOptions = []
+        host.view.frame = window.contentLayoutRect
+        window.contentViewController = host
+    }
+
+    private func showComposer() {
+        guard let composer else { return }
+        show(NoteComposerView(composer: composer, viewNotes: { self.authenticate(settings: false) },
+                              settings: { self.authenticate(settings: true) },
+                              unlock: { self.presentSettings(.unlock) }))
+    }
+
+    private func authenticate(settings: Bool) {
+        guard let window, let composer, !composer.busy, library == nil, authentication == nil else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        let context = LAContext()
+        requestingSettings = settings
+        authentication = context
+        composer.status = nil
+        composer.authenticating = true
+        Task {
+            let granted = try? await context.evaluatePolicy(.deviceOwnerAuthentication,
+                localizedReason: L10n.text(settings ? "Manage your secure vault" : "View saved notes"))
+            guard authentication === context, self.window === window else { return }
+            guard granted == true, window.isVisible, !window.isMiniaturized else {
+                failAuthentication()
+                return
+            }
+
+            // The system password panel can return success before either focus callback.
+            // Only this verified request may wait for focus, and only briefly.
+            focusTimeout = Task {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                guard authentication === context else { return }
+                failAuthentication()
+            }
             NSApp.activate(ignoringOtherApps: true)
-            panel.makeKeyAndOrderFront(nil)
+            window.makeKeyAndOrderFront(nil)
+            presentIfReady()
         }
     }
 
+    @objc private func applicationBecameActive() {
+        guard focusTimeout != nil else { return }
+        window?.makeKeyAndOrderFront(nil)
+        presentIfReady()
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        presentIfReady()
+    }
+
+    private func presentIfReady() {
+        guard focusTimeout != nil, let window, window.isVisible, !window.isMiniaturized,
+              NSApp.isActive, window.isKeyWindow else { return }
+        let manage = requestingSettings
+        cancelAuthentication()
+        if manage { presentSettings(.home) } else { presentLibrary() }
+    }
+
+    private func presentSettings(_ page: NoteVaultSettings.Page) {
+        guard settings == nil, library == nil, composer?.busy == false else { return }
+        let session = NoteVaultSettings(page: page)
+        settings = session
+        show(NoteVaultSettingsView(settings: session, back: lock) { [weak self, weak session] in
+            guard let self, let session, self.settings === session, self.window?.isKeyWindow == true,
+                  NSApp.isActive else { return }
+            session.close()
+            self.settings = nil
+            self.presentLibrary()
+        })
+    }
+
+    private func presentLibrary() {
+        let library = NotesLibrary()
+        self.library = library
+        show(NotesView(library: library, back: lock))
+    }
+
+    private func failAuthentication() {
+        cancelAuthentication()
+        composer?.status = "Could not open saved notes. Try again."
+    }
+
+    // Keep a drop destination available without keeping the unlocked view behind it.
+    @objc private func lock() {
+        if focusTimeout != nil { failAuthentication() }
+        guard library != nil || settings != nil else { return }
+        settings?.close()
+        settings = nil
+        library?.close()
+        library = nil
+        (window?.attachedSheet as? NSOpenPanel)?.cancel(nil)
+        showComposer()
+    }
+
     func windowDidResignKey(_ notification: Notification) {
-        if let panel = notification.object as? NSWindow, panel === window, panel.attachedSheet == nil { panel.close() }
+        if window?.attachedSheet == nil { lock() }
+    }
+
+    func windowWillMiniaturize(_ notification: Notification) {
+        cancelAuthentication()
+        lock()
     }
 
     func windowWillClose(_ notification: Notification) {
+        cancelAuthentication()
+        library?.close()
+        library = nil
+        settings?.close()
+        settings = nil
+        composer?.close()
+        composer = nil
         window?.delegate = nil
         window?.contentViewController = nil
         window = nil
     }
+
+    private func cancelAuthentication() {
+        focusTimeout?.cancel()
+        focusTimeout = nil
+        composer?.authenticating = false
+        authentication?.invalidate()
+        authentication = nil
+    }
 }
 
-private struct NotesView: View {
-    @State var draft: SecureNote?
-    @State var drop: NoteDrop?
-    @State private var notes: [SecureNote] = []
-    @State private var operation: Task<Void, Never>?
-    @State private var progress = Progress(totalUnitCount: -1)
-    @State private var busy = false
-    @State private var failure: String?
-    @State private var pendingDelete: UUID?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let draft {
-                Text(L10n.text(drop == nil ? "Save this text?" : "Save an encrypted copy?")).font(.headline)
-                if drop != nil {
-                    Text(L10n.text("Original files stay in place. Folders are unsupported."))
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                ScrollView { Text(verbatim: draft.text).frame(maxWidth: .infinity, alignment: .leading) }
-                Button(L10n.text("Save")) { update(draft) }.keyboardShortcut(.defaultAction).disabled(busy)
-            } else if notes.isEmpty && !busy && failure == nil {
-                ContentUnavailableView(L10n.text("Secure Notes"), systemImage: "lock.doc",
-                    description: Text(L10n.text("Drag text or files onto the menu bar lock to save it.")))
-            } else {
-                List(notes) { note in
-                    VStack(alignment: .leading) {
-                        HStack {
-                            Text(note.date.formatted()).foregroundStyle(.secondary)
-                            Spacer()
-                            if let bytes = note.attachmentBytes {
-                                Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .binary))
-                                Button(L10n.text("Export…")) { export(note) }
-                            }
-                            if pendingDelete == note.id {
-                                Button(L10n.text("Cancel")) { pendingDelete = nil }
-                                Button(L10n.text("Delete Permanently"), role: .destructive) { update(note) }
-                            } else {
-                                Button(L10n.text("Delete")) { pendingDelete = note.id }
-                            }
-                        }
-                        Text(verbatim: note.text).textSelection(.enabled)
-                    }.padding(.vertical, 8)
-                }.buttonStyle(.borderless).disabled(busy)
-            }
-            if busy {
-                HStack {
-                    ProgressView(progress).controlSize(.small)
-                    if operation != nil {
-                        Button(L10n.text("Cancel")) { operation?.cancel() }
-                    }
-                }
-            } else if draft == nil {
-                let bytes = notes.reduce(0) { $0 + ($1.attachmentBytes ?? 0) }
-                LabeledContent(L10n.text("Attachment storage"),
-                    value: ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .binary))
-                    .foregroundStyle(.secondary)
-            }
-            if let failure { Text(L10n.text(failure)).foregroundStyle(.red) }
-            Spacer(minLength: 0)
-            Button(L10n.text("Lock")) { NSApp.keyWindow?.close() }.keyboardShortcut(.cancelAction)
+// The accessory app has no Edit menu. Route standard shortcuts only to the focused draft editor.
+final class SecureNotesPanel: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard let editor = firstResponder as? NSTextView, editor.isEditable,
+              event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command else {
+            return super.performKeyEquivalent(with: event)
         }
-        .onDisappear { operation?.cancel() }
-        .padding(20)
-        .frame(minWidth: 420, minHeight: 320)
-        .task {
-            guard draft == nil else { return }
-            busy = true
-            do { notes = try await NoteStore.shared.load() } catch { failure = "Cannot access notes. Check Keychain and storage limits." }
-            busy = false
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "a": editor.selectAll(nil)
+        case "c": editor.copy(nil)
+        case "v": editor.pasteAsPlainText(nil)
+        case "x": editor.cut(nil)
+        case "z": editor.undoManager?.undo()
+        default: return super.performKeyEquivalent(with: event)
         }
-    }
-
-    private func export(_ note: SecureNote) {
-        guard let window = NSApp.keyWindow else { return }
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.message = L10n.text("Choose a folder for an unencrypted copy.")
-        panel.beginSheetModal(for: window) { result in
-            guard result == .OK, let url = panel.url else { return }
-            busy = true
-            failure = nil
-            progress = Progress(totalUnitCount: -1)
-            operation = Task {
-                defer { busy = false; operation = nil }
-                do { try await NoteStore.shared.export(note.id, to: url, progress: progress) }
-                catch is CancellationError { }
-                catch NoteAttachment.Problem.capacity { failure = "Not enough disk space." }
-                catch { failure = "Could not export this attachment." }
-            }
-        }
-    }
-
-    private func update(_ note: SecureNote) {
-        busy = true
-        failure = nil
-        let delete = draft == nil
-        progress = Progress(totalUnitCount: -1)
-        operation = Task {
-            defer { busy = false; operation = nil }
-            do {
-                notes = try await NoteStore.shared.update(note, delete: delete, drop: drop, progress: progress)
-                pendingDelete = nil
-                draft = nil
-                drop = nil
-            } catch is CancellationError {
-            } catch NoteAttachment.Problem.capacity {
-                failure = "Not enough disk space."
-            } catch NoteAttachment.Problem.unsupported {
-                failure = "Use readable files with unique names. Folders and links are unsupported."
-            } catch { failure = "Cannot access notes. Check Keychain and storage limits." }
-        }
+        return true
     }
 }

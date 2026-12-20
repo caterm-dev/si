@@ -1258,17 +1258,47 @@ See the [wordfreq English frequency notice](mac/SI/Resources/RankingNotices.txt)
 
 ## Secure Notes preview
 
-Drag text, images or regular files onto the menu bar lock or its expanded
-target. Authenticate and choose Save. SI saves an encrypted copy and leaves
-originals in place. Click the lock or open Settings → Personal Data → Secure
-Notes to read text, export attachments or permanently delete entries. Export
-creates an unencrypted SI-UUID folder inside the directory you choose. Closing
-the window or switching away discards an unsaved preview.
+With SI selected, choose **Open Secure Notes** from the input menu. The
+standalone window opens on **New Note**. There is no separate menu bar icon
+or Settings page. The editor and drop area share the available height equally.
+Use the gear button to open **Note Settings** after device authentication.
+Choose **Set Up Vault**, select a destination folder and confirm a master
+password of at least 12 characters. Setup moves existing local notes and
+attachments into `Secure Notes.sivault`. For a new profile, the first Save
+opens setup if needed. Return to the draft and save it after setup.
+
+Enter an optional title and type or paste multiline text in the upper half.
+Drag text, images or files to the lower half, or use **Choose Files…** (Command-O). Review the attachment
+list in the drop area before saving. Use **Save**
+(Command-S) to encrypt a copy and clear the draft. Originals stay in place.
+Once configured, adding notes requires no separate authentication.
+
+Use **Choose Folder…** in Note Settings to move the active vault. SI checks
+the new copy, switches to it and removes the original. An existing destination
+is never overwritten. To use another Mac, copy the entire `.sivault` package
+while idle, choose **Open Vault…** on the other Mac and enter the master
+password. Opening another vault switches between independent collections.
+SI stores a local key in Keychain. It provides no server, sync or merge.
+Use a single writer and keep an independent backup. Cloud or network folders
+may be copied or synchronized by the chosen storage provider.
+
+The draft stays visible when switching apps so you can collect text or drag
+files into the window. **Clear** or closing the window discards unsaved input.
+**View Notes** uses device owner authentication. Its menu also offers
+**Use Master Password…** for a configured vault. After authentication,
+you can browse saved notes, copy text, export attachments and permanently
+delete entries. A title appears in the list and above the note body. Untitled
+notes keep their first-line preview. **Copy** puts only the plaintext body
+on the system clipboard. Export creates an unencrypted SI-UUID folder inside the directory you choose. **Back to New
+Note**, Escape, minimizing or switching away hides saved notes. Viewing them
+again requires authentication.
 
 SI accepts multiple regular files together. Folders, links, special files and
 duplicate names reject the whole drop. Files stream in 1 MiB chunks. Save and
 Export show progress and support cancellation. Available disk space determines
-attachment capacity. The list reports encrypted attachment usage. Text and the
+attachment capacity. The list reports encrypted attachment usage. Titles, text and the
 file index still share an 8 MiB encoded limit. Existing folder attachments
-remain exportable. Use synthetic data during evaluation. Losing the login
-Keychain key makes the notes unreadable.
+remain exportable. Use synthetic data during evaluation. A legacy archive
+still needs its original login Keychain until migrated. Losing both the vault
+password and the local key makes a vault unreadable. Changing a password
+does not revoke older copies or keys already stored on other Macs.

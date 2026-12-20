@@ -5,6 +5,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Vault v1. Password bytes, 16-byte salt, separate 32-byte output. */
+bool si_vault_derive_key(const uint8_t *password, size_t length, const uint8_t *salt, uint8_t *output);
+
 typedef struct SIEngine SIEngine;
 typedef struct SICandidates SICandidates;
 typedef struct SIPrecedingTextCache SIPrecedingTextCache;
