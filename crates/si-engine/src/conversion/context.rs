@@ -219,6 +219,10 @@ impl<'a> Context<'a> {
             .collect()
     }
 
+    pub(super) fn base_history(&self, text: &str, scoring: &Scoring<'_>) -> History {
+        self.segment_history(text, &self.base_segmenter, ModelKind::Base, scoring)
+    }
+
     fn segment_history(
         &self,
         text: &str,

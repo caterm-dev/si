@@ -14,7 +14,7 @@ struct MarkedTextPresentation {
         let source = Array(buffer)
         // Prefix choices describe only consumed spelling. Use a complete hypothesis so
         // their unconverted remainder never acquires guessed syllable/word boundaries.
-        let candidate = candidates.first { !$0.isLiteral && !$0.isPartial && !$0.hasLiteralSegments && !$0.requiresExplicitSelection }
+        let candidate = candidates.first { !$0.isLiteral && !$0.isPartial && !$0.hasLiteralSegments }
         let boundaries = candidate.map { Set($0.sourceSegmentBoundaries) }
             ?? previous?.retainedBoundaries(for: source) ?? []
         self.source = source

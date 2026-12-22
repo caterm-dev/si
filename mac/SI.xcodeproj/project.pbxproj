@@ -21,6 +21,11 @@
 			path = SI;
 			sourceTree = "<group>";
 		};
+		000000000000000000000012 /* Core */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ../shared/Core;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -40,6 +45,7 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000010 /* SI */,
+				000000000000000000000012 /* Core */,
 				000000000000000000000020 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -70,6 +76,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				000000000000000000000010 /* SI */,
+				000000000000000000000012 /* Core */,
 			);
 			name = SI;
 			packageProductDependencies = (
@@ -317,7 +324,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_INCLUDE_PATHS = "$(inherited) $(SRCROOT)/Bridge/include";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(SRCROOT)/../shared/Bridge/include";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
 			};
@@ -355,7 +362,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_INCLUDE_PATHS = "$(inherited) $(SRCROOT)/Bridge/include";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(SRCROOT)/../shared/Bridge/include";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
 			};

@@ -4198,19 +4198,49 @@ fn pinyin_correction_reports_the_edit_kind_and_original_word_span() -> io::Resul
     add(&mut lexicon, ZH, "lv'se", "绿色", 100);
     let resources = directory.resources(&mut lexicon, None)?;
     let engine = CandidateEngine::new(&resources, None).with_pinyin_correction(true);
-    for (spelling, output, edited_word, kind) in [
-        ("niao", "你好", "niao", CorrectionKind::MissingKey),
-        ("nohao", "你好", "nohao", CorrectionKind::NeighborKey),
-        ("nihoa", "你好", "nihoa", CorrectionKind::AdjacentSwap),
+    for (spelling, output, edited_word, kind, cuts) in [
+        (
+            "niao",
+            "你好",
+            "niao",
+            CorrectionKind::MissingKey,
+            &[2, 4][..],
+        ),
+        ("nhao", "你好", "nhao", CorrectionKind::MissingKey, &[1, 4]),
+        (
+            "nohao",
+            "你好",
+            "nohao",
+            CorrectionKind::NeighborKey,
+            &[2, 5],
+        ),
+        (
+            "nihoa",
+            "你好",
+            "nihoa",
+            CorrectionKind::AdjacentSwap,
+            &[2, 5],
+        ),
+        (
+            "lu:es",
+            "绿色",
+            "lu:es",
+            CorrectionKind::AdjacentSwap,
+            &[3, 5],
+        ),
         (
             "lü'se'nihoa",
             "绿色你好",
             "nihoa",
             CorrectionKind::AdjacentSwap,
+            &[4, 7, 9, 12],
         ),
     ] {
         let rows = engine.candidates(spelling, CHINESE);
         let row = find(&rows, output, CandidateLanguage::Chinese, spelling.len());
+        assert_eq!(row.source_boundaries, cuts, "{spelling}");
+        assert!(row.confirmation_boundaries.is_empty());
+        assert!(row.word_ends.is_empty());
         assert_eq!(
             row.correction,
             Some(Correction {
@@ -6103,5 +6133,36 @@ fn lexical_and_opening_reuse_preserves_dense_edits_and_current_correction_prefer
         lexical_hits > 0 && opening_hits > 0,
         "exercise both reuse layers"
     );
+    Ok(())
+}
+
+#[test]
+fn next_words_merge_written_suffixes_and_gram_history_without_composition() -> io::Result<()> {
+    let directory = Scratch::new()?;
+    let mut lexicon = Lexicon::new();
+    let today = add(&mut lexicon, ZH, "jin'tian", "今天", 100);
+    let go = add(&mut lexicon, ZH, "qu", "去", 100);
+    let see = add(&mut lexicon, ZH, "kan", "看", 100);
+    add(&mut lexicon, ZH, "qu'kan", "去看", 30);
+    add(&mut lexicon, ZH, "qu'na", "去哪", 40);
+    let play = add(&mut lexicon, ZH, "wan", "玩", 30);
+    let good = add(&mut lexicon, EN, "good", "good", 100);
+    let night = add(&mut lexicon, EN, "night", "night", 100);
+    let marker = lexicon.add_word("</s>", 0).unwrap();
+    let mut grams = GramBuilder::new();
+    grams.add(&[go, see], 50).unwrap();
+    grams.add(&[today, go, play], 20).unwrap();
+    grams.add(&[good, night], 15).unwrap();
+    grams.add(&[good, marker], 9999).unwrap();
+    let base = directory.resources(&mut lexicon, Some(grams))?;
+    let engine = CandidateEngine::new(&base, None);
+    assert_eq!(engine.next_words("去"), ["看", "哪"]);
+    assert_eq!(engine.next_words("上句。今天去"), ["玩", "看", "哪"]);
+    assert_eq!(engine.next_words("今天。去"), ["看", "哪"]);
+    assert_eq!(engine.next_words("Good "), ["night"]);
+    for input in ["", " ", "去。", "去\n", "Good!", "去🙂"] {
+        assert!(engine.next_words(input).is_empty());
+    }
+    assert!(engine.candidates("", BILINGUAL).is_empty());
     Ok(())
 }

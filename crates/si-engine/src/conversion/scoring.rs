@@ -131,6 +131,21 @@ impl<'a> Scoring<'a> {
         (self.base.lexicon, self.user.map(|user| user.lexicon))
     }
 
+    pub(super) fn visit_base_continuations(
+        &self,
+        history: History,
+        mut visit: impl FnMut(usize, &'a str, u64),
+    ) {
+        let Some(grams) = self.base.grams else { return };
+        for key in context_keys(history.base).rev() {
+            for (id, count) in grams.context(&key.ids[..key.len]).continuations() {
+                if let Some(text) = self.base.lexicon.text(id) {
+                    visit(key.len, text, count);
+                }
+            }
+        }
+    }
+
     pub(super) fn user_snapshot(&self, user: &'a EngineResources) -> Self {
         Self {
             config: self.config,

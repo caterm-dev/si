@@ -4,15 +4,76 @@
 
 SI exposes one macOS input source with Simplified Chinese and English always enabled together. Settings and the input menu contain no input-language switches or active-language mode. Matching Chinese, English and mixed candidates coexist; ambiguity is a choice for the user rather than a reason to switch modes. Literal input is always offered. Engine/library language filters remain available for fixtures and offline tools.
 
-## iOS keyboard demo
+## iOS keyboard
 
-The separate SIInput app and SIKeyboard extension both compile
-`iOS/SIInput/Shared/KeyboardView.swift`. Each view owns its current
-key layout and one-shot Shift state. The extension forwards literal text
-and backspace to the current `UITextDocumentProxy` and delegates the globe
-key to UIKit when requested. It reads no document context, requests no
-open access and uses no conversion or learning engine. The app's built-in
-demo sends the same actions to temporary view state.
+The macOS target compiles `shared/Core` directly, preserving the existing
+module and visibility. Both iOS targets link the local Swift package's
+`SICore` product built from those same sources. All three targets use
+`shared/Bridge/include` and the same Rust static library source. The build
+script selects the target by SDK and architecture. Each iOS bundle carries
+its own validated SIEngine resources. Only macOS SwiftPM fixtures use the
+test resource environment variable.
+
+The iOS targets share `KeyboardView`, `CandidateBar` and a view-local
+`KeyboardSession`. Composition stays in the keyboard until confirmation.
+The adapter schedules cancellable requests off the main actor, queues
+confirmation keys behind unresolved work and rejects stale taps, results
+and document identifiers. Prefix confirmation keeps the remaining source
+editable. The app writes practice output to transient SwiftUI state.
+The extension writes through UITextDocumentProxy and uses the available
+preceding context for local ranking. The globe action belongs to UIKit.
+
+When composition is empty, the strip offers fixed quick replies or up to
+12 next-word suggestions. These actions stay separate from conversion
+candidates. Swift requests suggestions off the main actor and checks the
+document, revision and preceding text before display and again on tap.
+Rust segments the last fragment of up to 256 preceding Unicode scalars.
+It combines bundled word grams for up to four prior words with dictionary
+completions of a trailing Han sequence. Only the missing suffix is offered.
+A small set of conversational openings such as 我 and I gives priority to
+common continuations present in the dictionary. Taps apply the ordinary
+smart spacing preference and refresh suggestions from the updated field.
+
+The collapsed candidate strip reserves a fixed trailing expansion button.
+Its scroll view can cancel button tracking when a tap turns into a drag.
+Caret and status changes preserve the current buttons. During ordinary edits
+the strip and grid keep the last completed buttons without touch or VoiceOver
+actions. The pending literal stays out of the list. The latest completed
+request replaces the buttons and restores interaction. Prefix confirmation
+clears the old list before converting the remainder. A new spelling resets
+the scroll position when its results arrive, as does switching layouts.
+The extension echoes the spelling on the space bar. Practice underlines it
+beside the committed text. Both use whole-candidate boundaries for display
+spacing without modifying the buffer. A whole spelling correction can supply
+these display boundaries even though it requires explicit selection.
+During conversion, `KeyboardSpelling`
+keeps the previous display boundaries and shifts those after an edit by
+the change in source character count. Fresh results replace the boundaries.
+The expanded grid fills the keyboard
+and lays out candidates in order across one or more cells. The collapse
+chevron and any required globe key stay outside the scrolling area.
+Holding Space on the regular keyboard exposes the editing controls.
+The host return key type determines the action icon.
+
+Each key uses its UIKit highlight state for press feedback. Character
+keys share one noninteractive preview label per keyboard. It shows the
+key title on touch down and stays visible for 80 ms after a successful
+tap. The next press replaces it immediately. Cancellation, leaving the
+key, expansion and keyboard reset clear the preview. Input still occurs
+on touch up inside the key.
+
+SIInput owns the App Group settings snapshot. SIKeyboard reads it on
+appearance with Full Access off. Settings and the extension's private
+learning archive use separate actors and revision-ordered writes. The
+keyboard carries no macOS AX, App Learning, Sentence Learning or vault
+integration. See [iOS privacy](PRIVACY.md#ios-keyboard).
+
+The optional display language identifier in `keyboard-v1.json` selects
+English or Simplified Chinese. Missing and unknown identifiers use the
+bundle’s preferred localization. Both targets package the same localized
+strings from `iOS/SIInput/Shared`. SwiftUI uses the selected locale and
+UIKit resolves labels from the corresponding bundle. A language-only
+change updates presentation without reconfiguring the input session.
 
 ## Data flow
 
@@ -313,7 +374,11 @@ The macOS app and the Rust CLI share this lexical scoring.
 The Rust API exposes an opt-in Pinyin typo search through
 `CandidateEngine::with_pinyin_correction`. It explores one missing key,
 neighboring-key substitution or adjacent swap within a dictionary syllable.
-Every typed letter is retained in the spelling alignment. Existing completion
+Every typed letter is retained in the spelling alignment. For display, a
+missing key shifts subsequent syllable ends back one normalized unit before
+mapping them to source bytes. Substitutions and swaps preserve the lengths.
+Corrected paths still provide no automatic confirmation boundaries.
+Existing completion
 handles unfinished spellings. The search visits only branches present in
 the sorted dictionary prefix ranges under per-position and per-composition
 probe budgets and a 48-letter dictionary match window, reserving work for
@@ -1137,14 +1202,15 @@ The app always configures punctuation candidate generation off. Settings removes
 text using source-character cuts from the highest-ranked whole nonverbatim
 candidate. Chinese lexical traces carry source-only syllable cuts separately
 from output-aligned confirmation evidence; English trace nodes delimit words.
-Incomplete direct Chinese readings retain their typed cuts as display metadata
-without creating confirmation evidence. The projection inserts visual spaces,
+Incomplete Chinese readings and whole Pinyin corrections supply display
+boundaries in the typed spelling without creating confirmation evidence.
+The projection inserts visual spaces,
 preserves original bytes/casing/apostrophes, and maps the character caret to the
 displayed UTF-16 offset, including those spaces. The controller uses that offset
 for the marked selection. Editing, commits, learning and history continue to use
-the original session buffer. Pending searches have only current
-literal spelling until revision-checked hints/full results supply segmentation;
-identical marked text/selection is not resent. Prefix-only candidates do not
+the original session buffer. Pending searches keep display spaces in unchanged
+source runs until current results supply fresh segmentation. The controller
+skips identical marked text and selection updates. Prefix-only candidates do not
 invent segmentation for an unconsumed remainder.
 
 `CandidateSelection` owns one client-local engine shortlist, selected index and

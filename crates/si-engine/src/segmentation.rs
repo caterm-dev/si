@@ -313,6 +313,21 @@ impl<'a> Segmenter<'a> {
         }
     }
 
+    /// Written-form suffixes and counts from the immutable base index.
+    pub(crate) fn base_completions<'s>(
+        &'s self,
+        prefix: &'s str,
+    ) -> impl Iterator<Item = (&'a str, f64)> + 's {
+        assert!(self.user.is_none());
+        let start = self
+            .entries
+            .partition_point(|row| row.text(self.lexicon, None) <= prefix);
+        self.entries[start..].iter().map_while(move |row| {
+            let suffix = row.text(self.lexicon, None).strip_prefix(prefix)?;
+            Some((suffix, row.mass - 1.0))
+        })
+    }
+
     /// Choose the highest-scoring complete path, preserving exact source byte ranges.
     /// ASCII runs keep their existing whole-run/known-spelling rules.
     pub fn segment(&self, text: &str) -> std::vec::IntoIter<Segment> {

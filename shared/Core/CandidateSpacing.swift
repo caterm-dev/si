@@ -1,21 +1,22 @@
 import Foundation
-#if SWIFT_PACKAGE
-import SICore
-#endif
 
 /// Acceptance decoration stays separate from candidate bytes and learning evidence.
-struct CandidateSpacing {
-    let prefix: String
+public struct CandidateSpacing: Sendable {
+    public let prefix: String
 
-    init(commit: InputCommit, before: String? = nil) {
+    public init(commit: InputCommit, before: String? = nil) {
+        self.init(text: commit.text, before: commit.candidate?.isPunctuation == true ? nil : before)
+    }
+
+    public init(text: String, before: String?) {
         func isEnglish(_ scalar: Unicode.Scalar?) -> Bool {
             scalar.map { $0.isASCII && CharacterSet.letters.contains($0) } == true
         }
         let previousCharacter = before?.last
         let previous = previousCharacter?.unicodeScalars.first
-        let first = commit.text.unicodeScalars.first
+        let first = text.unicodeScalars.first
         let needsSeparator = (previousCharacter.map { !$0.isWhitespace } == true && isEnglish(first))
             || (isEnglish(previous) && first?.properties.isIdeographic == true)
-        prefix = commit.candidate?.isPunctuation != true && needsSeparator ? " " : ""
+        prefix = needsSeparator ? " " : ""
     }
 }

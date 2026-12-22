@@ -2,79 +2,84 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var text = ""
-    @State private var showingSetup = false
+    @State private var marked = KeyboardSpelling()
+    @State private var showingSettings = false
+    let settings: KeyboardSettings
+    @State private var resetID = UUID()
     @Environment(\.verticalSizeClass) private var verticalSize
+
+    private var practiceText: Text {
+        let leading = Text(marked.beforeCaret).underline(color: .blue)
+        let trailing = Text(marked.afterCaret).underline(color: .blue)
+        let caret = Text("▏").foregroundStyle(.blue)
+        return Text("\(text)\(leading)\(caret)\(trailing)")
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 ScrollView {
-                    Text("\(text)\(Text("▏").foregroundStyle(.teal))")
+                    practiceText
                         .font(.title2)
                         .lineSpacing(5)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .overlay(alignment: .topLeading) {
-                            if text.isEmpty {
+                            if text.isEmpty && marked == KeyboardSpelling() {
                                 Text("Try typing here")
                                     .font(.title2)
                                     .foregroundStyle(.secondary)
                                     .padding(.leading, 9)
                             }
                         }
-                        .padding(22)
-                        .accessibilityLabel(text.isEmpty ? "Try typing here" : text)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, verticalSize == .compact ? 4 : 22)
+                        .accessibilityLabel(text.isEmpty && marked == KeyboardSpelling()
+                            ? Text("Try typing here") : Text(verbatim: text + marked.beforeCaret + marked.afterCaret))
                 }
                 .defaultScrollAnchor(.bottom, for: .sizeChanges)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
                 .padding(.horizontal)
-                .padding(.top, 8)
+                .padding(.top, verticalSize == .compact ? 0 : 8)
 
                 HStack {
-                    Label("Keyboard demo", systemImage: "keyboard")
+                    Label("Practice", systemImage: "keyboard")
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
-                        .disabled(text.isEmpty)
+                    Button("Clear", systemImage: "xmark.circle.fill") {
+                        text = ""
+                        marked = KeyboardSpelling()
+                        resetID = UUID()
+                    }
                 }
                 .font(.subheadline)
                 .padding(.horizontal, 22)
-                .frame(minHeight: 48)
+                .frame(minHeight: verticalSize == .compact ? 36 : 48)
 
-                DemoKeyboard(text: $text)
-                    .frame(height: verticalSize == .compact ? 172 : 232)
-                    .background(Color(uiColor: .systemGray5).ignoresSafeArea(edges: .bottom))
+                DemoKeyboard(text: $text, marked: $marked, profile: settings.profile)
+                    .id(resetID)
+                    .frame(height: KeyboardView.height(compact: verticalSize == .compact))
+                    .background(alignment: .bottom) {
+                        Color(uiColor: KeyboardView.background)
+                            .ignoresSafeArea(edges: .bottom)
+                            .padding(.top, 32)
+                    }
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("SI Keyboard")
             .navigationBarTitleDisplayMode(verticalSize == .compact ? .inline : .large)
             .toolbar {
-                Button("Set Up", systemImage: "gearshape") { showingSetup = true }
+                Button("Settings", systemImage: "gearshape") { showingSettings = true }
                     .labelStyle(.titleAndIcon)
             }
-            .sheet(isPresented: $showingSetup) {
-                NavigationStack {
-                    List {
-                        Section {
-                            Label("Open Settings → General → Keyboard → Keyboards.", systemImage: "1.circle")
-                            Label("Tap Add New Keyboard and select SI Keyboard.", systemImage: "2.circle")
-                            Label("In a text field, hold the globe key and select SI Keyboard.", systemImage: "3.circle")
-                        } footer: {
-                            Text("Full Access is not required.")
-                        }
-                    }
-                    .navigationTitle("Set Up SI Keyboard")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        Button("Done") { showingSetup = false }
-                    }
-                }
-                .presentationDetents([.medium, .large])
-            }
+            .sheet(isPresented: $showingSettings) { SettingsView(settings: settings) }
+            .task { await settings.load() }
         }
+        .environment(\.locale, settings.profile.displayLanguage.locale)
         .tint(.teal)
+        .preferredColorScheme(settings.profile.theme == .system ? nil : settings.profile.theme == .dark ? .dark : .light)
     }
 }
 
 #Preview {
-    ContentView()
+    ContentView(settings: KeyboardSettings())
 }

@@ -226,7 +226,7 @@ public struct InputSession: Sendable {
         refresh(now: now)
     }
 
-    mutating func setPrecedingText(_ text: String?) {
+    public mutating func setPrecedingText(_ text: String?) {
         if let previous = precedingText, let text, previous.utf8.elementsEqual(text.utf8) { return }
         if precedingText == nil && text == nil { return }
         precedingText = text

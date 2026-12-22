@@ -14,7 +14,7 @@ final class RustConversion: @unchecked Sendable {
     static var loaded: RustConversion? { ready.withLock { $0 } }
 
     static let shared: RustConversion? = {
-        #if SWIFT_PACKAGE
+        #if SWIFT_PACKAGE && !os(iOS)
         let resourceDirectory = ProcessInfo.processInfo.environment["SI_ENGINE_RESOURCE_DIRECTORY"]
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
         #else
@@ -23,7 +23,7 @@ final class RustConversion: @unchecked Sendable {
         guard let resourceDirectory else { return nil }
         let lexicon = resourceDirectory.appendingPathComponent("main.silex")
         let grams = resourceDirectory.appendingPathComponent("words.sigram")
-        #if SWIFT_PACKAGE
+        #if SWIFT_PACKAGE && !os(iOS)
         let gramResource = FileManager.default.fileExists(atPath: grams.path) ? grams : nil
         #else
         let gramResource = grams
@@ -61,6 +61,21 @@ final class RustConversion: @unchecked Sendable {
     }
 
     deinit { si_engine_close(engine) }
+
+    func nextWords(after text: String) -> [String] {
+        var words = [SIWordSuggestion](repeating: SIWordSuggestion(), count: 12)
+        return withExtendedLifetime(self) {
+            let count = Array(text.utf8).withUnsafeBufferPointer { source in
+                words.withUnsafeMutableBufferPointer { output in
+                    si_engine_next_words(engine, source.baseAddress, source.count, output.baseAddress, output.count)
+                }
+            }
+            return words.prefix(count).compactMap { word in
+                guard let bytes = word.text else { return nil }
+                return String(decoding: UnsafeBufferPointer(start: bytes, count: word.bytes), as: UTF8.self)
+            }
+        }
+    }
 
     /// Selection does no I/O. Only startup/Settings call this, never candidate generation.
     /// Repeated selections share existing work; a failed load retries after a selection change.

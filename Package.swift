@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "SI",
     defaultLocalization: "en",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v18)],
     products: [
         .library(name: "SICore", targets: ["SICore"]),
         .executable(name: "SIBenchmark", targets: ["SIBenchmark"]),
@@ -13,8 +13,8 @@ let package = Package(
     targets: [
         .target(name: "SILocalization", path: "mac/SI/Localization", resources: [.process("Resources")]),
         .target(name: "SIAppearance", path: "mac/SI/Appearance"),
-        .systemLibrary(name: "CSIRust", path: "mac/Bridge/include"),
-        .target(name: "SICore", dependencies: ["CSIRust"], path: "mac/SI/Core"),
+        .systemLibrary(name: "CSIRust", path: "shared/Bridge/include"),
+        .target(name: "SICore", dependencies: ["CSIRust"], path: "shared/Core"),
         .target(name: "SIStorage", dependencies: ["SICore", "CSIRust"], path: "mac/SI/Storage"),
         .target(name: "SIAppLearning", dependencies: ["SICore"], path: "mac/SI/App",
                 exclude: ["AppDelegate.swift", "SIApplication.swift", "AppUpdater.swift",
@@ -37,6 +37,8 @@ let package = Package(
                           "ApplicationPassthroughView.swift",
                           "DirectInputShortcutRecorder.swift",
                           "ExperimentPermissions.swift", "ExperimentPermissionsSection.swift"]),
+        .target(name: "SIKeyboardModel", dependencies: ["SICore"], path: "iOS/SIInput/Shared/Model"),
+        .testTarget(name: "SIKeyboardTests", dependencies: ["SICore", "SIKeyboardModel"], path: "Tests/SIKeyboardTests"),
         .testTarget(name: "SICoreTests", dependencies: ["SICore"], path: "Tests/SICoreTests"),
         .testTarget(name: "SILocalizationTests", dependencies: ["SILocalization"], path: "Tests/SILocalizationTests"),
         .testTarget(name: "SIStorageTests", dependencies: ["SIStorage", "SICore"], path: "Tests/SIStorageTests"),

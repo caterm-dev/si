@@ -56,8 +56,8 @@ def metadata(rows):
     resources = WORK / 'lib/SIEngine'
     return dict(started=datetime.now(timezone.utc).isoformat(), protocol=PROTOCOL, dataset=digest(json.dumps(rows, sort_keys=True).encode()),
                 revision=git('rev-parse', 'HEAD'),
-                engineDirty=bool(git('status', '--porcelain', '--', 'crates', 'mac/SI/Core',
-                                     'mac/SI/InputMethod/CandidateSelection.swift', 'mac/Bridge',
+                engineDirty=bool(git('status', '--porcelain', '--', 'crates', 'shared/Core',
+                                     'mac/SI/InputMethod/CandidateSelection.swift', 'shared/Bridge',
                                      'Cargo.toml', 'Cargo.lock')),
                 resources={name: digest((resources / name).read_bytes())
                            for name in ['main.silex', 'words.sigram']},

@@ -2,6 +2,18 @@ import Foundation
 
 public struct CandidateEngine: Sendable {
     public static var precedingTextUTF16Limit: Int { RustConversion.precedingTextUTF16Limit }
+    /// Open the bundled snapshots off the main actor before the first key.
+    public static func prepareResources() async -> Bool {
+        await Task.detached(priority: .userInitiated) { RustConversion.shared != nil }.value
+    }
+
+    /// Tap-only continuations of committed text, separate from composition results.
+    @concurrent public static func nextWords(after text: String) async -> [String] {
+        guard !text.isEmpty, !Task.isCancelled, let conversion = RustConversion.shared,
+              !Task.isCancelled else { return [] }
+        return conversion.nextWords(after: text)
+    }
+
     /// Start/release the Large AI ranking scorer in the background, after base resources open.
     public static func prepareRankingModel(enabled: Bool) {
         RustConversion.loaded?.prepareRankingModel(enabled: enabled)

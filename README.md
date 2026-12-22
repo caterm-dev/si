@@ -6,7 +6,7 @@ SI is an open-source macOS input method with Chinese and English always enabled 
 
 > **Status: development preview.** macOS conversion uses the Rust SI engine through a native bridge. Live host compatibility and ranking quality still need verification.
 
-The separate [iOS keyboard demo](#ios-keyboard-demo) inserts characters directly.
+The [iOS keyboard preview](#ios-keyboard-preview) shares the Rust engine and Swift input session. Device compatibility and memory use remain unverified.
 
 The English dictionary includes the article `a` for exact lookup and continuous word segmentation, such as `sendaenglish` → `send a english`. Existing ranking and candidate-window limits still apply; see [common English additions](docs/ENGLISH_VOCABULARY.md#common-english-additions).
 
@@ -63,6 +63,8 @@ with `CandidateEngine::with_pinyin_correction(true)`. For a CLI preview, add
 **Pinyin correction** is on by default and can be turned off under Typing.
 The first displayed candidate gets the default highlight, including a spelling
 correction. Space confirms the highlighted candidate.
+When 你好 leads for `nihoa`, the Mac input field displays `ni hoa`.
+Return still inserts the original `nihoa`.
 Contextual statistical scoring runs in both correction modes. With correction
 enabled, a suggestion must clear the engine's conservative confidence margin
 after its spelling-edit cost. Whole spelling suggestions, completions and
@@ -479,15 +481,64 @@ Open **SI Settings → Personal Phrases** to view and search the active `user.si
 
 The former separate shortcut dictionary, pins and JSON import/export have been removed from the app. Existing `phrases-v1.json` files are left untouched and are no longer loaded or migrated. Edits atomically update the paired user model; deleting or changing a word identity removes its associated word grams while keeping unrelated entries and counts. **Delete All…** clears the shared vocabulary and word grams, including queued learning. See [storage and controls](docs/USER_PHRASES.md).
 
-## iOS keyboard demo
+## iOS keyboard preview
 
-Open `iOS/SIInput/SIInput.xcodeproj` in Xcode and run the **SIInput** scheme
-on an iOS 27 or later simulator. Try the keys in the app immediately. The demo
-and keyboard extension share the same QWERTY layout. Typing `nihao` inserts
-`nihao`. Shift applies to the next letter. Use **123** for numbers and
-**#+=** for more symbols. Pinyin conversion and suggestions are outside this demo.
+Use Xcode 27.1 with the iOS 27 SDK or newer. Install the Rust targets for
+devices and universal simulator builds, then obtain the same Git LFS
+resources used by the Mac build.
 
-For device signing, put `DEVELOPMENT_TEAM = YOUR_TEAM_ID` in
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+git lfs pull
+```
+
+Open `iOS/SIInput/SIInput.xcodeproj` and run **SIInput** on iOS 27 or
+later. The in-app practice keyboard and **SIKeyboard** extension each load
+the full dictionary, word grams and optional Large ranking model locally.
+Try `nihao` and Space. Practice underlines the spelling in the text area.
+The extension displays it on the space bar. Both views keep existing
+syllable spaces visible while conversion catches up. A spelling correction
+also preserves the typed letters. For example, the suggestion 你好 for
+`nihoa` displays `ni hoa`. Return submits `nihoa` without the display space.
+As you type, the previous candidates stay visible but cannot
+be tapped until the new results arrive. Space waits for the current spelling
+and accepts its first candidate. Swipe horizontally through the candidate
+strip or tap the down chevron for a full-height candidate grid. Scroll
+vertically to see more choices. Tap the up chevron to return to the keys.
+Candidate buttons show only the candidate text. A whole candidate hides
+prefixes with the same text and language. VoiceOver announces the source
+and prefix length when applicable. Selecting a prefix leaves the remainder
+editable. Hold Space on the regular keyboard to move the caret or cancel
+the composition. Return inserts the original spelling, including when the key
+shows a search icon. Shift affects the next letter. **123**, **#+=** and
+the smiley key open numbers, symbols and a small emoji layout.
+Keys change color when pressed. A larger preview above each character
+key shows the letter, number, symbol or emoji under your finger.
+
+With no spelling in progress, swipe the strip for quick replies such as
+好的, 收到, 谢谢 and OK. When the keyboard can suggest a continuation
+from text before the caret, it shows those choices instead. For example,
+select 我 for `wo`, then tap 想, 去 and 吃饭 to enter 我想去吃饭.
+Only a tap inserts a suggestion. Space still inserts a space when idle.
+**Settings → Typing → Next-word suggestions** is on by default.
+Turning it off keeps quick replies available.
+
+Open SIInput once to initialize the shared settings. Use **Settings** for
+setup, correction, ranking, smart spacing, punctuation, quick commands,
+personal phrases and appearance. Personal phrases support the SI JSON
+import and export format. Reopen the system keyboard after edits.
+The person icon on the idle system keyboard opens opt-in
+[Personal Learning](docs/PRIVACY.md#ios-keyboard). Practice never learns.
+
+Under **Settings → Appearance → Display language**, choose **Follow System**
+(default), **中文（简体）** or **English**. SIInput updates immediately.
+Reopen the keyboard to apply the saved language to the extension.
+Both input languages stay enabled and the candidate order stays the same.
+
+For device signing, enable App Groups on both identifiers and provision
+`group.si.caterm.com.ios` for both targets. If using your own group, update
+`Keyboard.entitlements` and `KeyboardProfileStore` together.
+Put `DEVELOPMENT_TEAM = YOUR_TEAM_ID` in
 `iOS/SIInput/Signing.xcconfig.local`. Git ignores this optional file. Both
 targets inherit it through `Signing.xcconfig` in Debug and Release.
 
@@ -693,7 +744,9 @@ Return still submits the exact input.
 mac/SI/App/             App lifecycle and InputMethodKit server
 mac/SI/InputMethod/     Client events, marked text, selection state, and AppKit candidate window
 mac/SI/Settings/        SwiftUI language, typing, and app-data settings
-mac/SI/Core/            UI-independent candidate engine and input session
+iOS/SIInput/            iOS app, keyboard extension and shared touch UI
+shared/Bridge/          C interface to the Rust engine
+shared/Core/            UI-independent candidate engine and input session
 mac/SI/Storage/         Actor-isolated local learning and personal-phrase persistence
 mac/Support/           Input-method bundle metadata
 crates/si-cli/          Local Rust lexicon and corpus build commands

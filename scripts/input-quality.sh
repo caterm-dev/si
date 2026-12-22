@@ -11,7 +11,7 @@ if [[ "${1:-}" == --watch ]]; then
     # Only watch engine inputs. Changes during a replay trigger another pass.
     mkdir -p "$work"
     marker="$work/watch-started"
-    sources=(crates Cargo.toml Cargo.lock mac/Bridge mac/SI/Core mac/SI/InputMethod/CandidateSelection.swift
+    sources=(crates Cargo.toml Cargo.lock shared/Bridge shared/Core mac/SI/InputMethod/CandidateSelection.swift
              Data/Engine/main.silex Data/Engine/words.sigram Tools/SIInputQuality scripts/input_quality.py)
     while true; do
         touch "$marker"
@@ -25,9 +25,9 @@ export CLANG_MODULE_CACHE_PATH="$PWD/.build/module-cache"
 export SI_ENGINE_RESOURCE_DIRECTORY="$work/lib/SIEngine"
 bash scripts/prepare-rust-app.sh "$work/lib" "$SI_ENGINE_RESOURCE_DIRECTORY"
 # Compile the shared core with test access to the session's preceding-text hook.
-flags=(-swift-version 6 -O -whole-module-optimization -D SWIFT_PACKAGE -I mac/Bridge/include)
+flags=(-swift-version 6 -O -whole-module-optimization -D SWIFT_PACKAGE -I shared/Bridge/include)
 swiftc "${flags[@]}" -module-name SICore -enable-testing -emit-module \
-    -emit-module-path "$work/SICore.swiftmodule" -emit-object mac/SI/Core/*.swift -o "$work/SICore.o"
+    -emit-module-path "$work/SICore.swiftmodule" -emit-object shared/Core/*.swift -o "$work/SICore.o"
 swiftc "${flags[@]}" -I "$work" -L "$work/lib" "$work/SICore.o" \
     mac/SI/InputMethod/CandidateSelection.swift Tools/SIInputQuality/*.swift -o "$work/replay"
 python3 scripts/input_quality.py "$@"

@@ -49,6 +49,29 @@ struct MarkedTextPresentationTests {
         #expect(MarkedTextPresentation(buffer: "niha", cursor: 4, candidates: [candidate]).text == "ni ha")
     }
 
+    @Test func wholeCorrectionSegmentsTypedLettersWithoutChangingCommits() throws {
+        var session = InputSession(engine: CandidateEngine(usesCoverageAdjustedOrder: false))
+        session.configure(languages: Set(InputLanguage.allCases), pinyinCorrectionMode: .conservative)
+        session.append("nihoa")
+        let first = try #require(session.candidates.first { !$0.isPartial })
+        try #require(first.isPinyinCorrection && first.text == "你好")
+        session.moveCursor(by: -3)
+        var state = MarkedTextState()
+        let marked = state.presentation(buffer: session.buffer, cursor: session.cursor,
+                                        candidates: session.candidates, isAwaitingCandidates: false)
+        #expect(marked.text == "ni hoa")
+        #expect(marked.cursorUTF16Offset == "ni ".utf16.count)
+        #expect(session.commit() == "nihoa")
+
+        session.append("nihoa")
+        var selection = CandidateSelection()
+        selection.update(session.candidates)
+        let selected = try #require(selection.candidates.first { $0.isPinyinCorrection && $0.text == "你好" })
+        let commit = session.commitResult(selected, reason: selection.confirmationReason(for: selected))
+        #expect(commit.text == "你好")
+        #expect(!commit.canLearn)
+    }
+
     @Test func aliasesExplicitSeparatorsAndCaretUseExactOriginalSpelling() throws {
         for (input, expected, boundary) in [("lu:hao", "lu: hao", 3), ("LÜHao", "LÜ Hao", 2),
                                            ("lü'hao'", "lü'hao'", 3)] {

@@ -6,23 +6,94 @@ Chinese and English; record explicit language filters for offline/library checks
 Automated checks cover the engine and bridge. InputMethodKit event routing,
 registration and live accessibility require host checks in a macOS login session.
 
-## iOS keyboard demo checks
+## iOS keyboard checks
 
-Build the app and embedded extension independently of the macOS scripts.
+Follow the [iOS prerequisites](../README.md#ios-keyboard-preview). Run the
+adapter tests and build the app with its embedded extension.
 
 ```sh
+./scripts/test.sh --filter KeyboardTests
 xcodebuild -project iOS/SIInput/SIInput.xcodeproj -scheme SIInput \
   -configuration Debug -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath .build/ios-demo build
+  -derivedDataPath .build/ios-si CODE_SIGNING_ALLOWED=NO build
 ```
 
-Run SIInput and type `nihao`, a space, Shift then `s`, lowercase `i`, and
-`123!` using the number layout. Expect `nihao Si123!`. Check **#+=**,
-**ABC**, Return, backspace at the start, Clear, rotation and both appearances.
-Repeat the input checks in a host text field with the keyboard enabled and
-Full Access off. Verify deletion of selected text, switching with the globe
-key, and VoiceOver labels. Testing the in-app demo alone does not verify
-system keyboard routing.
+Run SIInput. Type `nihao` followed immediately by Space, then `he`.
+Check for 你好, both languages and a literal choice. Expand the list,
+verify both the English and literal choices display only `he` and check
+that VoiceOver distinguishes them. Check field changes with the
+list expanded. Select 比如 from `biruzhege`, collapse the list and hold
+Space to move the caret. Edit the remainder with Delete and press Return
+to submit the spelling. Check Clear, cancellation, quick commands, long
+delete, rotation, both appearances, VoiceOver and switching keyboards.
+
+Check the idle strip in practice and in the extension. Scroll to the last
+quick reply without inserting anything, then tap one to insert it once.
+Clear the field, type `wo` and select 我. Tap 想, 去 and 吃饭 in sequence.
+Verify 我想去吃饭 with no duplicated prefix. Try `I` followed by a tap on
+`am` with smart spacing enabled. Press Space while idle and verify a
+literal space. Move the caret, delete, switch fields and start typing
+while suggestions load. Check that stale choices cannot be inserted.
+Disable **Next-word suggestions**, reopen the keyboard and verify that
+quick replies remain available. Check VoiceOver labels for both strips.
+
+Press and hold a character key. Check the key color and the enlarged
+character above it. Try Shift, numbers, symbols, emoji and the outermost
+keys in portrait and landscape. Drag off a key and release to cancel.
+Tap adjacent keys rapidly and check that the newest preview stays visible
+and each tap enters one character. Verify that function keys highlight
+without a character preview, the search key returns to blue after release,
+and VoiceOver only focuses the original key. Repeat in both appearances.
+
+With Pinyin correction enabled, type `nihoa` and check that the suggestion
+你好 leaves `ni hoa` visible in practice and on the extension's space bar.
+Move the caret between the syllables. Return should insert `nihoa`.
+Repeat and tap 你好 to insert the corrected text.
+
+Type `ganjue` and check that the strip and expanded grid each show 感觉
+only once, without a badge or number. Tap it and verify that 感觉 appears
+with no remaining spelling. Repeat and select 感 to leave `jue` editable.
+
+Type `nihao` one letter at a time, then repeat rapidly. Check that spelling
+updates immediately and the strip never flashes a temporary Pinyin-only
+list. Once `ni hao` appears, type `ma`. Check that the space after `ni`
+stays visible until the display updates to `ni hao ma`, both in practice
+and on the extension's space bar. Repeat with backspace and a mid-word
+edit. Return must insert only the typed characters.
+Try tapping a previous result during conversion. It must not commit.
+Delete a letter and immediately expand the grid. Check that only the
+updated results can be selected. Return to the keys and verify that Return
+still inserts the current spelling and a quick Space accepts the new first
+result.
+
+Type `wobuzhidao`. Start a slow horizontal drag directly on a candidate,
+then flick back in the opposite direction. Check that the strip moves,
+the chevron stays fixed and no text is inserted. Tap a visible result
+after scrolling and check for a single commit. Repeat with a vertical
+drag in the expanded grid. Type `shi` and check that the grid fills the
+keyboard, with aligned single characters, row separators and a fixed
+collapse chevron. Verify that long phrases span cells without clipping.
+Collapse and hold Space to cancel. Check that changing the spelling resets the
+strip to the first candidate. Test the emoji key and return to letters
+with ABC. Check that a search field shows the blue magnifying glass and
+that switching to a regular text field restores the Return key.
+
+With a spelling active in practice, open **Settings → Appearance → Display
+language**. Switch between English, Simplified Chinese and Follow System.
+Check the sheet, subpages, phrase metadata, practice view and VoiceOver
+labels. Verify the spelling, caret, candidate order and personal text stay
+intact. Relaunch SIInput and reopen the extension to check persistence,
+including the Personal Learning panel with Full Access off.
+
+In Settings change correction, ranking, punctuation, English spacing and
+candidate size. Add a pinned phrase, export it, delete it and import it
+again. Check that invalid files leave all local entries intact.
+Reopen the keyboard in Notes and a second host with Full Access off. Check the same settings, delete the phrase
+and verify removal. Change fields with conversion outstanding. Verify no
+stale commits, no training in practice, personal learning off by default,
+one explicit nonfirst selection remembered when enabled, and per-entry and
+global deletion. Check real-device cold starts and memory termination logs.
+Practice alone does not establish extension compatibility.
 
 ## Automated checks
 
@@ -919,6 +990,10 @@ offsets, prefix remainders, literal commits, and rejected stale results. Deferre
 edit regressions cover repeated typing/deletion without clearing existing display
 spaces, rebased cuts around middle edits, caret-only updates, fresh result
 replacement, exact Unicode bytes and client/reset isolation.
+
+With Pinyin correction enabled, type `nihoa` in TextEdit and a browser
+field. When 你好 leads, check for `ni hoa`. Move the caret across the space
+and verify that Return submits `nihoa`. Repeat and confirm 你好 with Space.
 
 On an intentionally installed build, repeat these synthetic inputs in TextEdit
 and browser fields. Check Home/End, backward/forward deletion near visual spaces,

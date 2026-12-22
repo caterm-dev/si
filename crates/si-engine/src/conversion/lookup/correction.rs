@@ -292,12 +292,15 @@ impl<'a> Lookup<'a> {
                                 found = true;
                                 let end = start + consumed;
                                 let cost = edit.cost(self.correction_config);
+                                let missing_key_at =
+                                    matches!(edit, Edit::Missing).then_some(position as u8);
                                 let index = matches.len();
                                 let existing = *seen.entry((end, row.identity)).or_insert(index);
                                 if existing < index {
                                     if cost < matches[existing].correction_cost {
                                         matches[existing].correction_cost = cost;
                                         matches[existing].correction_kind = Some(edit.kind());
+                                        matches[existing].missing_key_at = missing_key_at;
                                     }
                                 } else {
                                     matches.push(Match {
@@ -309,6 +312,7 @@ impl<'a> Lookup<'a> {
                                         abbreviated: false,
                                         correction_cost: cost,
                                         correction_kind: Some(edit.kind()),
+                                        missing_key_at,
                                     });
                                 }
                             }

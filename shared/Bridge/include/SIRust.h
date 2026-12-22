@@ -9,6 +9,15 @@
 bool si_vault_derive_key(const uint8_t *password, size_t length, const uint8_t *salt, uint8_t *output);
 
 typedef struct SIEngine SIEngine;
+typedef struct SIWordSuggestion {
+    const uint8_t *text;
+    size_t bytes;
+} SIWordSuggestion;
+/* Input is borrowed UTF-8 for this call. Writes at most capacity views
+   borrowed from the engine. Copy their UTF-8 bytes before closing it.
+   Returns the number written, or zero for invalid input or no suggestions. */
+size_t si_engine_next_words(const SIEngine *engine, const uint8_t *text, size_t len,
+                            SIWordSuggestion *output, size_t capacity);
 typedef struct SICandidates SICandidates;
 typedef struct SIPrecedingTextCache SIPrecedingTextCache;
 typedef struct SIConversionCache SIConversionCache;

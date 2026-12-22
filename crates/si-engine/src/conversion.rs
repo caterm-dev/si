@@ -5,6 +5,7 @@ mod context;
 mod input;
 mod lookup;
 mod pool;
+mod prediction;
 mod query;
 mod ranking;
 mod reranking;

@@ -34,6 +34,44 @@ struct OwnedResources(NonNull<ResourceSet>);
 pub struct SIConversionCache(Arc<ConversionCache>);
 pub struct SIConversionWork(ConversionWork);
 
+#[repr(C)]
+pub struct SIWordSuggestion {
+    text: *const u8,
+    bytes: usize,
+}
+
+/// # Safety
+/// The engine must outlive all returned views. Text must be readable for len
+/// bytes and output writable for capacity views, without overlapping text.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_engine_next_words(
+    engine: *const SIEngine,
+    text: *const u8,
+    len: usize,
+    output: *mut SIWordSuggestion,
+    capacity: usize,
+) -> usize {
+    let Some(engine) = (unsafe { engine.as_ref() }) else {
+        return 0;
+    };
+    if text.is_null() || len == 0 || output.is_null() || capacity == 0 {
+        return 0;
+    }
+    let Ok(text) = std::str::from_utf8(unsafe { std::slice::from_raw_parts(text, len) }) else {
+        return 0;
+    };
+    let words = engine.decoder.next_words(text);
+    for (index, word) in words.iter().take(capacity).enumerate() {
+        unsafe {
+            output.add(index).write(SIWordSuggestion {
+                text: word.as_ptr(),
+                bytes: word.len(),
+            });
+        }
+    }
+    words.len().min(capacity)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn si_conversion_cache_new() -> *mut SIConversionCache {
     Box::into_raw(Box::new(SIConversionCache(Arc::default())))

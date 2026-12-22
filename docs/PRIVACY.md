@@ -2,6 +2,31 @@
 
 SI processes ordinary input locally, with no analytics or raw-keystroke logging. SI does not record a chronological history of composition submissions. Network requests are limited to user-initiated software updates.
 
+## iOS keyboard
+
+Full Access is off. SIInput saves settings and up to 1,000 explicit personal
+phrases to the shared app group. The keyboard reads them when it appears.
+Delete individual phrases or all phrases in SIInput. JSON exports contain
+personal text and remain at your chosen destination until you delete them.
+The keyboard keeps composition and nearby proxy context in memory only.
+SI inserts generated quick command values directly and never saves them.
+
+Next-word suggestions are on by default. When idle, SI uses up to 256
+characters of available text before the caret for local suggestions.
+The extension skips prediction for secure fields and active selections.
+The keyboard uses bundled resources and keeps this context in memory
+only. Neither suggestion taps nor quick replies train Personal Learning.
+Turn off **Settings → Typing → Next-word suggestions** to keep just the
+fixed quick replies in the idle strip.
+
+Personal Learning is off by default. Open the person icon in the idle
+system keyboard to opt in. Only confirmed eligible choices update the
+keyboard's private vocabulary. It retains up to 5,000 aggregate entries
+across eligible fields with least-recently-used eviction. Disabling learning
+stops collection and ranking without deleting entries. Delete one or all
+entries in that panel. SIInput cannot browse this archive. Practice input
+never trains it. The following sections describe macOS features.
+
 ## Password quick command
 
 Without a selected master-password vault, confirming a `pwd` preview only

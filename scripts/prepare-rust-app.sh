@@ -29,9 +29,12 @@ resource_dir="$(cd "$resource_dir" && pwd)"
 cargo_dir="$repo_root/.build/rust-app/cargo"
 archives=()
 for arch in "$@"; do
-    case "$arch" in
-        arm64) target=aarch64-apple-darwin ;;
-        x86_64) target=x86_64-apple-darwin ;;
+    case "${PLATFORM_NAME:-macosx}-$arch" in
+        iphoneos-arm64) target=aarch64-apple-ios ;;
+        iphonesimulator-arm64) target=aarch64-apple-ios-sim ;;
+        iphonesimulator-x86_64) target=x86_64-apple-ios ;;
+        macosx-arm64) target=aarch64-apple-darwin ;;
+        macosx-x86_64) target=x86_64-apple-darwin ;;
         *) printf 'Unsupported Rust app architecture: %s\n' "$arch" >&2; exit 2 ;;
     esac
     cargo build --locked --release --target-dir "$cargo_dir" --target "$target" -p si-macos-bridge
@@ -39,6 +42,8 @@ for arch in "$@"; do
 done
 xcrun lipo -create "${archives[@]}" -output "$library_dir/libsi_macos_bridge.a"
 
+# The resource validator runs on the build host, including for iOS builds.
+unset SDKROOT IPHONEOS_DEPLOYMENT_TARGET
 cargo build --locked --release --target-dir "$cargo_dir" -p si-cli
 cli="$cargo_dir/release/si-cli"
 if [[ "$fixtures" == true ]]; then

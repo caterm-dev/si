@@ -56,6 +56,8 @@ pub(super) struct Match<'a> {
     abbreviated: bool,
     pub(super) correction_cost: f64,
     pub(super) correction_kind: Option<super::CorrectionKind>,
+    // Zero-based position in the normalized reading of this word.
+    missing_key_at: Option<u8>,
 }
 
 impl Match<'_> {
@@ -76,18 +78,22 @@ impl Match<'_> {
             abbreviated: false,
             correction_cost: 0.0,
             correction_kind: None,
+            missing_key_at: None,
         }
     }
 
     pub(super) fn cuts(self, start: usize, input: &Input<'_>) -> Vec<usize> {
         let mut cuts = Vec::new();
-        if self.word.language == Language::Chinese
-            && !self.abbreviated
-            && self.correction_cost == 0.0
-        {
-            let mut position = start;
+        if self.word.language == Language::Chinese && !self.abbreviated {
+            let mut reading_end = 0;
             for syllable in self.reading.split('\'') {
-                position += lookup_syllable(syllable).len();
+                reading_end += lookup_syllable(syllable).len();
+                // Swaps and substitutions stay within a syllable. A missing key
+                // shortens its source syllable and shifts all subsequent cuts.
+                let omitted = self
+                    .missing_key_at
+                    .is_some_and(|at| usize::from(at) < reading_end);
+                let position = start + reading_end - usize::from(omitted);
                 if position >= self.end {
                     break;
                 }
@@ -663,6 +669,7 @@ impl<'a> Lookup<'a> {
             abbreviated: saved.abbreviated,
             correction_cost: 0.0,
             correction_kind: None,
+            missing_key_at: None,
         })
     }
 
@@ -771,6 +778,7 @@ impl<'a> Lookup<'a> {
                                 abbreviated: false,
                                 correction_cost: 0.0,
                                 correction_kind: None,
+                                missing_key_at: None,
                             });
                         }
                     });
@@ -802,6 +810,7 @@ impl<'a> Lookup<'a> {
                             abbreviated: true,
                             correction_cost: 0.0,
                             correction_kind: None,
+                            missing_key_at: None,
                         });
                     }
                 }

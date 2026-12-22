@@ -1,0 +1,493 @@
+import Foundation
+import Testing
+import SICore
+@testable import SIKeyboardModel
+
+@MainActor
+struct KeyboardTests {
+    private func waitForSuggestions(_ keyboard: KeyboardSession) async throws {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while keyboard.suggestions.isEmpty && .now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(!keyboard.suggestions.isEmpty)
+    }
+
+    @Test func idleRepliesAndChainedPredictionsDoNotTrainOrConsumeSpace() async throws {
+        let keyboard = KeyboardSession()
+        var text = ""
+        var confirms = 0
+        keyboard.didConfirm = { _ in confirms += 1 }
+        keyboard.insert = { text += $0 }
+        keyboard.precedingText = { text }
+        #expect(keyboard.rows.isEmpty)
+        #expect(Array(keyboard.idleItems.prefix(6)) == ["好的", "收到", "谢谢", "没问题", "OK", "👍"])
+        let initial = keyboard.revision
+        keyboard.selectIdleItem(0, revision: initial)
+        keyboard.selectIdleItem(1, revision: initial)
+        #expect(text == "好的")
+        #expect(confirms == 0)
+        keyboard.type("\n")
+        #expect(text == "好的\n")
+        keyboard.type("wo")
+        try await settle(keyboard)
+        let me = try #require(keyboard.rows.firstIndex { $0.text == "我" && !$0.isPartial })
+        keyboard.select(me, revision: keyboard.revision)
+        for word in ["想", "去", "吃饭"] {
+            try await waitForSuggestions(keyboard)
+            let index = try #require(keyboard.suggestions.firstIndex(of: word))
+            keyboard.selectIdleItem(index, revision: keyboard.revision)
+        }
+        #expect(text == "好的\n我想去吃饭")
+        #expect(confirms == 1)
+        try await waitForSuggestions(keyboard)
+        keyboard.type(" ")
+        #expect(text == "好的\n我想去吃饭 ")
+        #expect(confirms == 1)
+    }
+
+    @Test func predictionsFollowCurrentFieldAndNeverReplaceComposition() async throws {
+        let keyboard = KeyboardSession()
+        var text = "Thank"
+        keyboard.insert = { text += $0 }
+        keyboard.precedingText = { text }
+        keyboard.refreshSuggestions()
+        try await waitForSuggestions(keyboard)
+        #expect(keyboard.suggestions.first == "you")
+        keyboard.selectIdleItem(0, revision: keyboard.revision)
+        #expect(text == "Thank you")
+        text = "我"
+        keyboard.refreshSuggestions()
+        try await waitForSuggestions(keyboard)
+        let stale = keyboard.revision
+        text = "你"
+        keyboard.selectIdleItem(0, revision: stale)
+        #expect(text == "你")
+        try await waitForSuggestions(keyboard)
+        #expect(keyboard.suggestions.first == "好")
+        keyboard.allowsSuggestions = { false }
+        keyboard.selectIdleItem(0, revision: keyboard.revision)
+        #expect(text == "你")
+        #expect(keyboard.idleItems == KeyboardSession.quickReplies)
+        keyboard.allowsSuggestions = { true }
+        keyboard.refreshSuggestions()
+        keyboard.type("nihao")
+        keyboard.selectIdleItem(0, revision: keyboard.revision)
+        try await settle(keyboard)
+        #expect(keyboard.input.buffer == "nihao")
+        #expect(keyboard.suggestions.isEmpty)
+        #expect(text == "你")
+        keyboard.reset()
+        keyboard.refreshSuggestions()
+        keyboard.validDocument = { false }
+        keyboard.selectIdleItem(0, revision: keyboard.revision)
+        #expect(text == "你")
+        #expect(keyboard.suggestions.isEmpty)
+    }
+
+    @Test func predictionsCanBeDisabledWithoutRemovingReplies() async throws {
+        let keyboard = KeyboardSession()
+        keyboard.precedingText = { "我" }
+        var profile = try JSONDecoder().decode(KeyboardProfile.self, from: JSONEncoder().encode(KeyboardProfile()))
+        #expect(profile.nextWordSuggestions)
+        keyboard.refreshSuggestions()
+        try await waitForSuggestions(keyboard)
+        profile.nextWordSuggestions = false
+        let saved = try JSONEncoder().encode(profile)
+        keyboard.apply(try JSONDecoder().decode(KeyboardProfile.self, from: saved))
+        #expect(!keyboard.profile.nextWordSuggestions)
+        #expect(keyboard.idleItems == KeyboardSession.quickReplies)
+        #expect(await CandidateEngine.nextWords(after: "我。").isEmpty)
+        #expect(await CandidateEngine.nextWords(after: "我\n").isEmpty)
+    }
+
+    @Test func deletingAndMovingTheCaretInvalidatePendingSuggestions() async throws {
+        let keyboard = KeyboardSession()
+        var text = "我想"
+        keyboard.precedingText = { text }
+        keyboard.insert = { text += $0 }
+        keyboard.erase = { _ = text.popLast() }
+        keyboard.refreshSuggestions()
+        try await waitForSuggestions(keyboard)
+        let previous = keyboard.revision
+        keyboard.backspace()
+        #expect(keyboard.awaitingSuggestions)
+        keyboard.selectIdleItem(0, revision: previous)
+        keyboard.selectIdleItem(0, revision: keyboard.revision)
+        #expect(text == "我")
+        try await waitForSuggestions(keyboard)
+        #expect(keyboard.suggestions.first == "想")
+        text = "你"
+        keyboard.refreshSuggestions()
+        text = ""
+        keyboard.refreshSuggestions()
+        #expect(!keyboard.awaitingSuggestions)
+        #expect(keyboard.idleItems == KeyboardSession.quickReplies)
+        keyboard.selectIdleItem(1, revision: keyboard.revision)
+        #expect(text == "收到")
+        keyboard.reset()
+        #expect(!keyboard.awaitingSuggestions)
+    }
+
+    private func settle(_ session: KeyboardSession) async throws {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while session.input.pendingCandidateRequest != nil && .now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(session.input.pendingCandidateRequest == nil)
+    }
+
+    @Test func editsKeepCompletedRowsUntilConversionFinishes() async throws {
+        let keyboard = KeyboardSession()
+        var output = ""
+        keyboard.insert = { output += $0 }
+        keyboard.type("n")
+        #expect(keyboard.rows.isEmpty)
+        keyboard.type("i")
+        try await settle(keyboard)
+        let original = keyboard.rows.map(\.id)
+        #expect(keyboard.rows.contains { $0.language == .simplifiedChinese })
+        let revision = keyboard.revision
+        for letter in ["h", "a", "o"] {
+            keyboard.type(letter)
+            #expect(keyboard.rows.map(\.id) == original)
+            #expect(keyboard.showingPreviousRows)
+            #expect(keyboard.revision == revision)
+        }
+        keyboard.select(0, revision: keyboard.revision)
+        #expect(output.isEmpty)
+        #expect(keyboard.input.buffer == "nihao")
+        try await settle(keyboard)
+        #expect(!keyboard.showingPreviousRows)
+        #expect(keyboard.rows.first?.text == "你好")
+        #expect(keyboard.rows.contains { $0.isLiteral && $0.text == "nihao" })
+        keyboard.select(0, revision: revision)
+        #expect(output.isEmpty)
+        keyboard.backspace()
+        #expect(keyboard.rows.first?.text == "你好")
+        keyboard.reset()
+        #expect(keyboard.rows.isEmpty)
+    }
+
+    @Test func confirmationDuringEditUsesCurrentSpelling() async throws {
+        let keyboard = KeyboardSession()
+        var output = ""
+        keyboard.insert = { output += $0 }
+        keyboard.type("ni")
+        try await settle(keyboard)
+        keyboard.type("hao")
+        keyboard.type(" ")
+        #expect(output.isEmpty)
+        try await settle(keyboard)
+        #expect(output == "你好")
+        #expect(keyboard.rows.isEmpty)
+
+        keyboard.type("ni")
+        try await settle(keyboard)
+        keyboard.type("hao")
+        keyboard.type("\n")
+        #expect(output == "你好nihao")
+        #expect(keyboard.rows.isEmpty)
+    }
+
+    @Test func bilingualAndLiteral() async throws {
+        let keyboard = KeyboardSession()
+        var text = ""
+        keyboard.insert = { text += $0 }
+        keyboard.type("he")
+        try await settle(keyboard)
+        #expect(keyboard.rows.contains { $0.language == .english })
+        #expect(keyboard.rows.contains { $0.language == .simplifiedChinese })
+        #expect(keyboard.rows.contains { $0.isLiteral && $0.text == "he" })
+        let revision = keyboard.revision
+        keyboard.type("L")
+        keyboard.select(0, revision: revision)
+        keyboard.type("\n")
+        #expect(text == "heL")
+        keyboard.type("nihao")
+        keyboard.type(" ")
+        keyboard.type("X")
+        keyboard.type("\n")
+        try await settle(keyboard)
+        #expect(text == "heL你好X")
+    }
+
+    @Test func displaySegmentationDoesNotChangeSpelling() async throws {
+        let keyboard = KeyboardSession()
+        var output = ""
+        keyboard.insert = { output += $0 }
+        keyboard.type("nihao")
+        try await settle(keyboard)
+        keyboard.move(by: -3)
+        let marked = keyboard.spelling
+        #expect(marked.beforeCaret == "ni ")
+        #expect(marked.afterCaret == "hao")
+        keyboard.type("\n")
+        #expect(output == "nihao")
+        keyboard.type("ni'hao")
+        try await settle(keyboard)
+        #expect(keyboard.spelling.beforeCaret == "ni'hao")
+    }
+
+    @Test func correctionSegmentsTheTypedSpelling() async throws {
+        let keyboard = KeyboardSession()
+        var output = ""
+        keyboard.insert = { output += $0 }
+        keyboard.type("nihoa")
+        try await settle(keyboard)
+        let first = try #require(keyboard.rows.first)
+        #expect(first.isPinyinCorrection && first.text == "你好")
+        #expect(keyboard.spelling.beforeCaret == "ni hoa")
+        keyboard.move(by: -3)
+        #expect(keyboard.spelling.beforeCaret == "ni ")
+        #expect(keyboard.spelling.afterCaret == "hoa")
+        keyboard.type("\n")
+        #expect(output == "nihoa")
+
+        keyboard.type("nihoa")
+        try await settle(keyboard)
+        keyboard.type("m")
+        #expect(keyboard.spelling.beforeCaret == "ni hoam")
+        keyboard.backspace()
+        try await settle(keyboard)
+        keyboard.select(0, revision: keyboard.revision)
+        #expect(output == "nihoa你好")
+    }
+
+    @Test func pendingEditsKeepSpellingSpaces() async throws {
+        let keyboard = KeyboardSession()
+        var output = ""
+        keyboard.insert = { output += $0 }
+        keyboard.type("nihao")
+        try await settle(keyboard)
+        #expect(keyboard.spelling.beforeCaret == "ni hao")
+        keyboard.type("m")
+        #expect(keyboard.spelling.beforeCaret == "ni haom")
+        keyboard.type("a")
+        #expect(keyboard.spelling.beforeCaret == "ni haoma")
+        keyboard.backspace()
+        #expect(keyboard.spelling.beforeCaret == "ni haom")
+        keyboard.backspace()
+        keyboard.move(by: -4)
+        keyboard.type("x")
+        #expect(keyboard.spelling.beforeCaret == "nx")
+        #expect(keyboard.spelling.afterCaret == "i hao")
+        keyboard.backspace()
+        keyboard.move(by: 1)
+        #expect(keyboard.spelling.beforeCaret == "ni ")
+        #expect(keyboard.spelling.afterCaret == "hao")
+        keyboard.type("'")
+        #expect(keyboard.spelling.beforeCaret + keyboard.spelling.afterCaret == "ni'hao")
+        keyboard.type("\n")
+        #expect(output == "ni'hao")
+        #expect(keyboard.spelling == KeyboardSpelling())
+        keyboard.type("nihao")
+        #expect(keyboard.spelling.beforeCaret == "nihao")
+        try await settle(keyboard)
+        keyboard.type("ma")
+        try await settle(keyboard)
+        #expect(keyboard.spelling.beforeCaret == "ni hao ma")
+    }
+
+    @Test func wholeCandidateHidesMatchingPrefix() async throws {
+        let keyboard = KeyboardSession()
+        var output = ""
+        keyboard.insert = { output += $0 }
+        keyboard.type("ganjue")
+        try await settle(keyboard)
+        let matches = keyboard.rows.filter { $0.text == "感觉" }
+        #expect(matches.count == 1)
+        #expect(matches.first?.isPartial == false)
+        #expect(keyboard.rows.contains { $0.text == "感" && $0.isPartial })
+        #expect(keyboard.rows.contains { $0.text == "ganjue" && $0.isLiteral })
+        keyboard.select(0, revision: keyboard.revision)
+        #expect(output == "感觉")
+        #expect(keyboard.input.buffer.isEmpty)
+    }
+
+    @Test func prefixAndCaret() async throws {
+        let keyboard = KeyboardSession()
+        var output = ""
+        keyboard.insert = { output += $0 }
+        keyboard.type("biruzhege")
+        try await settle(keyboard)
+        let index = try #require(keyboard.rows.firstIndex { $0.text == "比如" && $0.isPartial })
+        keyboard.select(index, revision: keyboard.revision)
+        #expect(output == "比如")
+        #expect(keyboard.input.buffer == "zhege")
+        #expect(keyboard.rows.isEmpty)
+        keyboard.move(by: -2)
+        keyboard.backspace()
+        keyboard.type("E")
+        keyboard.type("\n")
+        #expect(output == "比如zhEge")
+    }
+
+    @Test func punctuationAndCancellation() async throws {
+        let keyboard = KeyboardSession()
+        var text = ""
+        keyboard.insert = { text += $0 }
+        keyboard.type("nihao")
+        keyboard.type(",")
+        try await settle(keyboard)
+        #expect(text == "你好，")
+        keyboard.type("nihao")
+        keyboard.type(" ")
+        keyboard.reset()
+        keyboard.type("Host")
+        keyboard.type(".")
+        keyboard.type("test")
+        keyboard.type("\n")
+        #expect(text == "你好，Host.test")
+        keyboard.type("shi")
+        keyboard.validDocument = { false }
+        keyboard.type(" ")
+        #expect(keyboard.input.buffer.isEmpty)
+        #expect(text == "你好，Host.test")
+    }
+
+    @Test func keyboardTranslationsMatch() throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../iOS/SIInput/Shared")
+        func strings(_ language: KeyboardLanguage) throws -> [String: String] {
+            let file = root.appending(path: "\(language.identifier).lproj/Localizable.strings")
+            let values = try PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil)
+            return try #require(values as? [String: String])
+        }
+        let english = try strings(.english)
+        let chinese = try strings(.simplifiedChinese)
+        #expect(chinese["Display language"] == "显示语言")
+        #expect(chinese["Follow System"] == "跟随系统")
+        #expect(english.keys == chinese.keys)
+        for (key, value) in english {
+            let translation = try #require(chinese[key])
+            #expect(value == key)
+            #expect(!translation.isEmpty)
+            let placeholders = /%(?:@|lld|ld)/
+            #expect(value.matches(of: placeholders).map(\.output) == translation.matches(of: placeholders).map(\.output))
+        }
+    }
+
+    @Test func displayLanguageCompatibility() throws {
+        var profile = KeyboardProfile()
+        profile.theme = .dark
+        let legacy = try JSONEncoder().encode(profile)
+        let decoder = JSONDecoder()
+        #expect(try decoder.decode(KeyboardProfile.self, from: legacy).displayLanguage == .system)
+        profile.displayLanguage = .simplifiedChinese
+        let data = try JSONEncoder().encode(profile)
+        #expect(try decoder.decode(KeyboardProfile.self, from: data) == profile)
+        let unknown = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "zh-Hans", with: "unknown")
+        let restored = try decoder.decode(KeyboardProfile.self, from: Data(unknown.utf8)).validated()
+        #expect(restored.displayLanguage == .system)
+        #expect(restored.theme == .dark)
+    }
+
+    @Test func displayLanguagePreservesComposition() async throws {
+        let keyboard = KeyboardSession()
+        var output = ""
+        keyboard.insert = { output += $0 }
+        keyboard.type("he")
+        try await settle(keyboard)
+        keyboard.move(by: -1)
+        let revision = keyboard.revision
+        let candidates = keyboard.rows.map(\.id)
+        var profile = keyboard.profile
+        for language in [KeyboardLanguage.simplifiedChinese, .english, .system] {
+            profile.displayLanguage = language
+            keyboard.apply(profile)
+            #expect(keyboard.profile.displayLanguage == language)
+            #expect(keyboard.revision == revision)
+            #expect(keyboard.input.cursor == 1)
+            #expect(keyboard.rows.map(\.id) == candidates)
+        }
+        keyboard.type("\n")
+        #expect(output == "he")
+    }
+
+    @Test func profileAndLearningRevisions() async throws {
+        let directory = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = KeyboardProfileStore(directory: directory)
+        var profile = try await store.read(createIfMissing: true)
+        #expect(try await KeyboardProfileStore(directory: directory).read() == profile)
+        profile.displayLanguage = .english
+        profile.ranking = false
+        profile.phrases = [try UserPhrase(input: "zs", text: "测试用词", language: .simplifiedChinese, isPinned: true)]
+        try await store.write(profile, revision: 2)
+        try await store.write(KeyboardProfile(), revision: 1)
+        #expect(try await store.read() == profile)
+        let keyboard = KeyboardSession()
+        keyboard.apply(profile)
+        keyboard.type("zs")
+        try await settle(keyboard)
+        #expect(keyboard.rows.first?.text == "测试用词")
+        let learning = KeyboardLearningStore(directory: directory)
+        #expect(try await !learning.read().enabled)
+        try await learning.save(ApplicationMemory(), enabled: false, revision: 2)
+        try await learning.save(ApplicationMemory(), enabled: true, revision: 1)
+        #expect(try await !learning.read().enabled)
+    }
+
+    @Test func settingsAndLearningBoundaries() async throws {
+        let keyboard = KeyboardSession()
+        var text = ""
+        var memory = ApplicationMemory()
+        keyboard.didConfirm = { memory.recordVocabulary($0) }
+        keyboard.insert = { text += $0 }
+        keyboard.precedingText = { text }
+        var settings = KeyboardProfile()
+        settings.punctuationCandidates = true
+        keyboard.apply(settings)
+        keyboard.type(",")
+        try await settle(keyboard)
+        let comma = try #require(keyboard.rows.firstIndex { $0.text == "，" })
+        keyboard.select(comma, revision: keyboard.revision)
+        #expect(text == "，")
+        #expect(memory.vocabulary.isEmpty)
+
+        keyboard.type("shi")
+        try await settle(keyboard)
+        let alternative = try #require(keyboard.rows.indices.first { i in
+            i > 0 && keyboard.rows[i].canLearn && !keyboard.rows[i].isPartial
+        })
+        let choice = keyboard.rows[alternative]
+        keyboard.select(alternative, revision: keyboard.revision)
+        keyboard.apply(settings, memory: memory.snapshot(vocabularyEnabled: true))
+        keyboard.type("shi")
+        try await settle(keyboard)
+        #expect(keyboard.rows.first?.id == choice.id)
+        keyboard.type(" ")
+        #expect(memory.vocabulary.first?.correctionCount == 1)
+        #expect(memory.vocabulary.first?.count == 2)
+        keyboard.type("hello")
+        try await settle(keyboard)
+        let word = try #require(keyboard.rows.firstIndex { $0.language == .english && $0.text == "hello" })
+        keyboard.select(word, revision: keyboard.revision)
+        #expect(text.hasSuffix(" hello"))
+    }
+
+    @Test func literalCommandAndDisabledSettings() async throws {
+        let keyboard = KeyboardSession()
+        var text = ""
+        keyboard.insert = { text += $0 }
+        var settings = KeyboardProfile()
+        settings.commands.enabled = false
+        settings.punctuationBehavior = PunctuationBehavior.asTyped.rawValue
+        keyboard.apply(settings)
+        keyboard.type("uuid")
+        #expect(keyboard.command == nil)
+        keyboard.type("\n")
+        keyboard.type("nihao")
+        keyboard.type(",")
+        try await settle(keyboard)
+        #expect(keyboard.input.buffer == "nihao,")
+        keyboard.type("\n")
+        #expect(text == "uuidnihao,")
+        keyboard.apply(KeyboardProfile())
+        keyboard.type("uuid")
+        keyboard.runCommand(revision: keyboard.revision)
+        #expect(UUID(uuidString: String(text.suffix(36))) != nil)
+    }
+}
