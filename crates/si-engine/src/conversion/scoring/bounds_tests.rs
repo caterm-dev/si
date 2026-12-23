@@ -50,7 +50,7 @@ fn corrected_bounds_cover_exact_scores_with_base_user_and_app_histories() {
             base: corpus(&base, 3),
             user: Some(corpus(&user, 4)),
             app: Some(corpus(&app, 4)),
-            base_incoming: Arc::new(vec![0.0; lexicon.len()]),
+            base_incoming: Arc::new(vec![0.0; lexicon.len()].into()),
             start_token: None,
             base_contexts: Arc::new(Mutex::new(None)),
             user_contexts: Arc::new(Mutex::new(None)),

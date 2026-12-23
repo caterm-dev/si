@@ -78,7 +78,8 @@ and [bridge checks](TESTING.md#automated-checks).
 - [x] Bounded per-client ordinary-frontier reuse across edits, request-local matching/correction-probe reuse, cooperative cancellation, and one-active/one-pending native candidate scheduling.
 - [ ] Native rapid-confirmation, cancellation, focus-switch and host-responsiveness verification for background candidate delivery.
 
-- [ ] Read-only mapped base resources with hot-page placement and bounded background prewarming. Preserve cold candidate availability and measure memory-pressure latency before adoption.
+- [x] Read-only mapped base resources with hot-page placement and complete cold lookups on macOS and iOS.
+- [ ] Measure iOS cold-start and memory-pressure latency on physical devices before adopting any bounded background prefetch.
 - [ ] Host-app compatibility matrix, including browsers, editors, Terminal, and office apps.
 - [ ] Tests for focus changes, secure fields, marked-text ranges, candidate paging, and multiple displays.
 - [ ] Keyboard-only and VoiceOver verification, dark mode, and high-contrast checks.

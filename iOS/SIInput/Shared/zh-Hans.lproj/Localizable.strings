@@ -21,7 +21,7 @@
 "Quick commands" = "快捷命令";
 "Smart spacing separates English words and Chinese–English boundaries. During composition, Space accepts the first result. Tap a suggestion or quick reply to insert it. Return inserts your original spelling. Reopen the system keyboard to refresh settings." = "智能空格会在英文单词之间和中英文交界处添加空格。输入拼音或英文时，按空格键选中首个候选，按回车键输入原始拼写。轻点联想词或常用短语即可插入。重新打开系统键盘后设置生效。";
 "Personal phrases" = "个人短语";
-"Personal Learning is off by default. Tap the person icon in the system keyboard to enable it, review learned words or delete them. The practice keyboard never learns." = "个人学习默认关闭。轻点系统键盘上的人像图标，可开启学习、查看或删除已学词条。练习键盘不会学习。";
+"Sentence Learning is on by default. Return can learn words and word sequences from the current line, including pasted text. Personal Learning is off by default. Tap the person icon on the system keyboard to change either setting or clear its data. Practice never learns." = "整句学习默认开启。按回车时，会从当前行学习词语和搭配，包括粘贴的文字。个人学习默认关闭。轻点系统键盘上的人像图标，可分别更改设置或清除数据。练习键盘不会学习。";
 "Appearance" = "外观";
 "Display language" = "显示语言";
 "Follow System" = "跟随系统";
@@ -95,6 +95,16 @@
 "Edit Phrase" = "编辑短语";
 "Save" = "保存";
 
+"Learning" = "学习";
+"Sentence Learning" = "整句学习";
+"Sentence Learning is on · Manage" = "已开启整句学习 · 管理";
+"On Return, SI learns from the available line before the cursor, including pasted text. Only words and counts stay on this device. Turning this off keeps the data and stops using it." = "按回车时，SI 会学习光标前当前行的可用内容，包括粘贴的文字。本机仅保留词语和统计数据。关闭后保留数据，停止学习和使用。";
+"Clear Sentence Data" = "清除整句学习数据";
+"Confirm Clear Sentence Data" = "确认清除整句学习数据";
+"Could not clear sentence data. Try again." = "无法清除整句学习数据，请重试。";
+"Could not save the sentence setting. Try again." = "无法保存整句学习设置，请重试。";
+"Could not load sentence data. Learning is paused." = "无法加载整句学习数据，整句学习已暂停。";
+"Could not save sentence data. Learning is paused." = "无法保存整句学习数据，整句学习已暂停。";
 "Personal Learning" = "个人学习";
 "Could not load learned words. Learning is paused." = "无法加载已学词条，学习已暂停。";
 "Changes could not be saved." = "无法保存更改。";

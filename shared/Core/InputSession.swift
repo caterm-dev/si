@@ -307,6 +307,14 @@ public struct InputSession: Sendable {
         precedingTextCache = nil
     }
 
+    /// Detach transient caches without cancelling work or changing the composition.
+    /// A pending request retains its own references until it finishes.
+    public mutating func trimCaches() {
+        generationCache = nil
+        precedingTextCache = nil
+        (applicationMemory.sentenceModel?.conversion ?? RustConversion.loaded)?.trimCaches()
+    }
+
     /// Release a model version retained by an idle host session. The controller
     /// configures current preferences and model evidence before input resumes.
     public mutating func releaseInactiveResources() {

@@ -46,6 +46,36 @@ struct KeyboardTests {
         #expect(confirms == 1)
     }
 
+    @Test func learningRefreshWaitsForDocumentAndDropsDetachedResults() async throws {
+        let keyboard = KeyboardSession()
+        var attached = false
+        var reads = 0
+        var output = ""
+        keyboard.validDocument = { attached }
+        keyboard.precedingText = { reads += 1; return "我" }
+        keyboard.insert = { output += $0 }
+
+        // The learning archive may finish loading before a text field is attached.
+        keyboard.apply(KeyboardProfile(), memory: ApplicationMemorySnapshot())
+        #expect(reads == 0)
+        #expect(!keyboard.awaitingSuggestions)
+        attached = true
+        keyboard.refreshSuggestions()
+        try await waitForSuggestions(keyboard)
+        #expect(keyboard.suggestions.first == "想")
+        let previousRevision = keyboard.revision
+        attached = false
+        keyboard.reset()
+        attached = true
+        keyboard.selectIdleItem(0, revision: previousRevision)
+        #expect(output.isEmpty)
+        keyboard.type("nihao")
+        attached = false
+        try await settle(keyboard)
+        #expect(keyboard.input.buffer.isEmpty && keyboard.rows.isEmpty)
+        #expect(output.isEmpty)
+    }
+
     @Test func predictionsFollowCurrentFieldAndNeverReplaceComposition() async throws {
         let keyboard = KeyboardSession()
         var text = "Thank"
@@ -303,6 +333,33 @@ struct KeyboardTests {
         keyboard.select(0, revision: keyboard.revision)
         #expect(output == "感觉")
         #expect(keyboard.input.buffer.isEmpty)
+    }
+
+    @Test func memoryPressureKeepsPendingAndSelectableCandidates() async throws {
+        let keyboard = KeyboardSession()
+        var output = ""
+        keyboard.insert = { output += $0 }
+        keyboard.type("biruzhege")
+        let pending = try #require(keyboard.input.pendingCandidateRequest)
+        keyboard.trimCaches()
+        #expect(keyboard.input.pendingCandidateRequest?.id == pending.id)
+        #expect(!pending.isCancelled)
+        try await settle(keyboard)
+        let revision = keyboard.revision
+        let rows = keyboard.rows
+        let prefix = try #require(rows.firstIndex { $0.text == "比如" && $0.isPartial })
+        keyboard.move(by: -1)
+        let caret = keyboard.input.cursorUTF16Offset
+        keyboard.trimCaches()
+        #expect(keyboard.input.cursorUTF16Offset == caret)
+        #expect(keyboard.rows == rows)
+        keyboard.select(prefix, revision: revision)
+        #expect(output == "比如")
+        #expect(keyboard.input.buffer == "zhege")
+        try await settle(keyboard)
+        keyboard.select(prefix, revision: revision)
+        #expect(output == "比如")
+        #expect(keyboard.rows.contains { $0.isLiteral && $0.text == "zhege" })
     }
 
     @Test func prefixAndCaret() async throws {

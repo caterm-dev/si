@@ -493,8 +493,12 @@ git lfs pull
 ```
 
 Open `iOS/SIInput/SIInput.xcodeproj` and run **SIInput** on iOS 27 or
-later. The in-app practice keyboard and **SIKeyboard** extension each load
-the full dictionary, word grams and optional Large ranking model locally.
+later. Both the practice keyboard and **SIKeyboard** map their own immutable
+`SIEngine/base.siindex` for the full dictionary and word grams. The optional
+Large ranking model loads separately. If the index cannot open, the extension
+keeps literal input available and skips the memory-intensive dictionary
+rebuild. Practice can retry with the original snapshots. See the
+[iOS memory checks](docs/TESTING.md#ios-keyboard-memory).
 Try `nihao` and Space. Practice underlines the spelling in the text area.
 The extension displays it on the space bar. Both views keep existing
 syllable spaces visible while conversion catches up. A spelling correction
@@ -527,8 +531,14 @@ Open SIInput once to initialize the shared settings. Use **Settings** for
 setup, correction, ranking, smart spacing, punctuation, quick commands,
 personal phrases and appearance. Personal phrases support the SI JSON
 import and export format. Reopen the system keyboard after edits.
-The person icon on the idle system keyboard opens opt-in
-[Personal Learning](docs/PRIVACY.md#ios-keyboard). Practice never learns.
+The person icon on the idle system keyboard opens
+[Learning](docs/PRIVACY.md#ios-keyboard). **Sentence Learning is on by
+default.** Before an idle Return, including Send or Search, SI learns from
+the available current line before the cursor. This can include pasted or
+edited text. A Return that submits a spelling skips learning. Turn off
+Sentence Learning or clear its local data in the keyboard panel.
+Personal Learning for confirmed choices remains independently off by
+default. Practice never learns. Neither feature requires Full Access.
 
 Under **Settings → Appearance → Display language**, choose **Follow System**
 (default), **中文（简体）** or **English**. SIInput updates immediately.
@@ -800,16 +810,16 @@ storage. Runtime memory optimization also shares loaded primary
 readings with lookup keys, trims decoded arrays, and uses compact ID-based
 lookup/segmentation records with pooled normalized spelling bytes. Existing
 matching, scoring, source spans and deterministic ordering are preserved.
-The macOS build generates a disposable `SIEngine/base.siindex` from the
+The macOS and iOS builds generate a disposable `SIEngine/base.siindex` from the
 validated pair. A contiguous hot section holds common readings, frequent
 successor lists and search metadata. On macOS the engine requests asynchronous
 read-ahead for the search arrays traversed by short prefixes. It leaves full
 segmentation scores and auxiliary indexes to demand paging. This trades more
 bundle space and potentially more file-cache I/O for fewer private allocations
 and less initialization work. Packaging checks the complete
-index. The app checks the source pair and hot section at launch, falling back
-to the original snapshots if those checks fail. Only use the prevalidated,
-immutable bundle here. User and App Learning files keep their editable
+index. The bundled reader checks the source pair and hot section at launch.
+The macOS app and iOS practice app can fall back to the original snapshots.
+Only use the prevalidated, immutable bundle here. User and App Learning files keep their editable
 formats. See the
 [macOS runtime comparison](docs/TESTING.md#macos-runtime-index).
 

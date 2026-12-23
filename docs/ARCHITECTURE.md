@@ -14,6 +14,16 @@ script selects the target by SDK and architecture. Each iOS bundle carries
 its own validated SIEngine resources. Only macOS SwiftPM fixtures use the
 test resource environment variable.
 
+Both iOS targets open their immutable v4 runtime index off the main actor.
+A missing, stale or incompatible index leaves the extension on its existing
+dictionary-unavailable path, preserving literal submission without expanding
+the two editable snapshots. Only SIInput may retry that expansion on iOS.
+A keyboard memory warning detaches the session's transient preparation,
+search and preceding-text caches. Outstanding requests retain their own
+references. The loaded decoder drops idle prefix and gram caches with
+nonblocking locks. The mapped resources, spelling, caret, pending requests,
+candidate revision, personal data and learning settings stay intact.
+
 The iOS targets share `KeyboardView`, `CandidateBar` and a view-local
 `KeyboardSession`. Composition stays in the keyboard until confirmation.
 The adapter schedules cancellable requests off the main actor, queues
@@ -22,6 +32,14 @@ and document identifiers. Prefix confirmation keeps the remaining source
 editable. The app writes practice output to transient SwiftUI state.
 The extension writes through UITextDocumentProxy and uses the available
 preceding context for local ranking. The globe action belongs to UIKit.
+
+The proxy can temporarily return a nil document identifier during keyboard
+attachment or dismissal. SIKeyboard reads it through a nullable Objective-C
+accessor before Swift converts it to UUID. A missing identifier never
+matches a session. Appearance, settings load, text and selection callbacks
+recheck the binding. Losing or changing it resets composition and suggestions.
+Learning updates can finish before presentation and are applied once a
+document is available.
 
 When composition is empty, the strip offers fixed quick replies or up to
 12 next-word suggestions. These actions stay separate from conversion
@@ -64,9 +82,26 @@ on touch up inside the key.
 
 SIInput owns the App Group settings snapshot. SIKeyboard reads it on
 appearance with Full Access off. Settings and the extension's private
-learning archive use separate actors and revision-ordered writes. The
-keyboard carries no macOS AX, App Learning, Sentence Learning or vault
-integration. See [iOS privacy](PRIVACY.md#ios-keyboard).
+Personal Learning archive use separate actors and revision-ordered writes.
+The keyboard has no macOS AX, App Learning or vault integration.
+
+Only SIKeyboard connects the idle Return callback to Sentence Learning.
+The controller checks the active proxy, field type and selection before
+and after reading available text before the caret. The current line ends
+at the caret and is limited to the last 2,048 UTF-16 units at character
+boundaries. Deferred Returns run after earlier confirmations. A Return
+that submits spelling never invokes the callback.
+
+`KeyboardSentenceLearning` defaults on and keeps at most 32 queued
+observations alongside one in-flight batch of up to 128 KiB. The shared
+`SentenceLearningStore` actor ingests against the mapped base and loads an
+immutable Rust decoder without enumerating its entire vocabulary in Swift.
+The keyboard takes the current model at composition start and releases it
+when the spelling ends. An update cannot reorder an active composition.
+Disabling or clearing drops queued text and invalidates outstanding results.
+Clear waits for the current write before erasing both snapshots. Errors
+pause collection. A failed batch is discarded and retry reloads the saved
+profile. See [iOS privacy](PRIVACY.md#ios-keyboard).
 
 The optional display language identifier in `keyboard-v1.json` selects
 English or Simplified Chinese. Missing and unknown identifiers use the
@@ -1143,14 +1178,14 @@ binary searches sorted complete keys; prefix lookup streams from its lower
 bound in byte order. The conversion engine uses the compact runtime records
 described above. Matching and ranking semantics remain unchanged.
 
-The macOS build generates `base.siindex` v3 from the staged SILEX v4 and word
-SIGRAM pair, preserving the original files for fallback. This build-local
+The macOS and iOS builds generate `base.siindex` v4 from the staged SILEX v4 and word
+SIGRAM pair, retaining the original files for fingerprint validation. This build-local
 cache uses aligned little-endian arrays. Bump its version for changes to the
 layout, normalized spelling rules, abbreviation ordering, correction group
 selection, segmentation scores or gram probing policy.
 
 - The contiguous hot section contains word text and counts, offsets, gram
-  directory metadata, incoming bigram mass, alias and correction locations,
+  directory metadata, alias and correction locations,
   and a UTF-8 pool for the top 65,536 words by base count (ties by ID), single
   Unicode scalars and readings outside the compact offset range. Short cold
   readings reference the original key pool directly. The engine filters
@@ -1167,7 +1202,11 @@ selection, segmentation scores or gram probing policy.
   It can populate the file cache without making those pages resident in the
   process. Read-ahead can increase disk traffic, particularly on short runs.
 - The cold region holds auxiliary lookup and text-order directories, postings,
-  gram iteration slots and precomputed written-text segmentation records.
+  gram iteration slots, precomputed written-text segmentation records and
+  a dense array of incoming bigram masses. The scorer indexes one mapped
+  f64 per Main word ID. The builder uses the editable reader's summation
+  order and validates the length and finite, nonnegative values before
+  packaging. No sparse copy or expansion occurs at mapped open.
   Binary search uses hot word IDs, loading a scoring record for a match.
   Two bits per base word identify its language for context scoring without
   overlays. User and app overlays still share the immutable base index.
@@ -1177,13 +1216,14 @@ selection, segmentation scores or gram probing policy.
   checks both hashes too. Only the immutable bundle entry point uses the
   fast reader. It fingerprints the registry, both original files and the hot prefix,
   checks layout and array bounds, and skips checksumming the search and cold
-  regions. Swift opens the original pair on an opening error. A same-size
+  regions. The keyboard extension skips full reconstruction on error. A same-size
   change inside either deferred region after packaging is outside the fast reader's
   integrity checks. Bundle integrity and replacement by rename are required.
   Never truncate or edit a live mapping in place.
 
-Editable files, Swift package fixtures and iOS keep their existing loading
-paths. The neural model is unchanged. Measure package size, mapped residency,
+Editable files and macOS Swift package fixtures keep their existing loading
+paths. iOS uses demand paging without the macOS read-ahead hints.
+The neural model is unchanged. Measure package size, mapped residency,
 private allocations and physical footprint separately.
 
 Saving writes one versioned snapshot at a caller-selected path. It replaces

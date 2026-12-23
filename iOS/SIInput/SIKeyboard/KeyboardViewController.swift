@@ -6,18 +6,22 @@ import SICore
 final class KeyboardViewController: UIInputViewController {
     private let keyboard = KeyboardView()
     private let learning = PersonalLearning.shared
+    private let sentences = KeyboardSentenceLearning.shared
+    // Keep only transient identifiers. Switching between protected fields must not re-enable either.
+    private var excludedDocuments = Set<UUID>()
     private var panel: UIHostingController<LearningPanel>?
+    private var isPresented = false
     private var document: UUID?
     private var loading: Task<Void, Never>?
     private var height: NSLayoutConstraint?
     private var writing = false
     private var profileReady = false
+    private let noticeKey = "sentenceLearning.noticeShown"
 
     override func viewDidLoad() {
         super.viewDidLoad()
         keyboard.session.validDocument = { [weak self] in
-            guard let self else { return false }
-            return self.document == self.textDocumentProxy.documentIdentifier
+            self?.hasCurrentDocument == true
         }
         keyboard.session.precedingText = { [weak self] in
             guard let self, self.textDocumentProxy.isSecureTextEntry != true else { return nil }
@@ -43,6 +47,23 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, self.keyboard.session.validDocument(), self.textDocumentProxy.isSecureTextEntry != true else { return }
             self.learning.record(commit)
         }
+        keyboard.session.sentenceModel = { [weak self] in
+            guard let self, self.allowsSentenceLearning else { return nil }
+            return self.sentences.model
+        }
+        keyboard.session.excludeFromSentenceLearning = { [weak self] in
+            guard let self, let document = self.document else { return }
+            self.excludedDocuments.insert(document)
+        }
+        keyboard.session.willReturn = { [weak self] in
+            guard let self, let current = self.document else { return }
+            self.sentences.recordReturn {
+                self.document == current && self.allowsSentenceLearning &&
+                    self.textDocumentProxy.selectedText?.isEmpty != false
+            } precedingText: {
+                self.textDocumentProxy.documentContextBeforeInput
+            }
+        }
         keyboard.globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         keyboard.bar.learning.addTarget(self, action: #selector(showLearning), for: .touchUpInside)
         keyboard.translatesAutoresizingMaskIntoConstraints = false
@@ -62,7 +83,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        changeDocument()
+        isPresented = true
+        refreshDocument()
         loading?.cancel()
         loading = Task { [weak self] in
             do {
@@ -70,7 +92,9 @@ final class KeyboardViewController: UIInputViewController {
                 guard let self, !Task.isCancelled else { return }
                 self.keyboard.profileError = nil
                 self.profileReady = true
+                self.refreshDocument()
                 self.keyboard.apply(profile, memory: self.currentMemory)
+                self.showNoticeIfNeeded()
                 self.keyboard.session.refreshSuggestions()
             } catch {
                 guard !Task.isCancelled else { return }
@@ -80,40 +104,85 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        refreshDocument()
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        keyboard.session.trimCaches()
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        isPresented = false
         loading?.cancel()
         profileReady = false
         document = nil
+        keyboard.bar.showsLearningNotice = false
         closeLearning()
         keyboard.reset()
     }
 
+    private var hasCurrentDocument: Bool {
+        guard isPresented, let document else { return false }
+        return document == SIKeyboardDocumentID(self)
+    }
+
     private var currentMemory: ApplicationMemorySnapshot {
-        textDocumentProxy.isSecureTextEntry == true ? .empty : learning.snapshot
+        guard hasCurrentDocument, textDocumentProxy.isSecureTextEntry != true else { return .empty }
+        return learning.snapshot
+    }
+
+    private func showNoticeIfNeeded() {
+        guard profileReady, sentences.enabled, !sentences.busy, sentences.error == nil,
+              !UserDefaults.standard.bool(forKey: noticeKey) else { return }
+        keyboard.bar.showsLearningNotice = true
+        UserDefaults.standard.set(true, forKey: noticeKey)
+    }
+
+    private var allowsSentenceLearning: Bool {
+        guard profileReady, let document, !excludedDocuments.contains(document), hasCurrentDocument,
+              textDocumentProxy.isSecureTextEntry != true else { return false }
+        let sensitive: [UITextContentType] = [.password, .newPassword, .oneTimeCode, .creditCardNumber,
+                                              .creditCardSecurityCode, .username, .emailAddress, .URL]
+        if let type = textDocumentProxy.textContentType ?? nil, sensitive.contains(type) { return false }
+        return textDocumentProxy.keyboardType != .emailAddress && textDocumentProxy.keyboardType != .URL
     }
 
     private func observeLearning() {
         withObservationTracking {
             _ = learning.snapshot
             _ = learning.error
+            _ = sentences.error
+            _ = sentences.busy
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                self.keyboard.apply(self.keyboard.session.profile, memory: self.currentMemory)
-                self.keyboard.learningError = self.learning.error
+                // Learning can finish before the extension has a host document.
+                if self.hasCurrentDocument {
+                    self.keyboard.apply(self.keyboard.session.profile, memory: self.currentMemory)
+                }
+                self.keyboard.learningError = self.learning.error ?? self.sentences.error
+                self.showNoticeIfNeeded()
                 self.observeLearning()
             }
         }
     }
 
-    private func changeDocument() {
-        closeLearning()
-        keyboard.reset()
-        document = textDocumentProxy.documentIdentifier
+    private func refreshDocument() {
+        guard isPresented else { return }
+        let current = SIKeyboardDocumentID(self)
+        if current != document {
+            document = current
+            closeLearning()
+            keyboard.reset()
+            keyboard.apply(keyboard.session.profile, memory: currentMemory)
+        }
+        guard current != nil else { return }
         keyboard.returnKeyType = textDocumentProxy.returnKeyType ?? .default
-        keyboard.apply(keyboard.session.profile, memory: currentMemory)
-        keyboard.session.refreshSuggestions()
+        if !writing { keyboard.session.refreshSuggestions() }
     }
 
     override func textWillChange(_ textInput: UITextInput?) {
@@ -121,9 +190,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
-        if document != textDocumentProxy.documentIdentifier { changeDocument() }
-        keyboard.returnKeyType = textDocumentProxy.returnKeyType ?? .default
-        if !writing { keyboard.session.refreshSuggestions() }
+        refreshDocument()
     }
 
     override func selectionWillChange(_ textInput: UITextInput?) {
@@ -131,7 +198,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
-        if !writing { keyboard.session.refreshSuggestions() }
+        refreshDocument()
     }
 
     override func viewWillLayoutSubviews() {
@@ -145,7 +212,9 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func showLearning() {
         guard panel == nil, keyboard.session.input.buffer.isEmpty else { return }
-        let host = UIHostingController(rootView: LearningPanel(language: keyboard.session.profile.displayLanguage, learning: learning) { [weak self] in
+        keyboard.bar.showsLearningNotice = false
+        let host = UIHostingController(rootView: LearningPanel(language: keyboard.session.profile.displayLanguage,
+                                                               learning: learning, sentences: sentences) { [weak self] in
             self?.closeLearning()
         })
         panel = host

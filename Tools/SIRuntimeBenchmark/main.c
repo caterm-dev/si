@@ -1,7 +1,10 @@
-// macOS-only bridge probe. Run from the staged SIEngine directory, in a
+// Bridge probe. Run from the staged SIEngine directory, in a
 // separate process per trial. All spellings and contexts are synthetic.
 #include "SIRust.h"
+#include <TargetConditionals.h>
+#if TARGET_OS_OSX
 #include <libproc.h>
+#endif
 #include <limits.h>
 #include <sys/stat.h>
 #include <mach/mach.h>
@@ -40,12 +43,15 @@ static void memory(const char *phase) {
     }
     printf("%s external=%.2f MiB faults=%d pageins=%d ", phase,
            vm.external / 1048576., events.faults, events.pageins);
+#if TARGET_OS_OSX
     struct rusage_info_v4 usage = {0};
     if (proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t *)&usage) == 0) {
         printf("disk_read=%.2f MiB ", usage.ri_diskio_bytesread / 1048576.);
     }
-    printf("heap=%.2f footprint=%.2f MiB\n",
-           heap.size_in_use / 1048576., vm.phys_footprint / 1048576.);
+#endif
+    printf("heap=%.2f footprint=%.2f peak=%.2f MiB\n",
+           heap.size_in_use / 1048576., vm.phys_footprint / 1048576.,
+           vm.ledger_phys_footprint_peak / 1048576.);
 }
 
 // Write the complete result without addresses or structure padding for cmp.
@@ -133,13 +139,26 @@ static SIEngine *load_profiles(SIEngine *base, const char *directory, bool seed)
 }
 
 int main(int argc, char **argv) {
+    const bool no_model = argc > 1 && !strcmp(argv[1], "--no-model");
+    if (no_model) {
+        argc--;
+        argv++;
+    }
     if ((argc != 3 && argc != 5) || (strcmp(argv[1], "owned") && strcmp(argv[1], "mapped")) ||
         (argc == 5 && (strcmp(argv[3], "seed") && strcmp(argv[3], "reload")))) {
-        fprintf(stderr, "Usage: probe owned|mapped <new-result-file> [seed|reload <synthetic-directory>]\n");
+        fprintf(stderr, "Usage: probe [--no-model] owned|mapped <new-result-file> [seed|reload <synthetic-directory>]\n");
         return 2;
     }
     FILE *output = fopen(argv[2], "wbx");
     if (!output) return 1;
+#if TARGET_OS_SIMULATOR
+    // simctl spawn does not inherit the caller's working directory.
+    const char *resources = getenv("SI_ENGINE_RESOURCE_DIRECTORY");
+    if (resources && chdir(resources) != 0) {
+        perror("SI_ENGINE_RESOURCE_DIRECTORY");
+        return 1;
+    }
+#endif
     memory("initial");
     double start = now_ms();
     SIEngine *engine = !strcmp(argv[1], "mapped") ? si_engine_open_indexed(".")
@@ -148,9 +167,12 @@ int main(int argc, char **argv) {
     printf("open_ms=%.3f\n", now_ms() - start);
     memory("open");
     if (argc == 5) engine = load_profiles(engine, argv[4], !strcmp(argv[3], "seed"));
-    uint64_t rev = si_engine_select_model(engine, 2);
-    if (!si_engine_load_selected_model(engine, "RerankerLarge", 2, rev)) return 1;
-    memory("model");
+    const uint8_t model = no_model ? 0 : 2;
+    if (model) {
+        uint64_t rev = si_engine_select_model(engine, model);
+        if (!si_engine_load_selected_model(engine, "RerankerLarge", model, rev)) return 1;
+        memory("model");
+    }
     SIConversionCache *cache = si_conversion_cache_new();
     enum { per_pass = sizeof(queries) / sizeof(*queries), trials = 20 * per_pass };
     double times[trials], first_pass[per_pass];
@@ -161,7 +183,7 @@ int main(int argc, char **argv) {
         SIConversionWork *work = si_conversion_work_new(cache);
         SICandidates *results = si_engine_candidates_with_work(engine, (const uint8_t *)p,
             strlen(p), (const uint8_t *)context, strlen(context), 3, false,
-            NULL, 0, NULL, 0, NULL, 0, 1, 2, NULL, work);
+            NULL, 0, NULL, 0, NULL, 0, 1, model, NULL, work);
         double elapsed = now_ms() - start;
         if (!results) return 1;
         if (!i) printf("first_ms=%.3f\n", elapsed);

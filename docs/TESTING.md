@@ -12,11 +12,19 @@ Follow the [iOS prerequisites](../README.md#ios-keyboard-preview). Run the
 adapter tests and build the app with its embedded extension.
 
 ```sh
-./scripts/test.sh --filter KeyboardTests
+./scripts/test.sh --filter 'KeyboardTests|KeyboardSentenceTests'
 xcodebuild -project iOS/SIInput/SIInput.xcodeproj -scheme SIInput \
   -configuration Debug -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath .build/ios-si CODE_SIGNING_ALLOWED=NO build
 ```
+
+In Notes, switch from the system keyboard to SI on a fresh launch. Repeat
+after dismissing the keyboard, then switch fields with a candidate request
+pending. Check that SI stays open, suggestions resume when the field is
+ready and no previous spelling or result is committed to the new field.
+Repeat in another host. The package test
+`learningRefreshWaitsForDocumentAndDropsDetachedResults` covers the session
+side. Exercising a nil Objective-C identifier requires the iOS controller.
 
 Run SIInput. Type `nihao` followed immediately by Space, then `he`.
 Check for 你好, both languages and a literal choice. Expand the list,
@@ -27,7 +35,10 @@ Space to move the caret. Edit the remainder with Delete and press Return
 to submit the spelling. Check Clear, cancellation, quick commands, long
 delete, rotation, both appearances, VoiceOver and switching keyboards.
 
-Check the idle strip in practice and in the extension. Scroll to the last
+Check the idle strip in practice and in the extension. In Notes search,
+check that quick replies, suggestions and conversion candidates stay sharp
+up to the edges while scrolling. Repeat in the expanded grid and in both
+light and dark appearances. Scroll to the last
 quick reply without inserting anything, then tap one to insert it once.
 Clear the field, type `wo` and select 我. Tap 想, 去 and 吃饭 in sequence.
 Verify 我想去吃饭 with no duplicated prefix. Try `I` followed by a tap on
@@ -83,7 +94,19 @@ language**. Switch between English, Simplified Chinese and Follow System.
 Check the sheet, subpages, phrase metadata, practice view and VoiceOver
 labels. Verify the spelling, caret, candidate order and personal text stay
 intact. Relaunch SIInput and reopen the extension to check persistence,
-including the Personal Learning panel with Full Access off.
+including the Learning panel with Full Access off.
+
+With a fresh extension profile, check the initial Sentence Learning notice,
+VoiceOver, the default-on setting and independent default-off Personal
+Learning. Use synthetic lines in Notes and a second host. With no active
+spelling, press Return after `SiGram quivora`. Check for an English
+`SiGram` candidate on a subsequent `sigram` composition, including after
+reopening the keyboard. Check Send and Search, multiline edits, pasted text,
+selected text, secure fields, generated commands and pinned phrases.
+Verify a spelling Return inserts the exact spelling once without sampling.
+Disable, reopen, re-enable and clear while updates are outstanding. Confirm
+no deleted entries return and Personal Learning is unaffected. Check that
+practice and ordinary keyboard switching never submit samples.
 
 In Settings change correction, ranking, punctuation, English spacing and
 candidate size. Add a pinned phrase, export it, delete it and import it
@@ -94,6 +117,64 @@ stale commits, no training in practice, personal learning off by default,
 one explicit nonfirst selection remembered when enabled, and per-entry and
 global deletion. Check real-device cold starts and memory termination logs.
 Practice alone does not establish extension compatibility.
+
+### iOS keyboard memory
+
+Use a booted iOS 27 simulator and a Release build with both targets.
+Run from the repository root with one simulator booted, or replace
+`booted` with its UDID. Keep the build products unchanged during the run.
+
+```sh
+xcodebuild -project iOS/SIInput/SIInput.xcodeproj -scheme SIInput \
+  -configuration Release -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath .build/ios-runtime/derived CODE_SIGNING_ALLOWED=NO build
+bash Tools/SIRuntimeBenchmark/ios-simulator.sh booted .build/ios-runtime/derived
+```
+
+The [simulator probe](../Tools/SIRuntimeBenchmark/ios-simulator.sh) uses
+the built Rust bridge and SICore without installing a keyboard. It compares
+the packaged resources, runs the editable and mapped readers in separate
+processes with `--no-model`, and checks all exported candidate fields on
+the first 46 queries byte for byte. Each process then runs 920 timed
+queries. A separate Swift probe exercises app and extension bundle loading
+with valid, missing and incompatible indexes. It covers bilingual ambiguity,
+literal commits, correction, prefix confirmation after cache trimming and
+next-word suggestions. These probes exclude keyboard UI and hosting costs.
+
+On December 23, 2026, the arm64 iPhone 17 simulator (iOS 27.0, Xcode 27.1)
+used a v4 index of 214,456,064 bytes per target. Three fresh processes per
+loader ran in owned/mapped, mapped/owned, owned/mapped order with a warm
+file cache. All dumps matched. Values below are medians across processes.
+
+| Measure | Editable | Mapped |
+| --- | ---: | ---: |
+| Open time (ms) | 1121.99 | 51.61 |
+| First query (ms) | 2.60 | 2.44 |
+| Warm P50 / P95 / P99 (ms) | 3.92 / 9.65 / 11.39 | 3.64 / 9.47 / 11.33 |
+| Warm live heap (MiB) | 199.30 | 11.64 |
+| Warm physical footprint (MiB) | 196.71 | 11.86 |
+| Peak physical footprint (MiB) | 203.83 | 19.03 |
+| Peak range (MiB) | 203.83–203.91 | 18.99–19.03 |
+
+Warm external resident memory rose from 22.89 to 142.75 MiB, including
+reclaimable mapped pages. For a cold-index comparison, clone just
+`base.siindex` with `cp -c` into a fresh directory per run, symlink the
+matching original three resources and point the simulator child resource
+directory there. Three such runs recorded 7,682–7,683 total page-ins by
+the first pass, 10.16–14.27 ms for the first query and 23.16–27.26 ms
+first-pass P95. All three matched the editable output. This isolates index
+page faults on the Mac and does not simulate a cold iPhone boot.
+
+For device acceptance, profile SIKeyboard and practice separately using
+Release builds and synthetic fields. Disable ranking for the base comparison
+and verify in Instruments that model initialization did not overlap startup.
+Measure presentation, engine open, edit to visible candidates, peak footprint,
+page-ins and disk reads through first use, repeated edits, idle and switching.
+Check memory warnings during an in-flight request and with a prefix selected.
+Verify the caret, remaining spelling, settings and revision checks, then
+measure the next edit. Check device termination logs. Device limits, host
+latency and installed size remain unverified. Track follow-ups in
+[iOS/TODO.md](../iOS/TODO.md).
 
 ## Automated checks
 

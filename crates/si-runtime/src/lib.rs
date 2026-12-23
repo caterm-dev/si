@@ -7,7 +7,7 @@ use std::ops::Deref;
 use std::path::Path;
 use std::sync::Arc;
 
-const MAGIC: &[u8; 8] = b"SIINDEX\x03";
+const MAGIC: &[u8; 8] = b"SIINDEX\x04";
 const HEADER: usize = 56;
 
 fn invalid() -> io::Error {
@@ -142,6 +142,8 @@ pub unsafe trait Element: Copy + Send + Sync + 'static {}
 unsafe impl Element for u8 {}
 unsafe impl Element for u32 {}
 unsafe impl Element for u64 {}
+// IEEE 754 binary64 has no padding or invalid bit patterns.
+unsafe impl Element for f64 {}
 
 /// Mapped arrays become private vectors only on explicit mutation.
 pub struct Array<T>(Storage<T>);

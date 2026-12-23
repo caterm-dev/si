@@ -65,43 +65,74 @@ final class PersonalLearning {
 struct LearningPanel: View {
     let language: KeyboardLanguage
     let learning: PersonalLearning
+    let sentences: KeyboardSentenceLearning
     let close: () -> Void
     @State private var confirming = false
+    @State private var confirmingSentences = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Personal Learning").font(.headline)
+                Text("Learning").font(.headline)
                 Spacer()
                 Button("Done", action: close)
             }
             .padding(.horizontal)
             .frame(minHeight: 44)
             List {
-                if let error = learning.error {
-                    Text(LocalizedStringKey(error)).foregroundStyle(.red)
-                    if learning.ready { Button("Retry") { learning.save() } }
-                }
-                if learning.ready {
-                    Toggle("Learn confirmed words", isOn: Binding(get: { learning.enabled }, set: { value in
-                        if value != learning.enabled { learning.toggle() }
-                    }))
-                    Text("Stores up to 5,000 word choices on this device. Turning this off keeps saved words but stops using and learning them.")
+                Section {
+                    Toggle("Sentence Learning", isOn: Binding(get: { sentences.enabled }, set: sentences.setEnabled))
+                        .disabled(sentences.busy)
+                    Text("On Return, SI learns from the available line before the cursor, including pasted text. Only words and counts stay on this device. Turning this off keeps the data and stops using it.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    if !learning.entries.isEmpty {
-                        if confirming {
-                            Button("Confirm Delete All", role: .destructive) { learning.clear(); confirming = false }
-                            Button("Cancel") { confirming = false }
-                        } else {
-                            Button("Delete All Learned Words", role: .destructive) { confirming = true }
+                    if let error = sentences.error {
+                        Text(LocalizedStringKey(error)).foregroundStyle(.red)
+                        Button("Retry") { sentences.retry() }
+                    }
+                    if confirmingSentences {
+                        Button("Confirm Clear Sentence Data", role: .destructive) {
+                            sentences.clear()
+                            confirmingSentences = false
                         }
-                        ForEach(learning.entries) { entry in
-                            HStack {
-                                Text(entry.preference.text)
-                                Text(entry.preference.input).font(.caption).foregroundStyle(.secondary)
-                                Spacer()
-                                Button("Delete", systemImage: "trash", role: .destructive) { learning.delete(entry.id) }
-                                    .labelStyle(.iconOnly)
+                        .disabled(sentences.busy)
+                        Button("Cancel") { confirmingSentences = false }
+                    } else {
+                        Button("Clear Sentence Data", role: .destructive) {
+                            confirming = false
+                            confirmingSentences = true
+                        }
+                        .disabled(sentences.busy)
+                    }
+                }
+                Section("Personal Learning") {
+                    if let error = learning.error {
+                        Text(LocalizedStringKey(error)).foregroundStyle(.red)
+                        if learning.ready { Button("Retry") { learning.save() } }
+                    }
+                    if learning.ready {
+                        Toggle("Learn confirmed words", isOn: Binding(get: { learning.enabled }, set: { value in
+                            if value != learning.enabled { learning.toggle() }
+                        }))
+                        Text("Stores up to 5,000 word choices on this device. Turning this off keeps saved words but stops using and learning them.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        if !learning.entries.isEmpty {
+                            if confirming {
+                                Button("Confirm Delete All", role: .destructive) { learning.clear(); confirming = false }
+                                Button("Cancel") { confirming = false }
+                            } else {
+                                Button("Delete All Learned Words", role: .destructive) {
+                                    confirmingSentences = false
+                                    confirming = true
+                                }
+                            }
+                            ForEach(learning.entries) { entry in
+                                HStack {
+                                    Text(entry.preference.text)
+                                    Text(entry.preference.input).font(.caption).foregroundStyle(.secondary)
+                                    Spacer()
+                                    Button("Delete", systemImage: "trash", role: .destructive) { learning.delete(entry.id) }
+                                        .labelStyle(.iconOnly)
+                                }
                             }
                         }
                     }

@@ -43,7 +43,7 @@ struct SettingsView: View {
                             LabeledContent("Personal phrases", value: settings.profile.phrases.count.formatted())
                         }
                     } footer: {
-                        Text("Personal Learning is off by default. Tap the person icon in the system keyboard to enable it, review learned words or delete them. The practice keyboard never learns.")
+                        Text("Sentence Learning is on by default. Return can learn words and word sequences from the current line, including pasted text. Personal Learning is off by default. Tap the person icon on the system keyboard to change either setting or clear its data. Practice never learns.")
                     }
                     Section("Appearance") {
                         Picker("Display language", selection: $settings.profile.displayLanguage) {

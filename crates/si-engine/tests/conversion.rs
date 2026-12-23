@@ -6192,9 +6192,10 @@ fn bundled_index_matches_owned_candidates_and_detects_stale_resources() -> io::R
     let lex = directory.path("base.silex");
     let gram = directory.path("base.sigram");
     let index = directory.path("base.siindex");
-    EngineResources::prepare_runtime(&lex, &gram, &index)?;
     // SAFETY: this private fixture never changes the index while mapped.
     let open = || unsafe { EngineResources::open_runtime(&lex, &gram, &index) };
+    assert_eq!(open().err().unwrap().kind(), io::ErrorKind::NotFound);
+    EngineResources::prepare_runtime(&lex, &gram, &index)?;
     {
         let mapped = open()?;
         // SAFETY: the same verified index remains immutable until drop.
@@ -6244,6 +6245,11 @@ fn bundled_index_matches_owned_candidates_and_detects_stale_resources() -> io::R
     fs::remove_file(&index)?;
     EngineResources::prepare_runtime(&lex, &gram, &index)?;
     let mut bytes = fs::read(&index)?;
+    let version = bytes[7];
+    bytes[7] = version - 1;
+    fs::write(&index, &bytes)?;
+    assert!(open().is_err());
+    bytes[7] = version;
     bytes[32] ^= 1;
     fs::write(&index, &bytes)?;
     assert!(open().is_err());
@@ -6254,10 +6260,61 @@ fn bundled_index_matches_owned_candidates_and_detects_stale_resources() -> io::R
     assert!(open().is_err());
     bytes[end] ^= 1;
     fs::write(&index, &bytes)?;
+    let registry = lex.with_extension("siids");
+    fs::write(&registry, b"other registry")?;
+    assert!(open().is_err());
+    fs::remove_file(registry)?;
+    let original_grams = fs::read(&gram)?;
+    fs::write(&gram, b"other grams")?;
+    assert!(open().is_err());
+    fs::write(&gram, original_grams)?;
+    assert!(open().is_ok());
     lexicon.add_count(ni, 1).unwrap();
     lexicon.save(&lex)?;
     assert!(open().is_err());
     assert!(EngineResources::open(&lex, Some(&gram)).is_ok());
+    Ok(())
+}
+
+#[cfg(all(unix, target_endian = "little"))]
+#[test]
+fn mapped_incoming_mass_preserves_unseen_penalties_after_cache_trim() -> io::Result<()> {
+    let directory = Scratch::new()?;
+    let mut lexicon = Lexicon::new();
+    let look = add(&mut lexicon, ZH, "kan", "看", 100);
+    let book = add(&mut lexicon, ZH, "shu", "书", 100);
+    let tree = add(&mut lexicon, ZH, "shu", "树", 100);
+    let read = add(&mut lexicon, ZH, "du", "读", 100);
+    add(&mut lexicon, ZH, "shu", "输", 100);
+    let mut grams = GramBuilder::new();
+    grams.add(&[look, tree], 10_000).unwrap();
+    grams.add(&[read, book], 500).unwrap();
+    grams.add(&[tree, book], 600).unwrap();
+    let original = directory.resources(&mut lexicon, Some(grams))?;
+    let lex = directory.path("base.silex");
+    let gram = directory.path("base.sigram");
+    let index = directory.path("base.siindex");
+    EngineResources::prepare_runtime(&lex, &gram, &index)?;
+    // SAFETY: the fixture exclusively owns the verified, immutable files.
+    let mapped = unsafe { EngineResources::open_bundled(&lex, &gram, &index)? };
+    let query = |engine: &CandidateEngine<'_>| {
+        engine.convert_with_context(
+            "shu",
+            BILINGUAL,
+            false,
+            &[],
+            ConversionPreferences::default(),
+            "看",
+        )
+    };
+    let expected = query(&CandidateEngine::new(&original, None));
+    let adjustment = |word| find(&expected, word, CandidateLanguage::Chinese, 3).context_adjustment;
+    assert!(adjustment("书") < 0.0);
+    assert_eq!(adjustment("输"), 0.0);
+    let engine = CandidateEngine::new(&mapped, None);
+    assert_eq!(query(&engine), expected);
+    engine.trim_caches();
+    assert_eq!(query(&engine), expected);
     Ok(())
 }
 

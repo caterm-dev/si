@@ -21,13 +21,18 @@ final class RustConversion: @unchecked Sendable {
         let resourceDirectory = Bundle.main.resourceURL?.appendingPathComponent("SIEngine", isDirectory: true)
         #endif
         guard let resourceDirectory else { return nil }
-        #if os(macOS) && !SWIFT_PACKAGE
+        #if os(iOS) || (os(macOS) && !SWIFT_PACKAGE)
         // Only the app bundle guarantees that mapped bytes remain immutable.
         if let handle = resourceDirectory.withUnsafeFileSystemRepresentation({ si_engine_open_indexed($0) }) {
             let engine = RustConversion(engine: handle, correctionMode: .off, resourceDirectory: resourceDirectory)
             ready.withLock { $0 = engine }
             return engine
         }
+        #if os(iOS)
+        // Reconstructing the full dictionary can exceed the keyboard's memory
+        // limit. Only the containing app may retry with the editable snapshots.
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return nil }
+        #endif
         #endif
         let lexicon = resourceDirectory.appendingPathComponent("main.silex")
         let grams = resourceDirectory.appendingPathComponent("words.sigram")
@@ -69,6 +74,10 @@ final class RustConversion: @unchecked Sendable {
     }
 
     deinit { si_engine_close(engine) }
+
+    func trimCaches() {
+        withExtendedLifetime(self) { si_engine_trim_caches(engine) }
+    }
 
     func nextWords(after text: String) -> [String] {
         var words = [SIWordSuggestion](repeating: SIWordSuggestion(), count: 12)

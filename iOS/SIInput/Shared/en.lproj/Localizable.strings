@@ -21,7 +21,7 @@
 "Quick commands" = "Quick commands";
 "Smart spacing separates English words and Chinese–English boundaries. During composition, Space accepts the first result. Tap a suggestion or quick reply to insert it. Return inserts your original spelling. Reopen the system keyboard to refresh settings." = "Smart spacing separates English words and Chinese–English boundaries. During composition, Space accepts the first result. Tap a suggestion or quick reply to insert it. Return inserts your original spelling. Reopen the system keyboard to refresh settings.";
 "Personal phrases" = "Personal phrases";
-"Personal Learning is off by default. Tap the person icon in the system keyboard to enable it, review learned words or delete them. The practice keyboard never learns." = "Personal Learning is off by default. Tap the person icon in the system keyboard to enable it, review learned words or delete them. The practice keyboard never learns.";
+"Sentence Learning is on by default. Return can learn words and word sequences from the current line, including pasted text. Personal Learning is off by default. Tap the person icon on the system keyboard to change either setting or clear its data. Practice never learns." = "Sentence Learning is on by default. Return can learn words and word sequences from the current line, including pasted text. Personal Learning is off by default. Tap the person icon on the system keyboard to change either setting or clear its data. Practice never learns.";
 "Appearance" = "Appearance";
 "Display language" = "Display language";
 "Follow System" = "Follow System";
@@ -95,6 +95,16 @@
 "Edit Phrase" = "Edit Phrase";
 "Save" = "Save";
 
+"Learning" = "Learning";
+"Sentence Learning" = "Sentence Learning";
+"Sentence Learning is on · Manage" = "Sentence Learning is on · Manage";
+"On Return, SI learns from the available line before the cursor, including pasted text. Only words and counts stay on this device. Turning this off keeps the data and stops using it." = "On Return, SI learns from the available line before the cursor, including pasted text. Only words and counts stay on this device. Turning this off keeps the data and stops using it.";
+"Clear Sentence Data" = "Clear Sentence Data";
+"Confirm Clear Sentence Data" = "Confirm Clear Sentence Data";
+"Could not clear sentence data. Try again." = "Could not clear sentence data. Try again.";
+"Could not save the sentence setting. Try again." = "Could not save the sentence setting. Try again.";
+"Could not load sentence data. Learning is paused." = "Could not load sentence data. Learning is paused.";
+"Could not save sentence data. Learning is paused." = "Could not save sentence data. Learning is paused.";
 "Personal Learning" = "Personal Learning";
 "Could not load learned words. Learning is paused." = "Could not load learned words. Learning is paused.";
 "Changes could not be saved." = "Changes could not be saved.";

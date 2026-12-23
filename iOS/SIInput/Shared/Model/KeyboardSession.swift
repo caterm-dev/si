@@ -9,6 +9,9 @@ final class KeyboardSession {
     var precedingText: () -> String? = { nil }
     var didChange: () -> Void = {}
     var didConfirm: (InputCommit) -> Void = { _ in }
+    var willReturn: () -> Void = {}
+    var excludeFromSentenceLearning: () -> Void = {}
+    var sentenceModel: () -> SentenceLearningModel? = { nil }
     var validDocument: () -> Bool = { true }
     var allowsSuggestions: () -> Bool = { true }
 
@@ -32,6 +35,7 @@ final class KeyboardSession {
     private var requestID: UUID?
     private var pendingKeys: [String] = []
     private var memory = ApplicationMemorySnapshot.empty
+    private var activeModel: SentenceLearningModel?
     private var dictionary = UserDictionary()
 
     private(set) var command: QuickCommand?
@@ -56,11 +60,18 @@ final class KeyboardSession {
     }
 
     private func configure() {
+        let snapshot = activeModel.map {
+            ApplicationMemorySnapshot(vocabulary: memory.vocabulary, learning: memory.learning, sentenceModel: $0)
+        } ?? memory
         input.configure(languages: [.english, .simplifiedChinese], learning: memory.learning,
-                        dictionary: dictionary, applicationMemory: memory,
+                        dictionary: dictionary, applicationMemory: snapshot,
                         punctuationCandidatesEnabled: profile.punctuationCandidates,
                         pinyinCorrectionMode: profile.correction ? .conservative : .off,
                         rerankingEnabled: profile.ranking)
+    }
+
+    func trimCaches() {
+        input.trimCaches()
     }
 
     func reset() {
@@ -87,13 +98,24 @@ final class KeyboardSession {
         guard validDocument() else { reset(); return }
         if !pendingKeys.isEmpty { pendingKeys.append(key); return }
         if key == "\n" {
-            insert(input.buffer.isEmpty ? key : input.commit())
+            if input.buffer.isEmpty {
+                willReturn()
+                guard validDocument() else { reset(); return }
+                insert(key)
+            } else {
+                insert(input.commit())
+            }
         } else if key == " " {
             if input.buffer.isEmpty { insert(key) }
             else if input.pendingCandidateRequest != nil { pendingKeys.append(key); return }
             else { confirm(rows.first, first: true) }
         } else if input.buffer.isEmpty {
             if key.first?.isLetter == true || (profile.punctuationCandidates && PunctuationCandidates.recognizes(key)) {
+                // Pin one immutable model through edits and prefix confirmations.
+                if let model = sentenceModel() {
+                    activeModel = model
+                    configure()
+                }
                 input.setPrecedingText(precedingText())
                 input.append(key)
             } else {
@@ -107,6 +129,7 @@ final class KeyboardSession {
             let boundary = CompositionBoundary.resolve(text: key, selected: rows.first, explicitlySelected: false,
                 behavior: profile.behavior, punctuation: &punctuation, configuration: profile.punctuation)
             if let choice = boundary.candidate {
+                protectPrivateOutput(choice)
                 insert(input.commitResult(choice, reason: .passthrough).text + (boundary.replacement ?? key))
             } else { input.append(key) }
         }
@@ -125,6 +148,7 @@ final class KeyboardSession {
         guard revision == self.revision, pendingKeys.isEmpty, let command else { return }
         guard validDocument() else { reset(); return }
         input.reset()
+        excludeFromSentenceLearning()
         insert(profile.commands.generate(command))
         refresh(predict: false)
     }
@@ -191,10 +215,17 @@ final class KeyboardSession {
         refresh()
     }
 
+    private func protectPrivateOutput(_ candidate: InputCandidate?) {
+        if candidate?.isUserPhrase == true || candidate?.hasLiteralSegments == true {
+            excludeFromSentenceLearning()
+        }
+    }
+
     private func confirm(_ candidate: InputCandidate?, first: Bool) {
         let reason: CommitReason = first && candidate?.requiresExplicitSelection != true
             ? .defaultAcceptance : .explicitSelection
         let commit = input.commitResult(candidate, reason: reason)
+        protectPrivateOutput(commit.candidate)
         rows = [] // A prefix remainder starts a new candidate list.
         let prefix = profile.smartSpacing && candidate?.isLiteral == false
             ? CandidateSpacing(commit: commit, before: precedingText()).prefix : ""
@@ -222,6 +253,10 @@ final class KeyboardSession {
     }
 
     private func refresh(predict: Bool = true) {
+        if input.buffer.isEmpty, activeModel != nil {
+            activeModel = nil
+            configure()
+        }
         clearSuggestions()
         // Keep the last completed buttons in place during edits. The core's
         // temporary literal is for exact submission, not a candidate update.

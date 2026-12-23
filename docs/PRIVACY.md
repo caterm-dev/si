@@ -8,8 +8,8 @@ Full Access is off. SIInput saves settings and up to 1,000 explicit personal
 phrases to the shared app group. The keyboard reads them when it appears.
 Delete individual phrases or all phrases in SIInput. JSON exports contain
 personal text and remain at your chosen destination until you delete them.
-The keyboard keeps composition and nearby proxy context in memory only.
-SI inserts generated quick command values directly and never saves them.
+The keyboard keeps raw composition and nearby proxy context in memory only.
+It does not archive submitted lines or generated quick command values.
 
 Next-word suggestions are on by default. When idle, SI uses up to 256
 characters of available text before the caret for local suggestions.
@@ -18,6 +18,27 @@ The keyboard uses bundled resources and keeps this context in memory
 only. Neither suggestion taps nor quick replies train Personal Learning.
 Turn off **Settings → Typing → Next-word suggestions** to keep just the
 fixed quick replies in the idle strip.
+
+**Sentence Learning is on by default.** Tap the person icon on the idle
+system keyboard to turn it off or choose **Clear Sentence Data**. On an
+idle Return (including Send, Search and newline), the extension learns from
+the available current line before the caret, up to the last 2,048 UTF-16
+units. The host can supply a shorter fragment. Edited, pasted or preexisting
+text may be included. Repeated Returns can count unchanged text again.
+Return that submits spelling, focus changes, active selections and missing
+context skip collection. Secure fields and sensitive field types such as
+passwords, one-time codes, email and URL fields are excluded. After inserting
+a quick command, personal phrase or mixed path with verbatim spans, the
+keyboard excludes that document identifier from sentence sampling for
+the controller's lifetime. Host fields may omit their semantic type.
+
+Only derived words, readings, counts, word grams and batch IDs persist in
+the keyboard's private `SentenceLearning/model.si-user` profile. The
+directory is excluded from backup. Words can include private names.
+Disabling stops collection and use while retaining saved data. A write
+already in progress may finish. Clearing also discards pending learning.
+If iOS terminates the keyboard, pending text can be lost. SIInput cannot
+read this model. Practice never learns.
 
 Personal Learning is off by default. Open the person icon in the idle
 system keyboard to opt in. Only confirmed eligible choices update the

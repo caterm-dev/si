@@ -50,7 +50,7 @@ pub struct EngineResources {
 pub(crate) struct Runtime {
     pub(crate) segments: crate::segmentation::RuntimeSegments,
     pub(crate) lookup: crate::conversion::RuntimeLookup,
-    pub(crate) incoming: Vec<(u32, f64)>,
+    pub(crate) incoming: Arc<si_runtime::Array<f64>>,
 }
 
 impl EngineResources {
@@ -73,6 +73,20 @@ impl EngineResources {
         })
     }
 
+    pub(crate) fn incoming_masses(&self) -> Arc<si_runtime::Array<f64>> {
+        if let Some(runtime) = &self.runtime {
+            return Arc::clone(&runtime.incoming);
+        }
+        // Preserve the gram iteration order and the exact lexeme identities.
+        let mut incoming = vec![0.0; self.lexicon.len()];
+        if let Some(grams) = self.grams() {
+            for ([_, next], count) in grams.bigrams() {
+                incoming[next.0 as usize] += count as f64;
+            }
+        }
+        Arc::new(incoming.into())
+    }
+
     /// Build from the same immutable pair that will ship with the app.
     pub fn prepare_runtime(lexicon: &Path, grams: &Path, output: &Path) -> io::Result<()> {
         let resources = Self::open(lexicon, Some(grams))?;
@@ -86,18 +100,9 @@ impl EngineResources {
             .write_runtime(&mut writer)?;
         crate::conversion::RuntimeLookup::write(&resources.lexicon, &mut writer);
         crate::segmentation::RuntimeSegments::write(&resources.lexicon, &mut writer);
-        let mut incoming = vec![0.0f64; resources.lexicon.len()];
-        for ([_, id], count) in resources.grams().unwrap().bigrams() {
-            incoming[id.0 as usize] += count as f64;
-        }
-        let (ids, masses): (Vec<_>, Vec<_>) = incoming
-            .into_iter()
-            .enumerate()
-            .filter(|(_, mass)| *mass > 0.0)
-            .map(|(id, mass)| (id as u32, mass.to_bits()))
-            .unzip();
-        writer.array(&ids);
-        writer.array(&masses);
+        // Keep one slot per word for constant-time scoring without a private
+        // expansion on open. Only lookups of unseen transitions need these pages.
+        writer.cold_array(&resources.incoming_masses());
         drop(resources);
         writer.save(output, lexicon, grams)?;
         Self::read_runtime(si_runtime::Reader::check(output, lexicon, grams)?, lexicon).map(drop)
@@ -142,22 +147,15 @@ impl EngineResources {
         let grams = GramModel::read_runtime(&mut reader)?;
         let lookup = crate::conversion::RuntimeLookup::read(&mut reader, &lexicon)?;
         let segments = crate::segmentation::RuntimeSegments::read(&lexicon, &mut reader)?;
-        let ids = reader.array::<u32>()?;
-        let masses = reader.array::<u64>()?;
-        if ids.len() != masses.len()
-            || ids.iter().any(|&id| id as usize >= lexicon.len())
-            || masses.iter().any(|&v| !f64::from_bits(v).is_finite())
+        let incoming = Arc::new(reader.cold_array::<f64>()?);
+        if incoming.len() != lexicon.len()
+            || (full && incoming.iter().any(|&mass| !mass.is_finite() || mass < 0.0))
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "invalid incoming counts",
             ));
         }
-        let incoming = ids
-            .iter()
-            .zip(masses.iter())
-            .map(|(&id, &mass)| (id, f64::from_bits(mass)))
-            .collect();
         reader.finish()?;
         if full {
             grams.check_lexicon(&lexicon)?;

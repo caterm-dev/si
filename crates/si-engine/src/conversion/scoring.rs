@@ -67,7 +67,7 @@ impl<'a> Corpus<'a> {
 pub(super) struct Scoring<'a> {
     config: EngineConfig,
     base: Corpus<'a>,
-    base_incoming: Arc<Vec<f64>>,
+    base_incoming: Arc<si_runtime::Array<f64>>,
     start_token: Option<WordId>,
     user: Option<Corpus<'a>>,
     app: Option<Corpus<'a>>,
@@ -95,20 +95,8 @@ impl<'a> Scoring<'a> {
         let app = app
             .map(Corpus::new)
             .filter(|corpus| !corpus.lexicon.is_empty());
-        let incoming = base.runtime.as_ref().map(|r| &r.incoming);
+        let base_incoming = base.incoming_masses();
         let base = Corpus::new(base);
-        // Count exact lexeme IDs, once per immutable resource snapshot. A word
-        // absent from the corpus tokenization cannot supply negative evidence.
-        let mut base_incoming = vec![0.0; base.lexicon.len()];
-        if let Some(incoming) = incoming {
-            for &(id, mass) in incoming {
-                base_incoming[id as usize] = mass;
-            }
-        } else if let Some(grams) = base.grams {
-            for ([_, next], count) in grams.bigrams() {
-                base_incoming[next.0 as usize] += count as f64;
-            }
-        }
         let user = user
             .map(Corpus::new)
             .filter(|corpus| !corpus.lexicon.is_empty());
@@ -123,7 +111,7 @@ impl<'a> Scoring<'a> {
         Self {
             config,
             base,
-            base_incoming: Arc::new(base_incoming),
+            base_incoming,
             start_token: start_token.filter(|_| has_starts),
             user,
             app,
@@ -177,6 +165,19 @@ impl<'a> Scoring<'a> {
             base_contexts: Arc::clone(&self.base_contexts),
             user_contexts: Arc::clone(&self.user_contexts),
             app_contexts: Mutex::new(Some(ContextCache::default())),
+        }
+    }
+
+    pub(super) fn trim_contexts(&self) {
+        for cache in [
+            &*self.base_contexts,
+            &*self.user_contexts,
+            &self.app_contexts,
+        ] {
+            if let Ok(mut cached) = cache.try_lock() {
+                // Fill an outstanding lease's slot so its old map can be dropped.
+                *cached = Some(ContextCache::default());
+            }
         }
     }
 

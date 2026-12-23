@@ -72,6 +72,15 @@ pub unsafe extern "C" fn si_engine_next_words(
     words.len().min(capacity)
 }
 
+/// # Safety
+/// The engine must be null or live for the call. Queries may run concurrently.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_engine_trim_caches(engine: *const SIEngine) {
+    if let Some(engine) = unsafe { engine.as_ref() } {
+        engine.decoder.trim_caches();
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn si_conversion_cache_new() -> *mut SIConversionCache {
     Box::into_raw(Box::new(SIConversionCache(Arc::default())))

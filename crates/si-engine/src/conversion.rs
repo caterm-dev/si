@@ -268,6 +268,13 @@ impl<'a> CandidateEngine<'a> {
         }
     }
 
+    /// Best-effort reclamation under memory pressure. Never wait for a query
+    /// or invalidate the dictionary, scoring state or active client requests.
+    pub fn trim_caches(&self) {
+        self.lookup.trim_prefixes();
+        self.scoring.trim_contexts();
+    }
+
     /// Share the immutable base written-text index with background user/app
     /// ingestion. It borrows the same base resources as this engine.
     pub fn base_text_index(&self) -> Arc<crate::segmentation::Segmenter<'a>> {

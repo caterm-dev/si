@@ -109,6 +109,8 @@ SIEngine *si_engine_open(const char *lexicon, const char *grams);
    payload is demand paged without a second checksum scan. Never change or
    truncate base.siindex while this engine or any derived engine lives. */
 SIEngine *si_engine_open_indexed(const char *directory);
+/* Drop idle lookup and gram caches. Safe alongside queries on a live handle. */
+void si_engine_trim_caches(const SIEngine *engine);
 /* Optional local model. Call with exclusive access before publishing the engine. */
 // Model selection: 0 disables ranking, 1 selects Small, 2 selects Large.
 bool si_engine_load_model(SIEngine *engine, const char *directory, uint8_t model);

@@ -31,6 +31,12 @@ pub(super) struct Prefixes<'cache, 'rows, 'data> {
 }
 
 impl PrefixCache {
+    pub(super) fn trim(&self) {
+        if let Ok(mut cache) = self.0.try_lock() {
+            *cache = Memo::new(PREFIX_CACHE_CAPACITY);
+        }
+    }
+
     pub(super) fn query<'cache, 'rows, 'data>(
         &'cache self,
         dictionary: Slice<'rows, 'data>,

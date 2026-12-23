@@ -14,14 +14,24 @@ public actor SentenceLearningStore {
         self.profile = profile
     }
 
-    public func load() throws -> Snapshot {
+    /// Keyboard extensions can use the decoder without copying its vocabulary into Swift.
+    public func loadModel() throws -> SentenceLearningModel? {
         guard let base = RustConversion.shared else { throw StoreError.profile }
-        let conversion = try base.loadUserModel(at: profile)
-        return (conversion.map(SentenceLearningModel.init(conversion:)), conversion?.userEntries ?? [])
+        return try base.loadUserModel(at: profile).map(SentenceLearningModel.init(conversion:))
+    }
+
+    public func load() throws -> Snapshot {
+        let model = try loadModel()
+        return (model, model?.conversion.userEntries ?? [])
     }
 
     /// A batch ID makes retries safe even if ingestion succeeded but rebuilding the decoder failed.
     public func ingest(_ sentences: [String], batchID: UUID) throws -> Snapshot {
+        let model = try ingestModel(sentences, batchID: batchID)
+        return (model, model?.conversion.userEntries ?? [])
+    }
+
+    public func ingestModel(_ sentences: [String], batchID: UUID) throws -> SentenceLearningModel? {
         guard let base = RustConversion.shared,
               (1...Self.maximumBatchSize).contains(sentences.count),
               sentences.allSatisfy({ (1...Self.maximumBatchBytes).contains($0.utf8.count) }),
@@ -29,7 +39,7 @@ public actor SentenceLearningStore {
             throw StoreError.profile
         }
         try base.ingestUserSentences(sentences, batchID: batchID, at: profile)
-        return try load()
+        return try loadModel()
     }
 
     public func edit(old: UserLexiconEntry?, new: UserLexiconEntry?) throws -> Snapshot {

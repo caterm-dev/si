@@ -674,6 +674,14 @@ impl<'a> Lookup<'a> {
         }
     }
 
+    pub(super) fn trim_prefixes(&self) {
+        for layer in self.layers().into_iter().flatten() {
+            for cache in &layer.prefixes {
+                cache.trim();
+            }
+        }
+    }
+
     /// Visit exact lexical spans, then eligible completions at the input end.
     pub(super) fn visit(
         &self,

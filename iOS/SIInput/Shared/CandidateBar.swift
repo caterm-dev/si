@@ -35,6 +35,13 @@ final class CandidateBar: UIView {
         }
     }
     let learning = UIButton(type: .system)
+    var showsLearningNotice = false {
+        didSet {
+            guard oldValue != showsLearningNotice else { return }
+            renderedRevision = nil
+            update()
+        }
+    }
     private let session: KeyboardSession
     var message: String? { didSet { if oldValue != message { update() } } }
 
@@ -60,6 +67,11 @@ final class CandidateBar: UIView {
         addSubview(separator)
         scroll.showsHorizontalScrollIndicator = false
         scroll.contentInsetAdjustmentBehavior = .never
+        // UIKit's automatic edge blur can cover the entire single-row strip.
+        scroll.topEdgeEffect.isHidden = true
+        scroll.bottomEdgeEffect.isHidden = true
+        scroll.leftEdgeEffect.isHidden = true
+        scroll.rightEdgeEffect.isHidden = true
         scroll.isDirectionalLockEnabled = true
         scroll.canCancelContentTouches = true
         scroll.delaysContentTouches = false
@@ -71,7 +83,7 @@ final class CandidateBar: UIView {
 
     private func refreshLabels() {
         expand.accessibilityLabel = strings.text(expanded ? "Collapse candidates" : "Expand candidates")
-        learning.accessibilityLabel = strings.text("Personal Learning")
+        learning.accessibilityLabel = strings.text("Learning")
     }
 
     private func resetScroll() {
@@ -187,6 +199,14 @@ final class CandidateBar: UIView {
         buttons.forEach { $0.removeFromSuperview() }
         buttons.removeAll(keepingCapacity: true)
         if idle {
+            if showsLearningNotice {
+                let title = strings.text("Sentence Learning is on · Manage")
+                let notice = candidate(title, label: title, primary: true)
+                notice.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
+                notice.addAction(UIAction { [weak self] _ in
+                    self?.learning.sendActions(for: .touchUpInside)
+                }, for: .touchUpInside)
+            }
             let source = strings.text(session.suggestions.isEmpty ? "Quick reply" : "Next word")
             for (index, text) in session.idleItems.enumerated() {
                 let button = candidate(text, label: "\(text), \(source)", primary: false)
