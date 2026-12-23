@@ -19,16 +19,7 @@ pub(crate) fn open(path: &Path) -> io::Result<Lexicon> {
     let file = File::open(path)?;
     let size = file.metadata()?.len();
     let mut lexicon = decode(BufReader::new(file), size)?;
-    lexicon.text.shrink_to_fit();
-    lexicon.ends.make_mut().shrink_to_fit();
-    lexicon.counts.make_mut().shrink_to_fit();
-    lexicon.shared_readings.make_mut().shrink_to_fit();
-    lexicon.readings.shrink_to_fit();
-    lexicon.reading_bytes.shrink_to_fit();
-    lexicon.text_order.make_mut().shrink_to_fit();
-    lexicon.index.records.make_mut().shrink_to_fit();
-    lexicon.index.keys.make_mut().shrink_to_fit();
-    lexicon.index.postings.make_mut().shrink_to_fit();
+    lexicon.trim_storage();
     Ok(lexicon)
 }
 
@@ -327,9 +318,28 @@ fn encode(lexicon: &Lexicon, mut output: impl Write) -> io::Result<()> {
 }
 
 impl Lexicon {
+    pub(super) fn trim_storage(&mut self) {
+        self.text.shrink_to_fit();
+        self.ends.make_mut().shrink_to_fit();
+        self.counts.make_mut().shrink_to_fit();
+        self.shared_readings.make_mut().shrink_to_fit();
+        self.readings.shrink_to_fit();
+        self.reading_bytes.shrink_to_fit();
+        self.text_order.make_mut().shrink_to_fit();
+        self.index.records.make_mut().shrink_to_fit();
+        self.index.keys.make_mut().shrink_to_fit();
+        self.index.postings.make_mut().shrink_to_fit();
+        if let Some(shared) = &mut self.shared {
+            shared.ordinals.shrink_to_fit();
+        }
+    }
+
     /// Write the already sorted columns of a validated compact snapshot.
     pub fn write_runtime(&self, out: &mut si_runtime::Writer) -> io::Result<()> {
-        if self.shared_readings.len() != self.len() || !self.pending_keys.is_empty() {
+        if self.shared.is_some()
+            || self.shared_readings.len() != self.len()
+            || !self.pending_keys.is_empty()
+        {
             return Err(invalid("runtime index requires a compact dictionary"));
         }
         out.array(self.text.as_bytes());

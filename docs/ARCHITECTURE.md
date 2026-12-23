@@ -1001,6 +1001,49 @@ owner-only file permissions on Unix. The repository ignores review files
 generated beside `.silex` snapshots. This workflow is independent of the app's
 Personal Learning.
 
+## Persistent Main word IDs
+
+The public identity is exact output bytes plus primary index and reading.
+A count or alias change leaves the identity intact. The bundled `main.siids`
+registry maps dense SILEX ordinals to permanent 31-bit IDs. Initial ordinal
+order needs only a 44-byte header. After a reorder the registry includes
+a forward table and the loader constructs its inverse. Deletion reserves
+the ID and retains that public identity for resolution by older profiles.
+Retired entries never enter the active Main lookup. Reintroducing an exact
+identity restores its ID. Other additions take the next unused ID.
+
+Registry v1 contains the eight-byte magic `SIIDS\0\x01\0`, a u64 FNV-1a
+checksum over the remaining payload, the original namespace and current
+ordered identity fingerprints (u64 each), live count, total allocated
+count and mapping flag (u32 each). All integers are little endian. The
+optional mapping has one u32 per active ordinal. Each retired record has
+a u32 ID and the inline identity described in [SILEX](SILEX_FORMAT.md).
+These checks catch stale pairings. Release maintenance must preserve the
+[registry lineage](../Data/Engine/README.md#maintaining-stable-ids).
+The source lexicon and registry together define the full ID assignment.
+
+Registered User and App snapshots use linked SILEX v5 and SIGRAM v6.
+For each matching word, both profiles reference its stable Main ID.
+Private rows use snapshot-local IDs starting at 0x80000000 for User and
+0xc0000000 for App, with 30 bits for each local ordinal. IDs are dictionary
+encoded for gram compression. Each model still scores and updates its own
+dense ordinals. No high-bit ID is used as an array size. A Main update
+can therefore reorder the base and rebuild its own grams without
+reassigning learned observations. A retired word resolves from the registry
+and can be stored inline on the next write. A newly recognized private word
+can be promoted to a Main reference on the next write.
+
+Reads verify the namespace, restored ordered identities, paired ID table
+and gram bounds. Incompatible resources fail before publication. Readers
+keep Main alive through shared ownership. Word text and primary readings
+borrow from that allocation. Count-only matches reuse resident spelling
+groups and abbreviations. Changed groups and dense correction lists retain
+personalized ordering. Aliases remain available. Storage workers publish
+linked pairs through the existing transactions, including the exact ID
+table cost in the shared App limit. Old standalone files are read without
+an eager rewrite. The next successful publication uses the linked format
+when Main is registered. Standalone library fixtures remain supported.
+
 ## Rust user model
 
 `UserModelStore` takes supplied sentences and a read-only base
@@ -1008,7 +1051,7 @@ lexicon. One immutable frequency-scored segmentation index combines the base lex
 the user's current entries. Identical text, lookup index and primary reading
 resolve to one lexeme. The same token-based Pinyin lookup disambiguates known
 Han readings.
-The profile allocates its own word IDs and increments only its own counts,
+The profile allocates compact local row codes and increments only its own counts,
 including for matches found in the base. New English runs preserve case and
 use lowercase lookup keys in index 1. Before adding a new ASCII letter run,
 ingestion checks for an exact base English word by lowercase lookup key and
@@ -1076,7 +1119,7 @@ Text-only lookup resolves a single entry and can enumerate all entries when
 the text has multiple readings. IDs survive compaction and snapshot reload.
 Edit an existing snapshot to preserve its IDs across versions.
 
-New snapshots use [SILEX v4](SILEX_FORMAT.md): each lookup index stores a
+Standalone snapshots use [SILEX v4](SILEX_FORMAT.md): each lookup index stores a
 shared component trie, a terminal bitmap and continuous candidate-ID blocks.
 Opaque keys are split losslessly on apostrophe bytes, so Pinyin keys share
 syllable paths while other spellings remain exact byte components. Each word's
@@ -1100,7 +1143,7 @@ binary searches sorted complete keys; prefix lookup streams from its lower
 bound in byte order. The conversion engine uses the compact runtime records
 described above. Matching and ranking semantics remain unchanged.
 
-The macOS build generates `base.siindex` v2 from the staged SILEX v4 and word
+The macOS build generates `base.siindex` v3 from the staged SILEX v4 and word
 SIGRAM pair, preserving the original files for fallback. This build-local
 cache uses aligned little-endian arrays. Bump its version for changes to the
 layout, normalized spelling rules, abbreviation ordering, correction group
@@ -1132,7 +1175,7 @@ selection, segmentation scores or gram probing policy.
 - The build reopens an owned copy of the output and validates all three regions,
   word IDs, references and gram pairing before packaging. The strict reader
   checks both hashes too. Only the immutable bundle entry point uses the
-  fast reader. It fingerprints both original files and the hot prefix,
+  fast reader. It fingerprints the registry, both original files and the hot prefix,
   checks layout and array bounds, and skips checksumming the search and cold
   regions. Swift opens the original pair on an opening error. A same-size
   change inside either deferred region after packaging is outside the fast reader's
@@ -1171,7 +1214,7 @@ only their successor slice and count view. Exact and prepared lookup allocate
 no memory and perform no I/O. Ordered iteration reconstructs full tuples from
 the directory without retaining a duplicate full-key table.
 
-New saves use [SIGRAM v5](SIGRAM_FORMAT.md). The file stores each history once,
+Standalone saves use [SIGRAM v5](SIGRAM_FORMAT.md). The file stores each history once,
 continuous successor IDs, group ends and fixed blocks of 256 width-selected
 counts. ID/offset arrays choose widths by their actual ranges; every count
 retains the full u64 range. Dense and hash query directories are created at
@@ -1402,7 +1445,7 @@ Self-exclusion runs at two boundaries: `AppLearningSettings.canSample(in:)` reje
 
 `Enable App Learning` controls both capture and use of existing app resources; there is no second use switch. The Manage Applications UI uses positive enable switches (`isEnabled(in:)` / `setEnabled(_:for:)`), defaulting on for every app without an explicit off rule. Independent `appLearning.disabledApplications` bundle-ID exclusions gate both `canSample(in:)` and `modelForInput`, without changing global learning/history consent or direct-input rules. Changing an exclusion persists the sorted set, advances the settings generation, invalidates prepared/pending decoders and restarts the serialized sampler. After joining the older worker, the sampler releases excluded apps’ transient comparison sessions while preserving other apps’ snapshot deduplication and the shared model. Already accepted storage work finishes before session release. Exclusions remain configurable without saved profiles, AX permission or global App Learning consent, and survive model deletion/clear. `SIInputController.configureSession` supplies its actual IMK client bundle identifier after the direct-input boundary. `AppLearningSettings.modelForInput` returns immediately, preparing at most one shared App Learning decoder through `AppLearningStore` on its storage actor. An eligible host switch reuses pending or completed work. A request is identified by global-user snapshot identity, settings generation, data revision and request UUID. An obsolete or cancelled completion cannot activate a decoder. Disabled/secure input, deletion/clear, sampling changes and Retry invalidate the cache; unavailable pairs fall back to base/user conversion. AX permission gates sampling, not local use. Completed preparation affects the next candidate generation only. Storage failures visibly pause App Learning. The model cache holds immutable resources, never composition or candidate-selection state.
 
-`si_engine_load_app` reads through `AppDataSnapshot` under the existing publication/recovery lock, then attaches the valid pair to `SIEngine::app_snapshot`. `CandidateEngine::app_snapshot` shares the resident base/user lookup, correction index, incoming gram counts, corpus totals and written-text tables through `Arc`. Base/user gram-context memos are shared separately from the shared app memo, preventing cross-resource word-ID collisions. The selected neural-model slot and immutable resources are shared too; an app decoder stays valid after the source handle closes. `CandidateEngine::with_app`/`with_app_config` build a resident pair and use the same attachment path for library callers. App counts are not copied into either global resource. Lookup pairs exact primary index/reading/output identities across all three resources, retaining distinct IDs and unique lookup aliases. App-only edges enter the bounded lattice, and base/personalized beams remain separate. Scoring keeps independent app histories, continuation caches, completion bounds and preceding-field segmentation. App word IDs are never interpreted by another gram file.
+`si_engine_load_app` reads through `AppDataSnapshot` under the existing publication/recovery lock, then attaches the valid pair to `SIEngine::app_snapshot`. `CandidateEngine::app_snapshot` shares the resident base/user lookup, correction index, incoming gram counts, corpus totals and written-text tables through `Arc`. Base/user gram-context memos are shared separately from the shared app memo, preventing cross-resource word-ID collisions. The selected neural-model slot and immutable resources are shared too; an app decoder stays valid after the source handle closes. `CandidateEngine::with_app`/`with_app_config` build a resident pair and use the same attachment path for library callers. App counts are not copied into either global resource. Lookup pairs exact primary index/reading/output identities across all three resources, retaining distinct dense row codes and unique lookup aliases. App-only edges enter the bounded lattice, and base/personalized beams remain separate. Scoring keeps independent app histories, continuation caches, completion bounds and preceding-field segmentation. App row codes are never interpreted by another gram file.
 
 App attachment visits only the app lexicon and related resident spelling groups. `lookup::Rows` streams three sorted prefix ranges without materializing a combined dictionary or the request’s full match list. Sparse replacement groups include all resident homophones for affected spellings and lookup aliases, then use the same correction selection limits and traversal budgets as an eager combined index. Abbreviation limits merge resident/app evidence using the original lexical counts before truncation. Parent lookup and correction caches remain immutable apart from thread-safe dictionary-only memoization and `OnceLock` initialization; the native bridge prepares corrections before publishing its resident engine.
 
@@ -1414,7 +1457,7 @@ Saved App Data shows the combined word and gram totals. The application manager 
 
 `AppLearningDataWindowController` owns one resizable shared window, hosting `AppLearningDataView` and the main-actor observable `AppLearningDataBrowser`. The browser rejects obsolete/cancelled query results and closing-window completions. Query changes cannot reuse a selection from another kind or page. A fixed snapshot supports text/primary-reading search, ascending/descending raw counts with deterministic ordinal ties and bounded 100-row pages. Settings management revisions invalidate retained results after deletion or clear; ordinary background observations leave the inspected snapshot fixed until Refresh.
 
-`RustAppLearningData` translates the owned `SIAppData`/`SIAppDataPage` C ABI. `AppLearningStore` alone owns the opaque readers under UUIDs, with its epoch checked for paging/deletion and all borrowed UTF-8 slices copied before page release. Snapshots can open existing saved profiles without a conversion engine, learning opt-in or AX permission. Rust `resources::user::app::data::AppDataSnapshot` reads the paired resources under the app lock, recovering any armed publication first. Inspection does not prune or create an absent shared profile. The snapshot retains the model and only numeric row ordinals for its most recent filtered/sorted query; only one bounded page of owned rows crosses the bridge. Exact token text, primary reading bytes and counts remain separate from UI sequence separators.
+`RustAppLearningData` translates the owned `SIAppData`/`SIAppDataPage` C ABI. `AppLearningStore` alone owns the opaque readers under UUIDs, with its epoch checked for paging/deletion and all borrowed UTF-8 slices copied before page release. Linked snapshots use the shared Main resource even with learning disabled. Inspection requires neither learning opt-in nor AX permission. Rust `resources::user::app::data::AppDataSnapshot` reads the paired resources under the app lock, recovering any armed publication first. Inspection does not prune or create an absent shared profile. The snapshot retains the model and only numeric row ordinals for its most recent filtered/sorted query; only one bounded page of owned rows crosses the bridge. Exact token text, primary reading bytes and counts remain separate from UI sequence separators.
 
 Entry deletion verifies the saved revision and selected exact identity under that same lock, rejecting stale ordinals. A word deletion uses `Lexicon::retain`, preserves surviving aliases/counts and rebuilds all gram orders through the returned old-to-new ID mapping, dropping references to the removed identity. A gram deletion rebuilds the pair with only that exact sequence removed, without decrementing word counts or overlapping gram orders. Both publish through the existing staged roll-forward transaction and metadata revision; management writes enforce the shared capacity limit. An active Rust learning session participates in deletion so its revision advances without dropping its previous accepted paragraph snapshot. The Swift management action invalidates older capture generations and releases retained readers before allowing later captures. Storage failures remain visible and pause sampling; a stale snapshot only requires Refresh. No tombstones or permanent content exclusions are saved, and future eligible samples may relearn deleted entries.
 

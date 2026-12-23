@@ -537,6 +537,18 @@ pub unsafe extern "C" fn si_engine_edit_user_entry(
     old: *const SIUserEntryView,
     new: *const SIUserEntryView,
 ) -> bool {
+    unsafe { si_engine_edit_user_entry_with_base(ptr::null(), profile, old, new) }
+}
+
+/// # Safety
+/// Same pointer contract as si_engine_edit_user_entry. A non-null engine must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_engine_edit_user_entry_with_base(
+    engine: *const SIEngine,
+    profile: *const c_char,
+    old: *const SIUserEntryView,
+    new: *const SIUserEntryView,
+) -> bool {
     let Some(store) = (unsafe { user_store(profile) }) else {
         return false;
     };
@@ -553,6 +565,10 @@ pub unsafe extern "C" fn si_engine_edit_user_entry(
             None => return false,
         },
         None => None,
+    };
+    let store = match unsafe { engine.as_ref() } {
+        Some(engine) => store.with_base(engine.base()),
+        None => store,
     };
     store.edit_entry(old.as_ref(), new.as_ref()).is_ok()
 }
@@ -571,7 +587,7 @@ pub unsafe extern "C" fn si_engine_load_user(
     else {
         return false;
     };
-    let Ok(user) = store.load() else {
+    let Ok(user) = store.with_base(engine.base()).load() else {
         return false;
     };
     *out = user.map_or(ptr::null_mut(), |user| {
@@ -626,6 +642,7 @@ pub unsafe extern "C" fn si_engine_ingest_user(
         return false;
     }
     let lexicon = engine.base().lexicon();
+    let store = store.with_base(engine.base());
     store
         .ingest_with_base_index(
             &engine.decoder.base_text_index(),

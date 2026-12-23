@@ -2,15 +2,13 @@ import Foundation
 import CSIRust
 
 /// The storage actor exclusively owns this reader and copies every borrowed UTF-8 slice before
-/// releasing a page. Browsing requires neither a conversion engine nor learning consent.
+/// releasing a page. Linked rows resolve through Main even when learning is off.
 public final class RustAppLearningData {
     public enum Failure: Error { case storage, stale }
     private let handle: OpaquePointer
 
     public init?(directory: URL, bundle: String) {
-        guard let handle = directory.withUnsafeFileSystemRepresentation({ path in
-            bundle.withCString { si_app_data_open(path, $0) }
-        }) else { return nil }
+        guard let handle = RustConversion.openAppData(at: directory, bundle: bundle) else { return nil }
         self.handle = handle
     }
 

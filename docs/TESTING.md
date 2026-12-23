@@ -423,7 +423,7 @@ Compare deltas across startup and the first pass to distinguish deferred
 faults from work eliminated. Repeated trials start fresh processes with the
 system file cache intact. To test a cold index on APFS, create a fresh temporary
 directory for each trial, use `cp -c` to clone just `base.siindex` into it
-and symlink the matching source pair and reranker. Confirm the disk-read and
+and symlink the matching source pair, registry and reranker. Confirm the disk-read and
 page-in counters changed. This isolates the index and does not model a cold
 system boot. The probe excludes Swift, the host and private profiles. Repeat
 after idle periods and under memory pressure on a test Mac. Separately verify
@@ -433,6 +433,31 @@ The Rust conversion fixtures compare the strict and bundled readers against
 owned resources. Coverage includes rare readings, aliases, hot and cold
 history lists, replacement by rename, stale resources, malformed headers
 and corruption of the cold tail detected by the strict reader.
+
+### Stable Main IDs and learned snapshots
+
+Use the macOS runtime probe above with temporary synthetic profiles. Each
+profile sees the same space-separated Han scalars U+4E00 through U+75FF.
+The seed directory must be new. Never point the probe at a personal profile.
+
+```sh
+(cd "$work/SIEngine" && ../probe mapped ../seed.bin seed ../synthetic)
+(cd "$work/SIEngine" && ../probe mapped ../reload.bin reload ../synthetic)
+cmp "$work/seed.bin" "$work/reload.bin"
+```
+
+Build this probe with each matching bridge and resource set. Seed separately
+for each version, then alternate fresh reload processes. Compare the complete
+candidate dumps across versions. Report medians for profile load time,
+footprint, heap and input latency. Measure both SILEX and SIGRAM bytes since
+the latter includes the ID dictionary. This intentionally high-overlap fixture
+does not estimate the distribution of real profiles.
+
+Run `cargo test --locked -p si-engine registered_main` for reorder, retirement,
+restoration, repeated batch and paired deletion checks. The
+`legacy_profile_switches` and `linked_profiles` filters cover upgrade on
+write, dense corrections, private ID ranges, aliases, damage detection
+and exact size limits.
 
 ### Conversion trace measurements
 

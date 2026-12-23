@@ -23,6 +23,7 @@ build/
 *.silex
 .*.silex.*.tmp
 *.silex.lock
+*.siids.next
 *.silex.ingest-pending/
 *.silex.review-*.csv
 *.silex.review.*.tmp

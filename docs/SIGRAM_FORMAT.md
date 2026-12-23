@@ -137,3 +137,14 @@ Earlier layout microbenchmarks showed faster fresh-history lookup but some
 regressions for already prepared-context hits with packed counts. This format
 adopts that explicit tradeoff. Resource parity and a successful build do not
 establish faster full candidate generation or live typing latency.
+
+## Linked profile version 6
+
+Registered User and App profiles start with `SIGRAM\x06\0`, the paired
+linked SILEX checksum (u64), word count (u32) and one u32 public ID per
+dense word code. A complete v5 word payload follows, with its usual
+ordered-identity checksum. The payload uses dense codes into that table,
+keeping integer widths independent of the ID partition. The reader verifies
+the entire table against [linked SILEX](SILEX_FORMAT.md#linked-profile-version-5)
+and rejects surface tokens, unbound or legacy checksums and out-of-range codes.
+All integers are little endian. Standalone v5 files remain unchanged.

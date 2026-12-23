@@ -14,6 +14,9 @@ def verify(resources: Path) -> None:
     with lexicon.open("rb") as stream:
         if stream.read(8) not in (b"SILEX\0\x01\0", b"SILEX\0\x02\0", b"SILEX\0\x03\0", b"SILEX\0\x04\0"):
             raise ValueError("App has an invalid SIEngine/main.silex header")
+    with (resources / "SIEngine/main.siids").open("rb") as stream:
+        if stream.read(8) != b"SIIDS\0\x01\0":
+            raise ValueError("App has an invalid Main word-ID registry")
     grams = resources / "SIEngine/words.sigram"
     if not grams.is_file():
         raise ValueError("App is missing SIEngine/words.sigram")

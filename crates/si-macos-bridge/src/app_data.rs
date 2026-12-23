@@ -39,6 +39,17 @@ pub unsafe extern "C" fn si_app_data_open(
     directory: *const c_char,
     bundle: *const c_char,
 ) -> *mut SIAppData {
+    unsafe { si_app_data_open_with_base(std::ptr::null(), directory, bundle) }
+}
+
+/// # Safety
+/// Pass a live engine for linked profiles. Both strings must be valid UTF-8.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_app_data_open_with_base(
+    engine: *const crate::SIEngine,
+    directory: *const c_char,
+    bundle: *const c_char,
+) -> *mut SIAppData {
     if directory.is_null() || bundle.is_null() {
         return std::ptr::null_mut();
     }
@@ -50,10 +61,17 @@ pub unsafe extern "C" fn si_app_data_open(
     }) else {
         return std::ptr::null_mut();
     };
-    AppDataSnapshot::open(PathBuf::from(directory), bundle.to_owned())
-        .map_or(std::ptr::null_mut(), |data| {
-            Box::into_raw(Box::new(SIAppData(data)))
-        })
+    match unsafe { engine.as_ref() } {
+        Some(engine) => AppDataSnapshot::open_with_base(
+            PathBuf::from(directory),
+            bundle.to_owned(),
+            engine.base(),
+        ),
+        None => AppDataSnapshot::open(PathBuf::from(directory), bundle.to_owned()),
+    }
+    .map_or(std::ptr::null_mut(), |data| {
+        Box::into_raw(Box::new(SIAppData(data)))
+    })
 }
 
 /// # Safety

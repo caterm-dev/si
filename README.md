@@ -247,8 +247,8 @@ For `cichuxiande`, the single-character prefix `词` has the same lexical score 
 
 Ordinary conversion runs locally. SI has no analytics, raw-keystroke logging, or cloud dependency for ordinary typing. Optional, user-initiated software update checks contact SI's download service without sending input or personal phrases. Language and learning settings are saved in UserDefaults. Personal Learning is off by default. Personal Learning retains aggregate candidate preferences. Sentence Learning builds a local user model from eligible input fields passed through Return or Command–Return. SI does not record a chronological history of composition submissions. See [personalization and privacy](docs/PRIVACY.md) for retained fields, retention, pause, deletion, and storage limitations.
 
-Debug and Release bundle `Data/Engine/main.silex` and
-`Data/Engine/words.sigram`. Xcode validates the paired snapshots before
+Debug and Release bundle `Data/Engine/main.silex`, `Data/Engine/words.sigram`
+and their version-controlled `main.siids` registry. Xcode validates the registry and snapshots before
 staging them, and SI opens them before starting the input-method server.
 Each snapshot is tracked with Git LFS. Install Git LFS, run
 `git lfs install` once, and run `git lfs pull` after checkout to retrieve both. See
@@ -441,7 +441,7 @@ New observations count word grams from order two through `max_order` (2..5); cha
 
 A snapshot over the configured source limit is skipped entirely, leaving the previous snapshot and saved model unchanged. There are no separate paragraph, word, gram, app-count, AX-node, tree-depth or child-count quotas. AX traversal is iterative, checks cancellation/state, detects cycles and pages child arrays; a slow AX call can still fail at its 0.2-second messaging timeout. Only one previous snapshot per app is retained. When an update would exceed the configured model limit, SI automatically removes the lowest-count grams first (ties prefer removing higher orders, then earlier word-ID rows). If the dictionary alone still exceeds the limit, it removes the lowest-count words and their lookup aliases (ties remove lower old IDs first). Surviving counts and readings are preserved; removed words get no dangling gram references. The exact saved pair plus metadata must fit the limit before publication. Lowering the limit below an existing valid model also prunes it on the next enabled model open. Capacity maintenance on open records zero source paragraphs. Normal capacity pruning does not pause learning. A limit too small for empty file headers/metadata, corrupt data or an I/O failure still shows a storage error; fixed files are preserved before publication is armed, and interrupted armed publication recovers on the next open. **Retry App Learning** resumes sampling; failed raw snapshots are not durably queued. Turning the feature off stops reads and use of saved app models, releases previous snapshots after in-flight work finishes and retains saved files. Normal termination waits for accepted work.
 
-Conversion queries the base, global user and shared App Learning lexicons together. Matching primary language/reading/output identities share one lexical edge with separate resource-local word IDs; each gram model uses only its paired IDs. App-only words participate in continuous/mixed decoding, completion and prefixes. Counts are not summed across models. For each unigram, the existing base/user probability receives an app boost `w * max(p_app - p_existing, 0)`, with `w = 0.3 * app_total / (app_total + 64)`. Matching app word grams use the same positive-only interpolation with weight `min(mass / (mass + 16), 0.3)`, both inside candidate paths and from available IMK preceding text. Matching app gram orders compete without stacking boosts. Older supplied statistical configuration sections inherit these four app defaults when the keys are absent. These conservative initial defaults are configurable under `[statistical_scoring]`; representative ranking quality still needs evaluation. Explicit Personal Learning correction priority is preserved.
+Conversion queries the base, global user and shared App Learning lexicons together. Matching primary language/reading/output identities share one lexical edge and a persistent Main ID where available. Each gram model uses compact row codes from its own paired dictionary. App-only words participate in continuous/mixed decoding, completion and prefixes. Counts are not summed across models. For each unigram, the existing base/user probability receives an app boost `w * max(p_app - p_existing, 0)`, with `w = 0.3 * app_total / (app_total + 64)`. Matching app word grams use the same positive-only interpolation with weight `min(mass / (mass + 16), 0.3)`, both inside candidate paths and from available IMK preceding text. Matching app gram orders compete without stacking boosts. Older supplied statistical configuration sections inherit these four app defaults when the keys are absent. These conservative initial defaults are configurable under `[statistical_scoring]`; representative ranking quality still needs evaluation. Explicit Personal Learning correction priority is preserved.
 
 SI retains one base lookup/correction index, base statistics and written-text segmentation table. User updates build a sparse user overlay; the storage actor adds a shared App Learning overlay. Switching between eligible apps reuses that overlay and any pending preparation, while user updates replace that layer without retaining earlier user/app versions. Each overlay builds only its entries, changed written forms and affected spelling groups; main entries are not rescanned or resorted. Replacement groups include inherited homophones and aliases so correction and abbreviation limits apply jointly. Gram caches remain local to their immutable resource version, and the selected neural model slot stays shared. Background Sentence Learning and App Learning ingestion also share the base segmentation table. Empty input sessions release their model references on focus loss and direct-input transitions. Typing uses the existing base/user engine while preparation is pending or no saved app pair exists. A completed load is used on the next candidate generation; it does not independently reorder a displayed list. Exclusion changes, global-user snapshot changes, sampling updates, deletion, clear, disable and secure input invalidate the applicable cache/request. No file access or dictionary construction runs per key. Direct-input apps bypass conversion; secure input does not use app models. Saved app statistics remain separate from global Personal Learning.
 
@@ -786,7 +786,7 @@ Build and extend local Rust resources with `si-cli` on Rust 1.89 or later.
 The main and user dictionaries each use a separate `.silex` file. The
 example uses lookup index `0` for Pinyin and index `1` for English.
 
-New snapshots use [SILEX v4](docs/SILEX_FORMAT.md), with shared component
+New standalone snapshots use [SILEX v4](docs/SILEX_FORMAT.md), with shared component
 trie paths, primary-reading references, contiguous candidate blocks and
 lossless width-selected integer arrays. The measured local base snapshot
 shrinks from 105.01 MB to 53.53 MB with identical vocabulary and counts.
@@ -811,7 +811,7 @@ immutable bundle here. User and App Learning files keep their editable
 formats. See the
 [macOS runtime comparison](docs/TESTING.md#macos-runtime-index).
 
-New gram saves use [SIGRAM v5](docs/SIGRAM_FORMAT.md): grouped histories,
+New standalone gram saves use [SIGRAM v5](docs/SIGRAM_FORMAT.md): grouped histories,
 width-selected successor IDs and lossless block-packed counts on disk, with
 native successor arrays and bounded direct/hash history directories built at
 load time. Temporary construction data is released after loading. Existing
@@ -996,18 +996,17 @@ decoder through its native bridge. See [Rust conversion](docs/ARCHITECTURE.md#ru
 
 #### Build a local user model
 
-Run `./scripts/si-copy-user-model.py` to copy the installed SI user's active
-`user.silex` and `user.sigram` into `.build/si-data/`. The script replaces
-previous copies with the current pair and gives both files owner-only access.
-The copies stay local and are ignored by Git. Clearing Personal Phrases in
-SI leaves these copies on disk. To remove them, delete both files from
-`.build/si-data/`.
+Use a dedicated `.si-user` profile and supply UTF-8 text one sentence per
+line. With a registered Main, User and shared App Learning store references
+to existing words, independent counts and their own new words. Their
+[linked formats](docs/ARCHITECTURE.md#persistent-main-word-ids) require a
+compatible Main when reopened. Existing standalone pairs remain readable
+and switch on the next successful write. Older releases cannot read the
+linked files. Clearing a profile does not require Main.
 
-Use a dedicated `.si-user` profile with an existing base lexicon. Supply
-committed text explicitly as UTF-8, one sentence per line. The profile's
-lexicon and word-gram counts use their own IDs and include only observations
-from that profile. The base lexicon helps segment sentences. Its counts and
-the base gram file stay independent.
+Keep the [Main registry](Data/Engine/README.md#maintaining-stable-ids) with
+the shipped dictionary across updates. Only base vocabulary belongs in
+that registry. Keep personal files local and outside Git.
 
 User ingestion automatically adds English words with lowercase lookup keys
 and preserves their output casing. For new ASCII letter runs, an exact English
@@ -1032,7 +1031,7 @@ and counts are retained. Base `corpus ingest` retains its review and placeholder
 ```sh
 cargo run --release --locked -p si-cli -- user ingest .build/si-data/profile.si-user Data/Engine/main.silex batch-001 /path/to/sentences.txt
 cargo run --release --locked -p si-cli -- user learn .build/si-data/profile.si-user Data/Engine/main.silex
-cargo run --release --locked -p si-cli -- user status .build/si-data/profile.si-user
+cargo run --release --locked -p si-cli -- user status .build/si-data/profile.si-user Data/Engine/main.silex
 cargo run --release --locked -p si-cli -- user clear .build/si-data/profile.si-user
 ```
 

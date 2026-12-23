@@ -7,7 +7,7 @@ use std::ops::Deref;
 use std::path::Path;
 use std::sync::Arc;
 
-const MAGIC: &[u8; 8] = b"SIINDEX\x02";
+const MAGIC: &[u8; 8] = b"SIINDEX\x03";
 const HEADER: usize = 56;
 
 fn invalid() -> io::Error {

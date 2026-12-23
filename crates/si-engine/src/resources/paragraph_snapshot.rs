@@ -11,6 +11,7 @@ use super::{LexiconReview, ParagraphImport, lock_destination};
 
 const STAGING_PREFIX: &str = ".pending.si-corpus.";
 const STAGED_LEXICON: &str = "lexicon.silex";
+const STAGED_REGISTRY: &str = "lexicon.siids";
 const STAGED_GRAMS: &str = "words.sigram";
 const STAGED_REVIEW: &str = "review.csv";
 const STAGED_ENGLISH: &str = "english.csv";
@@ -48,10 +49,12 @@ impl Paths {
     pub(super) fn lock_destinations(&self) -> io::Result<[File; 2]> {
         let mut paths = [&self.lexicon, &self.grams];
         paths.sort_unstable();
-        Ok([
+        let locks = [
             lock_destination(paths[0], false)?,
             lock_destination(paths[1], false)?,
-        ])
+        ];
+        super::word_ids::recover(&self.lexicon)?;
+        Ok(locks)
     }
 
     pub(super) fn clear_grams(&self) -> io::Result<bool> {
@@ -105,6 +108,11 @@ impl Paths {
         let lexicon_stage = StagingDirectory::new(&self.lexicon)?;
         let grams_stage = StagingDirectory::new(&self.grams)?;
         lexicon.save(lexicon_stage.0.join(STAGED_LEXICON))?;
+        super::word_ids::stage(
+            lexicon,
+            &self.lexicon,
+            &lexicon_stage.0.join(STAGED_REGISTRY),
+        )?;
         grams.save(grams_stage.0.join(STAGED_GRAMS))?;
         for (stage, partner) in [(&lexicon_stage, &self.grams), (&grams_stage, &self.lexicon)] {
             write_synced(
@@ -238,6 +246,24 @@ impl Paths {
                 (staged_lexicon, self.lexicon.as_path()),
                 (grams_pending.join(STAGED_GRAMS), self.grams.as_path()),
             ];
+            let registry = self.lexicon.with_extension("siids");
+            let staged = lexicon_pending.join(STAGED_REGISTRY);
+            if snapshot_exists(&registry)? || snapshot_exists(&staged)? {
+                let candidate = if snapshot_exists(&staged)? {
+                    &staged
+                } else {
+                    &registry
+                };
+                let source = if snapshot_exists(&updates[0].0)? {
+                    &updates[0].0
+                } else {
+                    &self.lexicon
+                };
+                let base = std::sync::Arc::new(Lexicon::open(source)?);
+                super::Registry::load(&base, &fs::read(candidate)?, true)?
+                    .ok_or_else(super::word_ids::invalid)?;
+                updates.push((staged, &registry));
+            }
             updates.extend(
                 extra
                     .iter()

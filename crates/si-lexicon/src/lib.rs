@@ -22,6 +22,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 
 use index::{KeyIndex, PendingIndex, Postings, merge_keys};
 
@@ -86,10 +87,18 @@ impl fmt::Display for EditError {
 }
 
 impl std::error::Error for EditError {}
+impl From<EditError> for io::Error {
+    fn from(error: EditError) -> Self {
+        io::Error::other(error)
+    }
+}
 
 /// One independently editable dictionary. A saved file contains a single snapshot.
 #[derive(Default)]
 pub struct Lexicon {
+    // Only learned snapshots can refer to immutable Main words. Zero denotes
+    // an inline row. Other values are one plus the compact Main ordinal.
+    shared: Option<Box<SharedWords>>,
     text: Text,
     ends: Array<u32>,
     counts: Array<u64>,
@@ -105,7 +114,61 @@ pub struct Lexicon {
     pending_keys: PendingIndex,
 }
 
+struct SharedWords {
+    base: Arc<Lexicon>,
+    ordinals: Vec<u32>,
+}
+
 impl Lexicon {
+    /// Restore an exact primary identity without copying its text or reading.
+    pub fn restore_shared(
+        &mut self,
+        base: &Arc<Lexicon>,
+        source: WordId,
+        count: u64,
+    ) -> Result<(), EditError> {
+        let word = base.word(source).ok_or(EditError::UnknownWord)?;
+        if base.shared.is_some() || self.find_entry(word.text, word.reading).is_some() {
+            return Err(EditError::DuplicateEntry);
+        }
+        let len = self.len();
+        let shared = self.shared.get_or_insert_with(|| {
+            Box::new(SharedWords {
+                base: Arc::clone(base),
+                ordinals: vec![0; len],
+            })
+        });
+        if !Arc::ptr_eq(&shared.base, base) {
+            return Err(EditError::UnknownWord);
+        }
+        shared.ordinals.resize(len, 0);
+        let id = self.insert_entry(word.text, word.reading, count, true)?;
+        self.shared.as_mut().unwrap().ordinals.push(source.0 + 1);
+        if let Some(r) = word.reading {
+            self.add_key(r.index, r.key, id)?;
+        }
+        Ok(())
+    }
+
+    fn source(&self, ordinal: u32) -> Option<(&Lexicon, WordId)> {
+        let shared = self.shared.as_ref()?;
+        let id = shared.ordinals.get(ordinal as usize)?.checked_sub(1)?;
+        Some((&shared.base, WordId(id)))
+    }
+
+    /// A cached ordinal is valid only for this exact immutable base allocation.
+    pub fn shared_word_id(&self, id: WordId, base: &Lexicon) -> Option<WordId> {
+        let (owner, source) = self.source(id.0)?;
+        std::ptr::eq(owner, base).then_some(source)
+    }
+
+    fn materialize(&mut self) -> Result<(), EditError> {
+        if self.shared.is_some() {
+            *self = self.retained(|_| true)?.0;
+        }
+        Ok(())
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -157,7 +220,7 @@ impl Lexicon {
             return Ok(id);
         }
 
-        self.insert_entry(text, reading, count)
+        self.insert_entry(text, reading, count, false)
     }
 
     /// Restore one word at its original ID, in ascending ID order.
@@ -181,7 +244,7 @@ impl Lexicon {
         if self.find_entry(text, reading).is_some() {
             return Err(EditError::DuplicateEntry);
         }
-        self.insert_entry(text, reading, count)?;
+        self.insert_entry(text, reading, count, false)?;
         if let Some(reading) = reading {
             self.add_key(reading.index, reading.key, id)?;
         }
@@ -193,12 +256,15 @@ impl Lexicon {
         text: &str,
         reading: Option<Reading<'_>>,
         count: u64,
+        shared: bool,
     ) -> Result<WordId, EditError> {
         let ordinal = section_end(self.len(), 1)? - 1;
-        let end = section_end(self.text.len(), text.len())?;
+        let stored = if shared { "" } else { text };
+        let reading = if shared { None } else { reading };
+        let end = section_end(self.text.len(), stored.len())?;
         let key = reading.map_or(&[][..], |reading| reading.key);
         let reading_end = section_end(self.reading_bytes.len(), key.len())?;
-        self.text.push_str(text);
+        self.text.push_str(stored);
         self.ends.make_mut().push(end);
         self.counts.make_mut().push(count);
         self.readings.push(ReadingRecord {
@@ -387,6 +453,7 @@ impl Lexicon {
 
     /// Exact size of a snapshot saved in the current file format; performs no file I/O.
     pub fn serialized_size(&mut self) -> Result<u64, EditError> {
+        self.materialize()?;
         self.compact()?;
         file::serialized_size(self)
     }
@@ -395,9 +462,18 @@ impl Lexicon {
     /// Equal counts remove lower old IDs first. Returns the ID mapping used by `retain`.
     /// Even an empty dictionary needs its file header; smaller limits fail without deleting words.
     pub fn prune_to_bytes(&mut self, max_bytes: u64) -> Result<Vec<Option<WordId>>, EditError> {
-        let size = self.serialized_size()?;
-        if max_bytes < file::serialized_size(&Self::new())? {
-            return Err(EditError::CapacityExceeded);
+        self.prune_with_size(max_bytes, Self::serialized_size)
+    }
+
+    /// Keep the same tie ordering for alternative on-disk profile encodings.
+    pub fn prune_with_size<E: From<EditError>>(
+        &mut self,
+        max_bytes: u64,
+        measure: impl Fn(&mut Self) -> Result<u64, E>,
+    ) -> Result<Vec<Option<WordId>>, E> {
+        let size = measure(self)?;
+        if max_bytes < measure(&mut Self::new())? {
+            return Err(EditError::CapacityExceeded.into());
         }
         if size <= max_bytes {
             return Ok((0..self.len()).map(|id| Some(WordId(id as u32))).collect());
@@ -415,14 +491,14 @@ impl Lexicon {
         let mut high = self.len();
         while low < high {
             let removed = low + (high - low) / 2;
-            let (candidate, _) = self.retained(|word| rank[word.id.0 as usize] >= removed)?;
-            if file::serialized_size(&candidate)? <= max_bytes {
+            let (mut candidate, _) = self.retained(|word| rank[word.id.0 as usize] >= removed)?;
+            if measure(&mut candidate)? <= max_bytes {
                 high = removed;
             } else {
                 low = removed + 1;
             }
         }
-        self.retain(|word| rank[word.id.0 as usize] >= low)
+        Ok(self.retain(|word| rank[word.id.0 as usize] >= low)?)
     }
 
     /// Exact key lookup in ascending word-ID order.
@@ -487,6 +563,28 @@ impl Lexicon {
         Ok(())
     }
 
+    /// Freeze restored profile keys and trim staging allocations. Shared rows
+    /// borrow their primary readings. Inline rows use the same packed lookup
+    /// references as ordinary loaded SILEX snapshots.
+    pub fn finish_profile(&mut self) -> Result<(), EditError> {
+        self.compact()?;
+        let mut references = vec![0; self.len()];
+        for (i, (key, words)) in self.index.iter().enumerate() {
+            for &id in words {
+                if self.source(id).is_none()
+                    && self.reading(id).is_some_and(|r| (r.index, r.key) == key)
+                {
+                    references[id as usize] = i as u32 + 1;
+                }
+            }
+        }
+        self.shared_readings = references.into();
+        self.readings.clear();
+        self.reading_bytes.clear();
+        self.trim_storage();
+        Ok(())
+    }
+
     /// Open and validate a dictionary snapshot.
     pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
         file::open(path.as_ref())
@@ -494,16 +592,23 @@ impl Lexicon {
 
     /// Compact and atomically replace the given file with the current snapshot.
     pub fn save(&mut self, path: impl AsRef<Path>) -> io::Result<()> {
-        self.compact()
+        self.materialize()
+            .and_then(|_| self.compact())
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
         file::save(self, path.as_ref())
     }
 
     fn word_text(&self, ordinal: u32) -> &str {
+        if let Some((base, id)) = self.source(ordinal) {
+            return base.word_text(id.0);
+        }
         &self.text[span(&self.ends, ordinal as usize)]
     }
 
     fn reading(&self, ordinal: u32) -> Option<Reading<'_>> {
+        if let Some((base, id)) = self.source(ordinal) {
+            return base.reading(id.0);
+        }
         let position = ordinal as usize;
         if let Some(&reference) = self.shared_readings.get(position) {
             return (reference != 0).then(|| {

@@ -75,6 +75,7 @@ struct QueryIndex {
 }
 
 pub struct AppDataSnapshot {
+    binding: Binding,
     directory: PathBuf,
     bundle: String,
     model: snapshot::State,
@@ -91,19 +92,39 @@ impl AppDataSnapshot {
         filter::retain_chinese(&mut self.model)?;
         Ok(crate::resources::EngineResources {
             runtime: None,
-            lexicon: self.model.lexicon,
+            lexicon: self.model.lexicon.into(),
+            registry: None,
             grams: Some(self.model.grams),
         })
     }
 
     /// Requires a saved profile. Recover armed publications under the existing lock.
     pub fn open(directory: PathBuf, bundle: String) -> io::Result<Self> {
+        Self::open_bound(directory, bundle, Binding::default())
+    }
+
+    pub fn open_with_base(
+        directory: PathBuf,
+        bundle: String,
+        base: &EngineResources,
+    ) -> io::Result<Self> {
+        Self::open_bound(
+            directory,
+            bundle,
+            Binding {
+                registry: base.registry.clone(),
+                app: true,
+            },
+        )
+    }
+
+    fn open_bound(directory: PathBuf, bundle: String, binding: Binding) -> io::Result<Self> {
         if !fs::symlink_metadata(&directory)?.is_dir() {
             return Err(invalid("app data requires an existing directory"));
         }
         let _lock = lock_destination(&directory.join("model"), false)?;
-        recover(&directory, &bundle)?;
-        let model = read_state(&directory, &bundle)?;
+        recover(&directory, &bundle, &binding)?;
+        let model = read_state(&directory, &bundle, &binding)?;
         let metadata = fs::read_to_string(directory.join(FILES[2]))?;
         let updated = metadata
             .lines()
@@ -112,6 +133,7 @@ impl AppDataSnapshot {
             .parse()
             .map_err(io::Error::other)?;
         Ok(Self {
+            binding,
             revision: revision_at(&directory, &bundle)?,
             updated,
             directory,
@@ -258,7 +280,7 @@ impl AppDataSnapshot {
             return Err(stale());
         }
         let _lock = lock_destination(&self.directory.join("model"), false)?;
-        recover(&self.directory, &self.bundle)?;
+        recover(&self.directory, &self.bundle, &self.binding)?;
         if revision_at(&self.directory, &self.bundle)? != self.revision {
             return Err(stale());
         }
@@ -323,6 +345,7 @@ impl AppDataSnapshot {
         }
         // Management writes use the same total budget as observations.
         let mut detached = AppLearningSession {
+            binding: self.binding.clone(),
             directory: self.directory.clone(),
             bundle: self.bundle.clone(),
             previous: BTreeMap::new(),
@@ -335,7 +358,8 @@ impl AppDataSnapshot {
 
     fn read_locked(active: &Path, original: &Self) -> io::Result<Self> {
         Ok(Self {
-            model: read_state(active, &original.bundle)?,
+            binding: original.binding.clone(),
+            model: read_state(active, &original.bundle, &original.binding)?,
             directory: original.directory.clone(),
             bundle: original.bundle.clone(),
             revision: original.revision,

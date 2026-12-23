@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use si_gram::{GramBuilder, GramModel};
 use si_lexicon::Lexicon;
 
-use super::super::{lock_destination, open_compatible_grams};
+use super::super::lock_destination;
+use super::Binding;
 
 pub(super) const LEXICON: &str = "user.silex";
 pub(super) const GRAMS: &str = "user.sigram";
@@ -53,11 +54,16 @@ impl Slot {
 
 pub(super) struct Profile<'a> {
     directory: &'a Path,
+    binding: &'a Binding,
     _lock: File,
 }
 
 impl<'a> Profile<'a> {
-    pub(super) fn open(directory: &'a Path, create: bool) -> io::Result<Option<Self>> {
+    pub(super) fn open(
+        directory: &'a Path,
+        binding: &'a Binding,
+        create: bool,
+    ) -> io::Result<Option<Self>> {
         if directory
             .extension()
             .is_none_or(|extension| extension != "si-user")
@@ -113,6 +119,7 @@ impl<'a> Profile<'a> {
         Ok(Some(Self {
             directory,
             _lock: lock,
+            binding,
         }))
     }
 
@@ -138,8 +145,9 @@ impl<'a> Profile<'a> {
             return Ok(State::empty());
         };
         let directory = self.slot(active);
-        let lexicon = Lexicon::open(directory.join(LEXICON))?;
-        let grams = open_compatible_grams(&directory.join(GRAMS), &lexicon)?;
+        let (lexicon, grams) = self
+            .binding
+            .open(&directory.join(LEXICON), &directory.join(GRAMS))?;
         let mut batches = BTreeSet::new();
         for id in fs::read_to_string(directory.join(BATCHES))?.lines() {
             if !valid_batch_id(id) || !batches.insert(id.to_owned()) {
@@ -161,8 +169,12 @@ impl<'a> Profile<'a> {
         };
         let directory = self.slot(next);
         private_directory(&directory, false)?;
-        state.lexicon.save(directory.join(LEXICON))?;
-        state.grams.save(directory.join(GRAMS))?;
+        self.binding.save(
+            &mut state.lexicon,
+            &mut state.grams,
+            &directory.join(LEXICON),
+            &directory.join(GRAMS),
+        )?;
         let mut batches = BufWriter::new(private_file(&directory.join(BATCHES))?);
         for id in &state.batches {
             writeln!(batches, "{id}")?;

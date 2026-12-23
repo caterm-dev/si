@@ -11,8 +11,9 @@ resource_dir="$2"
 shift 2
 lexicon="$repo_root/Data/Engine/main.silex"
 grams="$repo_root/Data/Engine/words.sigram"
+registry="$repo_root/Data/Engine/main.siids"
 if [[ "$fixtures" == false ]]; then
-    for snapshot in "$lexicon" "$grams"; do
+    for snapshot in "$lexicon" "$grams" "$registry"; do
         if [[ ! -f "$snapshot" ]]; then
             printf 'Missing SI app resource: %s\n' "$snapshot" >&2
             exit 2
@@ -56,10 +57,11 @@ if [[ "$fixtures" == true ]]; then
         install -m 644 "$work/main.silex" "$resource_dir/main.silex"
         printf '%s\n' "$signature" > "$library_dir/lexicon-inputs"
     fi
-    rm -f "$resource_dir/words.sigram" "$resource_dir/base.siindex"
+    rm -f "$resource_dir/main.siids" "$resource_dir/words.sigram" "$resource_dir/base.siindex"
 else
     work="$(mktemp -d "$resource_dir/.snapshots.XXXXXX")"
     trap 'rm -rf "$work"' EXIT
+    install -m 644 "$registry" "$work/main.siids"
     install -m 644 "$lexicon" "$work/main.silex"
     install -m 644 "$grams" "$work/words.sigram"
     if [[ "${PLATFORM_NAME:-macosx}" == macosx ]]; then
@@ -69,6 +71,7 @@ else
         "$cli" check-resources "$work/main.silex" "$work/words.sigram"
         rm -f "$resource_dir/base.siindex"
     fi
+    mv -f "$work/main.siids" "$resource_dir/main.siids"
     mv -f "$work/main.silex" "$resource_dir/main.silex"
     mv -f "$work/words.sigram" "$resource_dir/words.sigram"
     rm -f "$library_dir/lexicon-inputs"

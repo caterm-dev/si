@@ -132,7 +132,7 @@ typedef struct SIUserEntryView {
     uint32_t index; /* UINT32_MAX means no reading. */
     uint64_t count;
 } SIUserEntryView;
-/* App-data snapshots are independent of the conversion engine and open only existing profiles.
+/* App-data snapshots open only existing profiles and outlive their source handle.
    Confine snapshots/pages to the storage worker. Strings use exact UTF-8 byte lengths. */
 typedef struct SIAppData SIAppData;
 typedef struct SIAppDataPage SIAppDataPage;
@@ -147,6 +147,8 @@ typedef struct SIAppDataEntryView {
     uint64_t count;
     size_t word_count;
 } SIAppDataEntryView;
+/* Linked profiles require the registered Main. The snapshot retains its own owner. */
+SIAppData *si_app_data_open_with_base(const SIEngine *engine, const char *directory, const char *bundle);
 SIAppData *si_app_data_open(const char *directory, const char *bundle);
 void si_app_data_close(SIAppData *data);
 bool si_app_data_summary(const SIAppData *data, SIAppDataSummary *summary);
@@ -164,6 +166,8 @@ bool si_app_data_page_word(const SIAppDataPage *page, size_t index, size_t token
 int32_t si_app_data_delete(const SIAppData *data, SIAppLearning *session, uint8_t kind, size_t id);
 /* Returned slices borrow engine. Edits compare the exact old entry under the profile lock. */
 bool si_engine_user_entry(const SIEngine *engine, size_t offset, SIUserEntryView *view);
+bool si_engine_edit_user_entry_with_base(const SIEngine *engine, const char *profile,
+                                         const SIUserEntryView *old_entry, const SIUserEntryView *new_entry);
 bool si_engine_edit_user_entry(const char *profile, const SIUserEntryView *old_entry,
                                const SIUserEntryView *new_entry);
 bool si_engine_load_user(const SIEngine *engine, const char *profile, SIEngine **out);

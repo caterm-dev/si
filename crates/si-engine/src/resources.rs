@@ -14,6 +14,10 @@ mod review;
 mod snapshot_csv;
 mod source;
 pub mod user;
+mod word_ids;
+use std::sync::Arc;
+use word_ids::Registry;
+pub use word_ids::build_word_ids;
 
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
@@ -37,7 +41,8 @@ pub use pruning::{ModelPruning, prune_model_to_bytes};
 
 /// The resources used by a conversion engine.
 pub struct EngineResources {
-    lexicon: Lexicon,
+    lexicon: Arc<Lexicon>,
+    registry: Option<Arc<Registry>>,
     grams: Option<GramModel>,
     pub(crate) runtime: Option<Runtime>,
 }
@@ -54,11 +59,14 @@ impl EngineResources {
         if let Some(grams) = grams {
             paragraph_snapshot::check_no_pending_ingest(grams)?;
         }
-        let lexicon = Lexicon::open(lexicon)?;
+        let registry = word_ids::read(lexicon)?;
+        let lexicon = Arc::new(Lexicon::open(lexicon)?);
+        let registry = Registry::load(&lexicon, &registry, true)?;
         let grams = grams
             .map(|path| open_compatible_grams(path, &lexicon))
             .transpose()?;
         Ok(Self {
+            registry,
             lexicon,
             grams,
             runtime: None,
@@ -69,6 +77,7 @@ impl EngineResources {
     pub fn prepare_runtime(lexicon: &Path, grams: &Path, output: &Path) -> io::Result<()> {
         let resources = Self::open(lexicon, Some(grams))?;
         let mut writer = si_runtime::Writer::default();
+        writer.array(&[word_ids::checksum(&word_ids::read(lexicon)?)]);
         resources.lexicon.write_runtime(&mut writer)?;
         resources
             .grams
@@ -91,7 +100,7 @@ impl EngineResources {
         writer.array(&masses);
         drop(resources);
         writer.save(output, lexicon, grams)?;
-        Self::read_runtime(si_runtime::Reader::check(output, lexicon, grams)?).map(drop)
+        Self::read_runtime(si_runtime::Reader::check(output, lexicon, grams)?, lexicon).map(drop)
     }
 
     /// # Safety
@@ -119,12 +128,17 @@ impl EngineResources {
         } else {
             unsafe { si_runtime::Reader::open(index, lexicon, grams)? }
         };
-        Self::read_runtime(reader)
+        Self::read_runtime(reader, lexicon)
     }
 
-    fn read_runtime(mut reader: si_runtime::Reader) -> io::Result<Self> {
+    fn read_runtime(mut reader: si_runtime::Reader, path: &Path) -> io::Result<Self> {
         let full = reader.full_validation();
-        let lexicon = Lexicon::read_runtime(&mut reader)?;
+        let data = word_ids::read(path)?;
+        if *reader.array::<u64>()? != [word_ids::checksum(&data)] {
+            return Err(word_ids::invalid());
+        }
+        let lexicon = Arc::new(Lexicon::read_runtime(&mut reader)?);
+        let registry = Registry::load(&lexicon, &data, full)?;
         let grams = GramModel::read_runtime(&mut reader)?;
         let lookup = crate::conversion::RuntimeLookup::read(&mut reader, &lexicon)?;
         let segments = crate::segmentation::RuntimeSegments::read(&lexicon, &mut reader)?;
@@ -149,6 +163,7 @@ impl EngineResources {
             grams.check_lexicon(&lexicon)?;
         }
         Ok(Self {
+            registry,
             lexicon,
             grams: Some(grams),
             runtime: Some(Runtime {
@@ -157,6 +172,12 @@ impl EngineResources {
                 segments,
             }),
         })
+    }
+
+    /// Persistent Main identity for a physical ordinal, when a registry is installed.
+    pub fn stable_word_id(&self, dense: WordId) -> Option<u32> {
+        let registry = self.registry.as_ref()?;
+        ((dense.0 as usize) < self.lexicon.len()).then(|| registry.stable(dense))
     }
 
     pub fn lexicon(&self) -> &Lexicon {
@@ -285,7 +306,7 @@ pub fn merge_lexicon(
             }
         }
         if report.added > 0 || report.updated > 0 {
-            lexicon.save(path)?;
+            word_ids::save(&mut lexicon, path)?;
         }
         Ok(report)
     })
@@ -321,7 +342,7 @@ pub fn add_lexicon_word(
         let id = lexicon
             .add_reading(index, reading, text, count)
             .map_err(io::Error::other)?;
-        lexicon.save(path)?;
+        word_ids::save(&mut lexicon, path)?;
         Ok(id)
     })
 }
@@ -393,7 +414,7 @@ pub fn learn_lexicon(
         let added = learn::add_words(&mut lexicon, &model, surface_tokens, config, &mut review)?;
         let review = review.finish()?;
         if added != 0 {
-            lexicon.save(path)?;
+            word_ids::save(&mut lexicon, path)?;
         }
         Ok(LexiconLearning {
             added: [added, 0, 0],
@@ -627,6 +648,9 @@ fn with_destination<T>(
     let _lock = lock_destination(path, !update)?;
     paragraph_snapshot::check_no_pending_ingest(path)?;
     check_destination(path, update)?;
+    if update && path.extension().is_some_and(|s| s == "silex") {
+        word_ids::recover(path)?;
+    }
     import()
 }
 

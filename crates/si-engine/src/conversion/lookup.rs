@@ -10,7 +10,7 @@ pub(super) use correction::{CorrectionBudget, CorrectionCache};
 use rows::{Query, Rows};
 use si_lexicon::WordId;
 use std::borrow::Cow;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use si_lexicon::Lexicon;
@@ -117,7 +117,9 @@ pub(super) struct Lookup<'a> {
     correction_order: OnceLock<HashMap<Vec<u8>, correction::CorrectionRows>>,
     resident: Option<Arc<Lookup<'a>>>,
     layer: usize,
-    paired_ids: HashMap<WordIds, WordId>,
+    // Each primary identity is uniquely identified by Main, or by User
+    // when it exists only in the learned dictionaries.
+    paired_ids: HashMap<u64, WordId>,
     aliases: HashMap<WordIds, Vec<(usize, Vec<u8>)>>,
     prefixes: [prefix::PrefixCache; 2],
 }
@@ -244,7 +246,9 @@ impl<'a> Lookup<'a> {
                         Some(id)
                     } else {
                         lexicons[index].and_then(|other| {
-                            other.find_reading(primary.index, primary.key, word.text)
+                            lexicon.shared_word_id(id, other).or_else(|| {
+                                other.find_reading(primary.index, primary.key, word.text)
+                            })
                         })
                     }
                 });
@@ -260,6 +264,9 @@ impl<'a> Lookup<'a> {
                 {
                     continue;
                 }
+                let shared_primary = !skip_duplicates
+                    && key == primary
+                    && lexicons[0].is_some_and(|base| lexicon.shared_word_id(id, base).is_some());
                 let row = Lexeme {
                     text: word.text,
                     ids: WordIds {
@@ -270,7 +277,9 @@ impl<'a> Lookup<'a> {
                     language,
                     personal: None,
                     verbatim: false,
-                    count: if !skip_duplicates {
+                    count: if shared_primary {
+                        lexicons[0].unwrap().count(ids[0].unwrap()).unwrap()
+                    } else if !skip_duplicates {
                         (0..source)
                             .find_map(|earlier| {
                                 ids[earlier]
@@ -294,7 +303,7 @@ impl<'a> Lookup<'a> {
                         .or_default()
                         .push((language as usize, spelling.to_vec()));
                 }
-                if language == Language::Chinese && primary.key == key.key {
+                if !shared_primary && language == Language::Chinese && primary.key == key.key {
                     add_abbreviations(&mut abbreviated, reading, row);
                 }
                 entries[language as usize].push(Entry {
@@ -382,8 +391,8 @@ impl<'a> Lookup<'a> {
         Self::overlay(resident, [Some(base), user, Some(app)], 2, config)
     }
 
-    /// Index only the changed resource. Whole affected spelling groups are copied
-    /// from the inherited view to preserve joint completion/correction limits.
+    /// Reuse count-only spelling groups. Copy changed groups and dense correction
+    /// groups to preserve joint completion and personalized correction limits.
     fn overlay(
         resident: Arc<Self>,
         lexicons: [Option<&'a Lexicon>; 3],
@@ -396,29 +405,49 @@ impl<'a> Lookup<'a> {
         lookup.layer = layer;
         lookup.resident = Some(resident);
         let resident = lookup.resident.as_ref().expect("overlay parent");
-        for word in lexicons[layer].expect("overlay resource").words() {
+        let overlay = lexicons[layer].expect("overlay resource");
+        let base = lexicons[0].expect("resident Main");
+        for word in overlay.words() {
             let Some(reading) = word.reading else {
                 continue;
             };
-            let ids = WordIds {
-                base: lexicons[0]
-                    .and_then(|base| base.find_reading(reading.index, reading.key, word.text)),
-                user: if layer == 2 {
-                    lexicons[1]
-                        .and_then(|user| user.find_reading(reading.index, reading.key, word.text))
-                } else {
-                    None
-                },
-                app: None,
-            };
-            if ids.base.is_some() || ids.user.is_some() {
-                lookup.paired_ids.insert(ids, word.id);
+            let main_id = overlay
+                .shared_word_id(word.id, base)
+                .or_else(|| base.find_reading(reading.index, reading.key, word.text));
+            let key = main_id.map(|id| u64::from(id.0)).or_else(|| {
+                if layer != 2 {
+                    return None;
+                }
+                lexicons[1]?
+                    .find_reading(reading.index, reading.key, word.text)
+                    .map(|id| (1u64 << 32) | u64::from(id.0))
+            });
+            if let Some(key) = key {
+                lookup.paired_ids.insert(key, word.id);
             }
         }
-        let mut affected = BTreeSet::new();
+        let mut affected = BTreeMap::<(usize, Vec<u8>), bool>::new();
+        let mut copied: [Vec<Entry<'a>>; 2] = Default::default();
         for (language, entries) in lookup.entries.iter().enumerate() {
             for row in entries.iter() {
-                affected.insert((language, row.spelling.to_vec()));
+                // Every primary Main key is already indexed. A count-only
+                // observation can use the resident row, including its aliases.
+                let local = if layer == 1 {
+                    row.word.ids.user
+                } else {
+                    row.word.ids.app
+                };
+                let inherited = local
+                    .and_then(|id| overlay.shared_word_id(id, base))
+                    .and_then(|id| base.word(id)?.reading)
+                    .is_some_and(|r| r.key == row.reading.as_bytes());
+                let changed = affected
+                    .entry((language, row.spelling.to_vec()))
+                    .or_default();
+                if !inherited {
+                    *changed = true;
+                    copied[language].push(row.owned());
+                }
                 // An observation must also hydrate IDs on inherited aliases that
                 // are absent from the changed resource's own lookup keys.
                 for parent in resident.layers().into_iter().flatten() {
@@ -432,13 +461,17 @@ impl<'a> Lookup<'a> {
                         app: None,
                     };
                     if let Some(aliases) = parent.aliases.get(&ids) {
-                        affected.extend(aliases.iter().cloned());
+                        for alias in aliases {
+                            affected.entry(alias.clone()).or_default();
+                        }
                     }
                 }
             }
         }
-        let mut copied: [Vec<Entry<'a>>; 2] = Default::default();
-        for (language, spelling) in affected {
+        for ((language, spelling), changed) in affected {
+            if !changed && language != Language::Chinese as usize {
+                continue;
+            }
             let rows = Rows {
                 layers: resident.layers().map(|parent| {
                     parent.map_or(Slice::default(), |parent| {
@@ -452,6 +485,16 @@ impl<'a> Lookup<'a> {
                     })
                 }),
             };
+            // Dense correction lists are ranked with personalized counts.
+            // Keep those lists local even when all spelling rows are inherited.
+            if !changed
+                && rows
+                    .layers
+                    .iter()
+                    .all(|s| s.len() <= correction::MAX_ROWS_PER_SPELLING)
+            {
+                continue;
+            }
             rows.visit(|row| {
                 let mut row = row.owned();
                 row.word = lookup.word(row.word);
@@ -459,7 +502,6 @@ impl<'a> Lookup<'a> {
             });
         }
         for (language, mut rows) in copied.into_iter().enumerate() {
-            rows.extend(lookup.entries[language].iter().map(|row| row.owned()));
             rows.sort_by(entry_order);
             rows.dedup_by(|right, left| entry_order(left, right).is_eq());
             rows.shrink_to_fit();
@@ -513,15 +555,17 @@ impl<'a> Lookup<'a> {
         if let Some(parent) = &self.resident {
             word = parent.word(word);
         }
-        let ids = WordIds {
-            base: word.ids.base,
-            user: if self.layer == 2 { word.ids.user } else { None },
-            app: None,
-        };
-        if self.layer == 1 && word.ids.user.is_none() {
-            word.ids.user = self.paired_ids.get(&ids).copied();
-        } else if self.layer == 2 && word.ids.app.is_none() {
-            word.ids.app = self.paired_ids.get(&ids).copied();
+        let key = word
+            .ids
+            .base
+            .map(|id| u64::from(id.0))
+            .or_else(|| word.ids.user.map(|id| (1u64 << 32) | u64::from(id.0)));
+        if let Some(key) = key {
+            if self.layer == 1 && word.ids.user.is_none() {
+                word.ids.user = self.paired_ids.get(&key).copied();
+            } else if self.layer == 2 && word.ids.app.is_none() {
+                word.ids.app = self.paired_ids.get(&key).copied();
+            }
         }
         word
     }

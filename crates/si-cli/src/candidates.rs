@@ -86,8 +86,7 @@ pub(super) fn run(base: &Path, args: &[OsString], config: &SiConfig) -> Option<i
     Some((|| {
         let base = EngineResources::open(base, grams)?;
         let user = profile
-            .as_ref()
-            .map(UserModelStore::load)
+            .map(|store| store.with_base(&base).load())
             .transpose()?
             .flatten();
         let engine = CandidateEngine::new_with_config(&base, user.as_ref(), config.engine)

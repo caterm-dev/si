@@ -144,6 +144,12 @@ final class RustConversion: @unchecked Sendable {
         return entries
     }
 
+    static func openAppData(at directory: URL, bundle: String) -> OpaquePointer? {
+        directory.withUnsafeFileSystemRepresentation { path in
+            bundle.withCString { si_app_data_open_with_base(shared?.engine, path, $0) }
+        }
+    }
+
     static func editUserEntry(at profile: URL, old: UserLexiconEntry?, new: UserLexiconEntry?) throws {
         func withEntry<T>(_ entry: UserLexiconEntry?, _ body: (UnsafePointer<SIUserEntryView>?) -> T) -> T {
             guard let entry else { return body(nil) }
@@ -156,8 +162,9 @@ final class RustConversion: @unchecked Sendable {
                 }
             }
         }
+        guard let base = shared else { throw SentenceLearningStore.StoreError.profile }
         let saved = profile.withUnsafeFileSystemRepresentation { path in
-            withEntry(old) { old in withEntry(new) { si_engine_edit_user_entry(path, old, $0) } }
+            withEntry(old) { old in withEntry(new) { si_engine_edit_user_entry_with_base(base.engine, path, old, $0) } }
         }
         guard saved else { throw SentenceLearningStore.StoreError.profile }
     }

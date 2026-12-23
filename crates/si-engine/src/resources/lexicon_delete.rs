@@ -24,7 +24,7 @@ pub fn delete_lexicon_word(
         return with_destination(path, true, || {
             let mut lexicon = Lexicon::open(path)?;
             remove_word(&mut lexicon, index, reading, text)?;
-            lexicon.save(path)?;
+            super::word_ids::save(&mut lexicon, path)?;
             Ok(0)
         });
     };

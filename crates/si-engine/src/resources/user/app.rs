@@ -12,16 +12,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use si_gram::GramBuilder;
 use si_lexicon::Lexicon;
 
-use super::super::{
-    AppLearningConfig, lock_destination, open_compatible_grams, prune_model_to_bytes,
-};
-use super::{ingest, snapshot};
+use super::super::{AppLearningConfig, EngineResources, lock_destination, pruning::prune_with};
+use super::{Binding, ingest, snapshot};
 
 const FILES: [&str; 3] = ["app.silex", "app.sigram", "meta-v1.txt"];
 
 /// Only the previous accepted snapshot is retained, independently for each app.
 /// Source text is transient; edits append observations. Capacity pruning may remove old counts.
 pub struct AppLearningSession {
+    binding: Binding,
     directory: PathBuf,
     bundle: String,
     previous: BTreeMap<String, Vec<String>>,
@@ -39,6 +38,31 @@ impl AppLearningSession {
         bundle: String,
         config: AppLearningConfig,
     ) -> io::Result<Self> {
+        Self::open_bound(directory, bundle, config, Binding::default())
+    }
+
+    pub fn open_with_base(
+        directory: PathBuf,
+        bundle: String,
+        base: &EngineResources,
+    ) -> io::Result<Self> {
+        Self::open_bound(
+            directory,
+            bundle,
+            AppLearningConfig::default(),
+            Binding {
+                registry: base.registry.clone(),
+                app: true,
+            },
+        )
+    }
+
+    fn open_bound(
+        directory: PathBuf,
+        bundle: String,
+        config: AppLearningConfig,
+        binding: Binding,
+    ) -> io::Result<Self> {
         if bundle.is_empty()
             || bundle.len() > 255
             || !bundle
@@ -49,9 +73,9 @@ impl AppLearningSession {
         }
         private_directory(&directory)?;
         let _lock = lock_destination(&directory.join("model"), false)?;
-        recover(&directory, &bundle)?;
+        recover(&directory, &bundle, &binding)?;
         let mut model = if directory.join(FILES[2]).exists() {
-            Some(read_state(&directory, &bundle)?)
+            Some(read_state(&directory, &bundle, &binding)?)
         } else {
             if FILES[..2].iter().any(|name| directory.join(name).exists()) {
                 return Err(invalid("incomplete app model"));
@@ -64,6 +88,7 @@ impl AppLearningSession {
             0
         };
         let mut session = Self {
+            binding,
             directory,
             bundle,
             previous: BTreeMap::new(),
@@ -147,7 +172,7 @@ impl AppLearningSession {
             return Err(invalid("empty app paragraph"));
         }
         let _lock = lock_destination(&self.directory.join("model"), false)?;
-        recover(&self.directory, &self.bundle)?;
+        recover(&self.directory, &self.bundle, &self.binding)?;
         let revision = if self.directory.join(FILES[2]).exists() {
             revision_at(&self.directory, &self.bundle)?
         } else {
@@ -174,7 +199,7 @@ impl AppLearningSession {
         let mut model = if self.revision == 0 {
             empty_state()
         } else {
-            read_state(&self.directory, &self.bundle)?
+            read_state(&self.directory, &self.bundle, &self.binding)?
         };
         ingest::observe_app_indexed(
             &mut model,
@@ -208,8 +233,8 @@ impl AppLearningSession {
             )
         };
         let minimum_pair = empty_state();
-        let minimum_bytes = minimum_pair.grams.serialized_size()
-            + Lexicon::new().serialized_size().map_err(io::Error::other)?;
+        let minimum_bytes =
+            minimum_pair.grams.serialized_size() + self.binding.size(&mut Lexicon::new())?;
         if self.config.max_model_bytes < minimum_bytes + metadata(0, 0).len() as u64 {
             return Err(invalid(
                 "app capacity is smaller than empty model and metadata",
@@ -224,7 +249,9 @@ impl AppLearningSession {
             .max_model_bytes
             .saturating_sub(before.len() as u64)
             .max(minimum_bytes);
-        prune_model_to_bytes(&mut model.lexicon, &mut model.grams, budget)?;
+        prune_with(&mut model.lexicon, &mut model.grams, budget, |lex| {
+            self.binding.size(lex)
+        })?;
         let metadata = metadata(
             model.lexicon.len(),
             model.grams.sizes().iter().sum::<usize>(),
@@ -232,9 +259,12 @@ impl AppLearningSession {
         let staged = self.directory.join(".pending");
         remove_directory(&staged)?;
         private_directory(&staged)?;
-        model.lexicon.save(staged.join(FILES[0]))?;
-        model.grams.bind_lexicon(&model.lexicon)?;
-        model.grams.save(staged.join(FILES[1]))?;
+        self.binding.save(
+            &mut model.lexicon,
+            &mut model.grams,
+            &staged.join(FILES[0]),
+            &staged.join(FILES[1]),
+        )?;
         let mut meta = snapshot::private_file(&staged.join(FILES[2]))?;
         meta.write_all(metadata.as_bytes())?;
         meta.sync_all()?;
@@ -252,7 +282,7 @@ impl AppLearningSession {
         self.revision = revision;
         marker.sync_all()?;
         sync(&self.directory)?;
-        recover(&self.directory, &self.bundle)
+        recover(&self.directory, &self.bundle, &self.binding)
     }
 }
 
@@ -264,7 +294,7 @@ fn empty_state() -> snapshot::State {
     }
 }
 
-fn read_state(directory: &Path, bundle: &str) -> io::Result<snapshot::State> {
+fn read_state(directory: &Path, bundle: &str, binding: &Binding) -> io::Result<snapshot::State> {
     if !fs::symlink_metadata(directory)?.is_dir() {
         return Err(invalid("app model requires a regular directory"));
     }
@@ -275,8 +305,7 @@ fn read_state(directory: &Path, bundle: &str) -> io::Result<snapshot::State> {
             return Err(invalid("app model requires regular files"));
         }
     }
-    let lexicon = Lexicon::open(directory.join(FILES[0]))?;
-    let grams = open_compatible_grams(&directory.join(FILES[1]), &lexicon)?;
+    let (lexicon, grams) = binding.open(&directory.join(FILES[0]), &directory.join(FILES[1]))?;
     Ok(snapshot::State {
         lexicon,
         grams,
@@ -305,7 +334,7 @@ fn revision_at(directory: &Path, bundle: &str) -> io::Result<u64> {
 }
 
 /// Call under the app lock. If interrupted, finish publishing the one staged model on next open.
-fn recover(directory: &Path, bundle: &str) -> io::Result<()> {
+fn recover(directory: &Path, bundle: &str, binding: &Binding) -> io::Result<()> {
     let marker = directory.join(".publishing");
     let staged = directory.join(".pending");
     if !marker.exists() {
@@ -339,8 +368,7 @@ fn recover(directory: &Path, bundle: &str) -> io::Result<()> {
             return Err(invalid("invalid staged app file"));
         }
     }
-    let lexicon = Lexicon::open(candidate(FILES[0]))?;
-    open_compatible_grams(&candidate(FILES[1]), &lexicon)?;
+    binding.open(&candidate(FILES[0]), &candidate(FILES[1]))?;
     for name in FILES {
         let source = staged.join(name);
         if source.exists() {
@@ -350,7 +378,7 @@ fn recover(directory: &Path, bundle: &str) -> io::Result<()> {
             fs::rename(source, directory.join(name))?;
         }
     }
-    read_state(directory, bundle)?;
+    read_state(directory, bundle, binding)?;
     sync(directory)?;
     fs::remove_file(marker)?;
     sync(directory)?;
@@ -453,7 +481,7 @@ mod tests {
             AppLearningSession::open(self.0.clone(), BUNDLE.into()).unwrap()
         }
         fn model(&self) -> snapshot::State {
-            read_state(&self.0, BUNDLE).unwrap()
+            read_state(&self.0, BUNDLE, &Binding::default()).unwrap()
         }
         fn entries(&self) -> BTreeSet<String> {
             fs::read_dir(&self.0)

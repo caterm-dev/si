@@ -44,7 +44,8 @@ impl UserModelStore {
         {
             return Err(invalid());
         }
-        let profile = snapshot::Profile::open(&self.directory, true)?.expect("created profile");
+        let profile = snapshot::Profile::open(&self.directory, &self.binding, true)?
+            .expect("created profile");
         let active = profile.active()?;
         profile.clean_inactive(active)?;
         let mut state = profile.read(active)?;
@@ -164,7 +165,9 @@ mod tests {
         store.edit_entry(None, Some(&b)).unwrap();
         assert!(store.edit_entry(None, Some(&a)).is_err());
         {
-            let profile = snapshot::Profile::open(&path, false).unwrap().unwrap();
+            let profile = snapshot::Profile::open(&path, &store.binding, false)
+                .unwrap()
+                .unwrap();
             let active = profile.active().unwrap();
             let mut state = profile.read(active).unwrap();
             state
@@ -187,7 +190,9 @@ mod tests {
         let loaded = store.load().unwrap().unwrap();
         assert_eq!(loaded.lexicon().words().next().unwrap().count, 12);
         store.edit_entry(Some(&changed), None).unwrap();
-        let profile = snapshot::Profile::open(&path, false).unwrap().unwrap();
+        let profile = snapshot::Profile::open(&path, &store.binding, false)
+            .unwrap()
+            .unwrap();
         let state = profile.read(profile.active().unwrap()).unwrap();
         assert_eq!(state.lexicon.len(), 1);
         assert_eq!(

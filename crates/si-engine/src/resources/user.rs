@@ -4,6 +4,8 @@ pub mod app;
 mod edit;
 pub use edit::UserEntry;
 mod ingest;
+mod linked;
+use linked::Binding;
 mod snapshot;
 
 use std::io;
@@ -37,9 +39,10 @@ pub struct UserLearning {
 }
 
 /// A private user profile. Pass base resources by reference to ingest or learn.
-/// Opening a profile never opens or updates the base resources.
+/// A linked profile borrows its immutable Main through a shared owner.
 pub struct UserModelStore {
     directory: PathBuf,
+    binding: Binding,
 }
 
 impl UserModelStore {
@@ -47,22 +50,35 @@ impl UserModelStore {
     pub fn new(directory: impl Into<PathBuf>) -> Self {
         Self {
             directory: directory.into(),
+            binding: Binding::default(),
         }
+    }
+
+    /// Use the registered Main for compact profiles. Unregistered fixtures stay standalone.
+    pub fn with_base(mut self, base: &EngineResources) -> Self {
+        self.binding.registry = base.registry.clone();
+        self
     }
 
     /// Read a consistent user dictionary and word-gram pair, with user-local IDs.
     pub fn load(&self) -> io::Result<Option<EngineResources>> {
-        let Some(profile) = snapshot::Profile::open(&self.directory, false)? else {
+        let Some(profile) = snapshot::Profile::open(&self.directory, &self.binding, false)? else {
             return Ok(None);
         };
         let Some(active) = profile.active()? else {
             return Ok(None);
         };
         let directory = profile.slot(active);
-        let resources = EngineResources::open(
+        let (lexicon, grams) = self.binding.open(
             &directory.join(snapshot::LEXICON),
-            Some(&directory.join(snapshot::GRAMS)),
+            &directory.join(snapshot::GRAMS),
         )?;
+        let resources = EngineResources {
+            lexicon: lexicon.into(),
+            grams: Some(grams),
+            registry: None,
+            runtime: None,
+        };
         profile.remove_legacy_sidecars(active)?;
         Ok(Some(resources))
     }
@@ -132,7 +148,8 @@ impl UserModelStore {
                 "batch ID must be 1 to 128 ASCII letters, digits, hyphens, or underscores",
             ));
         }
-        let profile = snapshot::Profile::open(&self.directory, true)?.expect("profile was created");
+        let profile = snapshot::Profile::open(&self.directory, &self.binding, true)?
+            .expect("profile was created");
         let active = profile.active()?;
         profile.clean_inactive(active)?;
         let mut state = profile.read(active)?;
@@ -158,7 +175,7 @@ impl UserModelStore {
 
     /// Discover compounds from adjacent Pinyin words in this user's word model.
     pub fn learn(&self, base: &Lexicon, config: &UserLearningConfig) -> io::Result<UserLearning> {
-        let Some(profile) = snapshot::Profile::open(&self.directory, false)? else {
+        let Some(profile) = snapshot::Profile::open(&self.directory, &self.binding, false)? else {
             return Ok(UserLearning::default());
         };
         let active = profile.active()?;
@@ -208,7 +225,7 @@ impl UserModelStore {
 
     /// Delete all user vocabulary, gram counts and batch IDs from this profile.
     pub fn clear(&self) -> io::Result<()> {
-        if let Some(profile) = snapshot::Profile::open(&self.directory, false)? {
+        if let Some(profile) = snapshot::Profile::open(&self.directory, &self.binding, false)? {
             profile.clear()?;
         }
         Ok(())

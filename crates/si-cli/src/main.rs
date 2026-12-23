@@ -20,6 +20,7 @@ use si_engine::resources::{
 const USAGE: &str = "\
 Usage:
   si-cli [--config <si.conf>] <command> ...
+  si-cli word-ids <main.silex> <new.siids> [previous.silex]
   si-cli prepare-runtime <base.silex> <words.sigram> <new-index>
   si-cli lexicon build <output.silex> <index> <csv-or-dir> [<index> <csv-or-dir> ...]
   si-cli lexicon merge [--overwrite-weight] <lexicon.silex> <index> <csv-or-dir> [<index> <csv-or-dir> ...]
@@ -40,7 +41,7 @@ Usage:
   si-cli model-adjustments <neural-bundle> (context<TAB>candidate<TAB>... requests on stdin)
   si-cli user ingest <profile.si-user> <base.silex> <batch-id> <sentences.txt|->
   si-cli user learn  <profile.si-user> <base.silex> [<si.conf>]
-  si-cli user status <profile.si-user>
+  si-cli user status <profile.si-user> [base.silex]
   si-cli user clear  <profile.si-user>";
 
 fn main() -> ExitCode {
@@ -72,6 +73,13 @@ fn main() -> ExitCode {
 
 fn run(args: &[OsString], config: &SiConfig) -> Option<io::Result<()>> {
     match args {
+        [scope, main, output, previous @ ..] if scope == "word-ids" && previous.len() <= 1 => {
+            Some(resources::build_word_ids(
+                Path::new(main),
+                Path::new(output),
+                previous.first().map(Path::new),
+            ))
+        }
         [scope, lexicon, grams, output] if scope == "prepare-runtime" => {
             Some(EngineResources::prepare_runtime(
                 Path::new(lexicon),
@@ -228,7 +236,7 @@ fn run_user(
     let store = UserModelStore::new(Path::new(profile));
     match (action.to_str()?, inputs) {
         ("ingest", [base, batch, source]) => Some(ingest_user(
-            &store,
+            store,
             base,
             batch.to_str()?,
             source,
@@ -240,7 +248,7 @@ fn run_user(
                 .first()
                 .map(|path| UserLearningConfig::open(Path::new(path)))
                 .transpose()?;
-            let report = store.learn(
+            let report = store.with_base(&base).learn(
                 base.lexicon(),
                 custom.as_ref().unwrap_or(&config.user_learning),
             )?;
@@ -250,27 +258,38 @@ fn run_user(
             );
             Ok(())
         })()),
-        ("status", []) => Some(store.load().map(|model| {
-            let Some(model) = model else {
-                println!("User profile is empty.");
-                return;
-            };
-            let grams = gram_summary(model.grams().expect("user word grams").sizes());
-            println!("User model has {} words, {grams}.", model.lexicon().len());
-        })),
+        ("status", paths) if paths.len() <= 1 => Some(
+            (|| {
+                let store = if let Some(path) = paths.first() {
+                    store.with_base(&EngineResources::open(Path::new(path), None)?)
+                } else {
+                    store
+                };
+                store.load()
+            })()
+            .map(|model| {
+                let Some(model) = model else {
+                    println!("User profile is empty.");
+                    return;
+                };
+                let grams = gram_summary(model.grams().expect("user word grams").sizes());
+                println!("User model has {} words, {grams}.", model.lexicon().len());
+            }),
+        ),
         ("clear", []) => Some(store.clear().map(|()| println!("Cleared the user model."))),
         _ => None,
     }
 }
 
 fn ingest_user(
-    store: &UserModelStore,
+    store: UserModelStore,
     base: &OsStr,
     batch_id: &str,
     source: &OsStr,
     max_order: GramOrder,
 ) -> io::Result<()> {
     let base = EngineResources::open(Path::new(base), None)?;
+    let store = store.with_base(&base);
     let report = if source == "-" {
         store.ingest_with_order(
             base.lexicon(),

@@ -2,6 +2,8 @@
 // separate process per trial. All spellings and contexts are synthetic.
 #include "SIRust.h"
 #include <libproc.h>
+#include <limits.h>
+#include <sys/stat.h>
 #include <mach/mach.h>
 #include <unistd.h>
 #include <malloc/malloc.h>
@@ -92,9 +94,48 @@ static int compare(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
+// Seed once in a new private directory. Use separate processes to measure
+// reloads, so allocations from training do not affect the resident totals.
+static void seed_profiles(SIEngine *base, const char *user, const char *app) {
+    uint8_t text[4 * (0x7600 - 0x4e00)];
+    size_t length = 0;
+    for (unsigned cp = 0x4e00; cp < 0x7600; cp++) {
+        if (length) text[length++] = ' ';
+        text[length++] = 0xe0 | (cp >> 12);
+        text[length++] = 0x80 | ((cp >> 6) & 63);
+        text[length++] = 0x80 | (cp & 63);
+    }
+    if (!si_engine_ingest_user(base, user, "batch", text, length, &length, 1)) exit(1);
+    SIAppLearning *writer = si_app_learning_open(base, app, "shared");
+    if (!writer || si_app_learning_observe(writer, "synthetic", text, length, &length, 1) != 1)
+        exit(1);
+    si_app_learning_close(writer);
+}
+
+static SIEngine *load_profiles(SIEngine *base, const char *directory, bool seed) {
+    char user[PATH_MAX], app[PATH_MAX];
+    if (strlen(directory) + sizeof("/bench.si-user") > PATH_MAX) exit(1);
+    snprintf(user, sizeof(user), "%s/bench.si-user", directory);
+    snprintf(app, sizeof(app), "%s/shared", directory);
+    if (seed) {
+        if (mkdir(directory, 0700)) exit(1);
+        seed_profiles(base, user, app);
+    }
+    SIEngine *personal = NULL, *combined = NULL;
+    double start = now_ms();
+    if (!si_engine_load_user(base, user, &personal) || !personal ||
+        !si_engine_load_app(personal, app, "shared", &combined) || !combined) exit(1);
+    printf("profiles_ms=%.3f\n", now_ms() - start);
+    si_engine_close(personal);
+    si_engine_close(base);
+    memory("profiles");
+    return combined;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 3 || (strcmp(argv[1], "owned") && strcmp(argv[1], "mapped"))) {
-        fprintf(stderr, "Usage: probe owned|mapped <new-result-file>\n");
+    if ((argc != 3 && argc != 5) || (strcmp(argv[1], "owned") && strcmp(argv[1], "mapped")) ||
+        (argc == 5 && (strcmp(argv[3], "seed") && strcmp(argv[3], "reload")))) {
+        fprintf(stderr, "Usage: probe owned|mapped <new-result-file> [seed|reload <synthetic-directory>]\n");
         return 2;
     }
     FILE *output = fopen(argv[2], "wbx");
@@ -106,6 +147,7 @@ int main(int argc, char **argv) {
     if (!engine) return 1;
     printf("open_ms=%.3f\n", now_ms() - start);
     memory("open");
+    if (argc == 5) engine = load_profiles(engine, argv[4], !strcmp(argv[3], "seed"));
     uint64_t rev = si_engine_select_model(engine, 2);
     if (!si_engine_load_selected_model(engine, "RerankerLarge", 2, rev)) return 1;
     memory("model");

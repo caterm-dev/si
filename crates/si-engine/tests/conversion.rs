@@ -6317,3 +6317,224 @@ fn tiered_bundle_keeps_rare_readings_and_complete_successor_lists() -> io::Resul
     assert_eq!(plain.next_words("common "), tiered.next_words("common "));
     Ok(())
 }
+
+#[test]
+fn registered_main_reorders_retires_and_restores_learned_words() -> io::Result<()> {
+    use si_engine::resources::user::app::{
+        AppLearningSession,
+        data::{AppDataSnapshot, DataKind},
+    };
+    use si_engine::resources::{add_lexicon_word, build_word_ids, delete_lexicon_word};
+    let dir = Scratch::new()?;
+    let original = dir.path("first.silex");
+    let updated = dir.path("second.silex");
+    let mut lex = Lexicon::new();
+    add(&mut lex, ZH, "yi", "乙", 100);
+    add(&mut lex, ZH, "jia", "甲", 100);
+    add(&mut lex, ZH, "xing", "行", 100);
+    lex.save(&original)?;
+    build_word_ids(&original, &original.with_extension("siids"), None)?;
+    let first = EngineResources::open(&original, None)?;
+    let user = dir.path("profile.si-user");
+    let app = dir.path("shared");
+    let batch = "甲 乙 甲 乙 甲";
+    let store = UserModelStore::new(&user).with_base(&first);
+    store.ingest_with_order(
+        first.lexicon(),
+        "once",
+        [Ok(batch)],
+        si_gram::GramOrder::Fivegram,
+    )?;
+    let mut writer = AppLearningSession::open_with_base(app.clone(), "shared".into(), &first)?;
+    assert!(writer.observe(first.lexicon(), &[batch])?);
+    let snapshot = |base: &EngineResources| {
+        AppDataSnapshot::open_with_base(app.clone(), "shared".into(), base)
+    };
+    let saved = store.load()?.unwrap();
+    let app_before = snapshot(&first)?.into_resources()?;
+    let ids = [WordId(0), WordId(1)];
+    assert_eq!(
+        saved.lexicon().shared_word_id(ids[0], first.lexicon()),
+        Some(WordId(1))
+    );
+    assert_eq!(
+        saved
+            .grams()
+            .unwrap()
+            .count(&[ids[0], ids[1], ids[0], ids[1], ids[0]]),
+        Some(1)
+    );
+    for pair in [user.join("snapshot-a/user"), app.join("app")] {
+        let bytes = fs::read(pair.with_extension("silex"))?;
+        assert!(
+            !bytes
+                .windows(3)
+                .any(|b| b == "甲".as_bytes() || b == b"jia")
+        );
+        let grams = fs::read(pair.with_extension("sigram"))?;
+        assert_eq!(&grams[20..28], &[1, 0, 0, 0, 0, 0, 0, 0]);
+    }
+    // A standalone namespace cannot take over IDs, even with the same word count.
+    let mut lex = Lexicon::new();
+    add(&mut lex, ZH, "jia", "甲", 30);
+    add(&mut lex, ZH, "hang", "行", 80);
+    add(&mut lex, ZH, "bing", "丙", 100);
+    lex.save(&updated)?;
+    let registry = updated.with_extension("siids");
+    build_word_ids(&updated, &registry, None)?;
+    let other = EngineResources::open(&updated, None)?;
+    assert!(snapshot(&other).is_err());
+    assert!(UserModelStore::new(&user).with_base(&other).load().is_err());
+    fs::remove_file(&registry)?;
+    build_word_ids(&updated, &registry, Some(&original))?;
+    let second = EngineResources::open(&updated, None)?;
+    assert_eq!(
+        [0, 1, 2].map(|id| second.stable_word_id(WordId(id)).unwrap()),
+        [1, 3, 4]
+    );
+    assert!(second.lexicon().find_word("乙").is_none());
+    let second_store = UserModelStore::new(&user).with_base(&second);
+    let restored = second_store.load()?.unwrap();
+    assert!(restored.lexicon().words().eq(saved.lexicon().words()));
+    assert!(
+        restored
+            .grams()
+            .unwrap()
+            .fivegrams()
+            .eq(saved.grams().unwrap().fivegrams())
+    );
+    assert!(
+        second_store
+            .ingest(second.lexicon(), "once", [Ok(batch)])?
+            .already_applied
+    );
+    let app_after = snapshot(&second)?.into_resources()?;
+    assert!(app_after.lexicon().words().eq(app_before.lexicon().words()));
+    assert!(
+        app_after
+            .grams()
+            .unwrap()
+            .bigrams()
+            .eq(app_before.grams().unwrap().bigrams())
+    );
+    let decoder = CandidateEngine::with_app(&second, Some(&restored), Some(&app_after));
+    assert!(
+        decoder
+            .candidates("yi", BILINGUAL)
+            .iter()
+            .any(|r| r.text == "乙")
+    );
+    // Republish with one retired word and a new word. The retired identity stays readable.
+    second_store.ingest(second.lexicon(), "twice", [Ok("甲 丙")])?;
+    let mut next = AppLearningSession::open_with_base(app.clone(), "shared".into(), &second)?;
+    next.observe(second.lexicon(), &["丙 甲"])?;
+    add_lexicon_word(&updated, ZH, b"yi", "乙", 1)?;
+    add_lexicon_word(&updated, ZH, b"xing", "行", 1)?;
+    let third = EngineResources::open(&updated, None)?;
+    assert_eq!(third.stable_word_id(WordId(3)), Some(0));
+    assert_eq!(third.stable_word_id(WordId(4)), Some(2));
+    let current = UserModelStore::new(&user)
+        .with_base(&third)
+        .load()?
+        .unwrap();
+    assert_eq!(current.grams().unwrap().count(&ids), Some(2));
+    let mut view = snapshot(&third)?;
+    let entry = view
+        .page(DataKind::Words, "乙", false, 0, 10)?
+        .entries
+        .pop()
+        .unwrap();
+    view.delete(DataKind::Words, entry.id, None)?;
+    assert_eq!(snapshot(&third)?.words(), 2);
+    // A paired delete also advances the registry, even when dense gram ordinals change.
+    let gram_path = dir.path("second.sigram");
+    let mut grams = GramBuilder::new();
+    grams.add(&[WordId(2), WordId(3)], 2).unwrap();
+    let mut grams = grams.finish().unwrap();
+    grams.bind_lexicon(third.lexicon())?;
+    grams.save(&gram_path)?;
+    delete_lexicon_word(&updated, Some(&gram_path), ZH, b"jia", "甲")?;
+    let fourth = EngineResources::open(&updated, Some(&gram_path))?;
+    assert_eq!(fourth.stable_word_id(WordId(1)), Some(4));
+    assert_eq!(
+        fourth.grams().unwrap().count(&[WordId(1), WordId(2)]),
+        Some(2)
+    );
+    assert_eq!(snapshot(&fourth)?.words(), 2);
+    Ok(())
+}
+
+#[test]
+fn legacy_profile_switches_on_write_without_changing_dense_corrections_or_aliases() -> io::Result<()>
+{
+    use si_engine::resources::{build_word_ids, user::UserEntry};
+    let dir = Scratch::new()?;
+    let mut lex = Lexicon::new();
+    for code in 0x4e00..0x4e90 {
+        add(
+            &mut lex,
+            ZH,
+            "ni'hao",
+            &format!("{}好", char::from_u32(code).unwrap()),
+            50,
+        );
+    }
+    let both = add(&mut lex, ZH, "ni'hao", "你好", 1);
+    lex.add_key(ZH, b"nin'hao", both)?;
+    add(&mut lex, ZH, "hao", "好", 25);
+    let main = dir.path("base.silex");
+    let gram = dir.path("base.sigram");
+    let index = dir.path("base.siindex");
+    let path = dir.path("test.si-user");
+    let profile = UserModelStore::new(&path);
+    let entry = UserEntry {
+        text: "你好".into(),
+        reading: Some((0, b"ni'hao".to_vec())),
+        count: 10_000,
+    };
+    profile.edit_entry(None, Some(&entry))?;
+    let standalone = profile.load()?.unwrap();
+    let original = dir.resources(&mut lex, Some(GramBuilder::new()))?;
+    let before =
+        CandidateEngine::with_app(&original, Some(&standalone), None).with_pinyin_correction(true);
+    build_word_ids(&main, &main.with_extension("siids"), None)?;
+    EngineResources::prepare_runtime(&main, &gram, &index)?;
+    // SAFETY: these verified files remain immutable for the mapping's lifetime.
+    let base = unsafe { EngineResources::open_bundled(&main, &gram, &index)? };
+    let linked = UserModelStore::new(&path).with_base(&base);
+    assert!(
+        linked
+            .load()?
+            .unwrap()
+            .lexicon()
+            .words()
+            .eq(standalone.lexicon().words())
+    );
+    assert!(profile.load()?.is_some());
+    linked.edit_entry(Some(&entry), Some(&entry))?;
+    let user = linked.load()?.unwrap();
+    assert!(profile.load().is_err());
+    let after = CandidateEngine::with_app(&base, Some(&user), None).with_pinyin_correction(true);
+    for text in [
+        "nihoa", "ninhao", "nihao", "ni'h", "nih", "nh", "nihaohao", "Nih",
+    ] {
+        assert_eq!(
+            before.candidates(text, BILINGUAL),
+            after.candidates(text, BILINGUAL),
+            "{text}"
+        );
+    }
+    assert!(
+        after
+            .candidates("nihoa", BILINGUAL)
+            .iter()
+            .any(|r| r.text == "你好" && r.is_corrected())
+    );
+    let active = path.join("snapshot-b/user.silex");
+    let mut broken = fs::read(&active)?;
+    broken[28] ^= 1;
+    fs::write(&active, &broken)?;
+    assert!(linked.edit_entry(Some(&entry), None).is_err());
+    assert_eq!(fs::read(active)?, broken);
+    Ok(())
+}

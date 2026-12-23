@@ -7,6 +7,7 @@ The build copies them to
 | File | Contents |
 | --- | --- |
 | `main.silex` | Git LFS-tracked base lexicon |
+| `main.siids` | Version-controlled stable word-ID registry for the paired lexicon |
 | `words.sigram` | Git LFS-tracked word-gram counts keyed by the paired lexicon's word IDs |
 
 Install Git LFS and retrieve both snapshots before building or validating:
@@ -24,9 +25,29 @@ These snapshots were moved byte-for-byte from the existing local
 [resource workflow](../../README.md#rust-engine-workspace) documents dictionary
 compilation, corpus ingestion and word discovery.
 
-To rebuild from scratch, generate a new base lexicon from the maintained CSVs with
-`./scripts/si-lexicon-build.sh`. Validate the pair after generating or updating
-either snapshot. A fresh lexicon must use the word IDs expected by the gram
+## Maintaining stable IDs
+
+Keep the last released `main.silex` and `main.siids` together until the new
+pair has passed validation. Preserve a single registry lineage across releases.
+The in-place merge, add, learn, delete and paragraph ingest commands maintain
+the registry under the lexicon writer lock. Count changes keep the same IDs.
+Commit the updated registry with any base changes. The app build checks
+the registry against the exact ordered identities before packaging.
+
+For a full rebuild, stage new files in a separate directory. Run the following
+from the repository root while `Data/Engine` still contains the previous release.
+
+```sh
+work="$(mktemp -d)"
+./scripts/si-lexicon-build.sh "$work/main.silex"
+cargo run --release --locked -p si-cli -- word-ids "$work/main.silex" "$work/main.siids" Data/Engine/main.silex
+cargo run --release --locked -p si-cli -- check-resources "$work/main.silex"
+```
+
+Omitting the previous lexicon initializes a new namespace. Use that form only
+for an independent dictionary. Never reset the released registry or use a
+private lexicon as its source. Generate the paired grams in the staging
+directory, validate all three files and replace them together. A fresh lexicon must use the dense ordinals expected by the gram
 snapshot. Regenerate its word grams when the pair fails compatibility checks.
 
 ```sh
@@ -46,7 +67,7 @@ surviving IDs and grams without reprocessing the corpus or changing other counts
 Remove the corresponding CSV row too. Retry the same command after an interrupted
 publication. `--standalone` is only for lexicons with no paired grams.
 For bulk removals from CSVs, generate a fresh lexicon at a temporary path,
-regenerate its word grams, then replace and validate the pair together. Incremental imports
+regenerate its registry and word grams, then validate and replace all three files. Incremental imports
 preserve existing word IDs. Generated exports, review CSVs and lock files remain ignored.
 Local user dictionaries and profiles belong in ignored paths such as
 `.build/si-data/`.

@@ -21,6 +21,10 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn open(path: &Path) -> io::Result<GramModel> {
     let (mut reader, header) = open_header(path)?;
+    read_model(&mut reader, header)
+}
+
+fn read_model(mut reader: impl Read, header: Header) -> io::Result<GramModel> {
     Ok(GramModel {
         word_order: header.word_order,
         legacy_word_order: header.legacy_word_order,
@@ -197,5 +201,79 @@ fn create_temporary(path: &Path) -> io::Result<(PathBuf, File)> {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
+    }
+}
+
+// Profile grams dictionary-code public IDs. Keep v5 group widths proportional
+// to the number of learned words, even when the first key is 0xc0000000.
+const PROFILE: &[u8; 8] = b"SIGRAM\x06\0";
+
+impl GramModel {
+    /// Bytes in the prelude that maps compact group codes to persistent IDs.
+    pub fn profile_overhead(words: usize) -> u64 {
+        20 + words as u64 * 4
+    }
+
+    /// Write one new file inside the profile's unpublished staging directory.
+    pub fn save_profile(&self, path: &Path, tag: u64, ids: &[u32]) -> io::Result<()> {
+        if ids.len() > u32::MAX as usize
+            || self.required_words()? > ids.len()
+            || self.surface_tokens
+            || self.legacy_word_order
+            || self.word_order.is_none()
+        {
+            return Err(invalid("invalid profile gram pairing"));
+        }
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut writer = BufWriter::new(options.open(path)?);
+        writer.write_all(PROFILE)?;
+        writer.write_all(&tag.to_le_bytes())?;
+        writer.write_all(&(ids.len() as u32).to_le_bytes())?;
+        for id in ids {
+            writer.write_all(&id.to_le_bytes())?;
+        }
+        compact::write(self, &mut writer)?;
+        writer.flush()?;
+        writer.get_ref().sync_all()
+    }
+
+    /// Verify the dictionary against its paired lexicon before using dense codes.
+    pub fn open_profile(path: &Path, tag: u64, ids: &[u32]) -> io::Result<Self> {
+        let file = File::open(path)?;
+        let size = file
+            .metadata()?
+            .len()
+            .checked_sub(Self::profile_overhead(ids.len()))
+            .ok_or_else(|| invalid("truncated profile grams"))?;
+        let mut r = BufReader::new(file);
+        if &read_array(&mut r)? != PROFILE
+            || u64::from_le_bytes(read_array(&mut r)?) != tag
+            || u32::from_le_bytes(read_array(&mut r)?) as usize != ids.len()
+        {
+            return Err(invalid("invalid profile gram header"));
+        }
+        for &id in ids {
+            if u32::from_le_bytes(read_array(&mut r)?) != id {
+                return Err(invalid("mismatched profile word ID"));
+            }
+        }
+        if &read_array(&mut r)? != compact::MAGIC {
+            return Err(invalid("invalid profile payload"));
+        }
+        let header = compact::header(&mut r, size)?;
+        if header.surface_tokens || header.legacy_word_order || header.word_order.is_none() {
+            return Err(invalid("invalid profile gram flags"));
+        }
+        let model = read_model(&mut r, header)?;
+        if model.required_words()? > ids.len() {
+            return Err(invalid("invalid profile gram code"));
+        }
+        Ok(model)
     }
 }

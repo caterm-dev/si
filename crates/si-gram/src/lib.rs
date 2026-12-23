@@ -445,6 +445,11 @@ fn word_order_mismatch() -> io::Error {
 
 const WORD_ORDER_HASH_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 
+/// Fingerprint of every primary identity in dense order. Counts and aliases may change.
+pub fn lexicon_identity(lexicon: &Lexicon) -> u64 {
+    word_order_checksum(lexicon, lexicon.len(), false).get()
+}
+
 fn word_order_checksum(lexicon: &Lexicon, words: usize, legacy: bool) -> NonZeroU64 {
     nonzero_hash(
         lexicon

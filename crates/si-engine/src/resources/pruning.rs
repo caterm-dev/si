@@ -22,10 +22,20 @@ pub fn prune_model_to_bytes(
     grams: &mut GramModel,
     max_bytes: u64,
 ) -> io::Result<ModelPruning> {
+    prune_with(lexicon, grams, max_bytes, |lex| {
+        lex.serialized_size().map_err(io::Error::other)
+    })
+}
+
+pub(super) fn prune_with(
+    lexicon: &mut Lexicon,
+    grams: &mut GramModel,
+    max_bytes: u64,
+    size: impl Fn(&mut Lexicon) -> io::Result<u64>,
+) -> io::Result<ModelPruning> {
     grams.check_lexicon(lexicon)?;
     let empty_grams = GramBuilder::new().finish().map_err(io::Error::other)?;
-    let minimum =
-        Lexicon::new().serialized_size().map_err(io::Error::other)? + empty_grams.serialized_size();
+    let minimum = size(&mut Lexicon::new())? + empty_grams.serialized_size();
     if max_bytes < minimum {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -34,9 +44,15 @@ pub fn prune_model_to_bytes(
     }
     let words_before = lexicon.len();
     let grams_before: usize = grams.sizes().iter().sum();
-    let lexicon_bytes = lexicon.serialized_size().map_err(io::Error::other)?;
+    let lexicon_bytes = size(lexicon)?;
     let mut bytes = lexicon_bytes + grams.serialized_size();
-    if bytes > max_bytes && grams_before != 0 {
+    if bytes <= max_bytes {
+        return Ok(ModelPruning {
+            bytes,
+            ..Default::default()
+        });
+    }
+    if grams_before != 0 {
         // Keep only compact sort keys; do not duplicate token arrays for every candidate row.
         let mut order = Vec::with_capacity(grams_before);
         macro_rules! candidates {
@@ -77,12 +93,10 @@ pub fn prune_model_to_bytes(
     }
     if lexicon_bytes + grams.serialized_size() > max_bytes {
         // The gram pass exhausted all rows. There are no live references to remap.
-        lexicon
-            .prune_to_bytes(max_bytes - grams.serialized_size())
-            .map_err(io::Error::other)?;
+        lexicon.prune_with_size(max_bytes - grams.serialized_size(), &size)?;
         grams.bind_lexicon(lexicon)?;
     }
-    bytes = lexicon.serialized_size().map_err(io::Error::other)? + grams.serialized_size();
+    bytes = size(lexicon)? + grams.serialized_size();
     Ok(ModelPruning {
         removed_words: words_before - lexicon.len(),
         removed_grams: grams_before - grams.sizes().iter().sum::<usize>(),

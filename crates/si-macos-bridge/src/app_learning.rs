@@ -61,7 +61,9 @@ pub unsafe extern "C" fn si_engine_load_app(
     }) else {
         return false;
     };
-    let Ok(snapshot) = AppDataSnapshot::open(PathBuf::from(directory), bundle.to_owned()) else {
+    let Ok(snapshot) =
+        AppDataSnapshot::open_with_base(PathBuf::from(directory), bundle.to_owned(), engine.base())
+    else {
         return false;
     };
     let Ok(resources) = snapshot.into_resources() else {
@@ -93,7 +95,11 @@ pub unsafe extern "C" fn si_app_learning_open(
     }) else {
         return std::ptr::null_mut();
     };
-    let Ok(session) = AppLearningSession::open(PathBuf::from(directory), bundle.to_owned()) else {
+    let Ok(session) = AppLearningSession::open_with_base(
+        PathBuf::from(directory),
+        bundle.to_owned(),
+        engine.base(),
+    ) else {
         return std::ptr::null_mut();
     };
     Box::into_raw(Box::new(SIAppLearning {

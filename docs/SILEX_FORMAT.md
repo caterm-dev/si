@@ -162,3 +162,20 @@ The measured source SHA-256 is
 the v4 SHA-256 is
 `c2557d916537ad475f1a0e42a0e00b6b5ff2413355fa6a01cefe6e62f29c4355`.
 These describe this generated snapshot, not every future vocabulary build.
+
+## Linked profile version 5
+
+The engine stores registered learning profiles in a separate little-endian
+format. The first eight bytes are `SILEX\0\x05U` for User or `SILEX\0\x05A`
+for App. Two u64 fields identify the Main namespace and the ordered resolved
+identities, followed by a u32 word count. Rows appear in dense code order.
+Each contains a u32 persistent ID and one count byte. A byte of 255 signals
+a following u64 carrying the full count. A high-bit ID also carries an
+inline identity, consisting of u32 byte length and UTF-8 text, u32 index,
+then u32 key length and exact primary bytes. Index zero and zero key length
+indicate a missing reading. Main references omit the inline identity.
+
+Extra aliases follow the word rows. Each has a u32 dense code, u32 index,
+u32 key length and key bytes. The final u64 is FNV-1a over all preceding
+bytes. Resolve with the matching [Main registry](ARCHITECTURE.md#persistent-main-word-ids)
+and check the paired SIGRAM dictionary before accepting the result.
