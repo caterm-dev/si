@@ -37,7 +37,9 @@ size_t si_app_learning_snapshot_byte_limit(void);
    Returns -1 = error, 0 = no new observations, 1 = published. */
 SIAppLearning *si_app_learning_open(const SIEngine *engine, const char *directory, const char *bundle);
 void si_app_learning_close(SIAppLearning *handle);
-int32_t si_app_learning_observe(SIAppLearning *handle,
+/* Borrowed UTF-8 source identifiers are used only for transient deduplication. */
+void si_app_learning_forget_source(SIAppLearning *handle, const char *source);
+int32_t si_app_learning_observe(SIAppLearning *handle, const char *source,
                               const uint8_t *text, size_t len, const size_t *ends, size_t count);
 
 typedef struct SIUserPhrase {
@@ -103,6 +105,9 @@ void si_preceding_text_cache_free(SIPrecedingTextCache *cache);
 
 /* UTF-8 paths. Grams is optional. NULL indicates resources could not be loaded. */
 SIEngine *si_engine_open(const char *lexicon, const char *grams);
+/* Immutable app resources only. Do not modify or truncate base.siindex while
+   this engine or any derived engine lives. Returns NULL on cache mismatch. */
+SIEngine *si_engine_open_indexed(const char *directory);
 /* Optional local model. Call with exclusive access before publishing the engine. */
 // Model selection: 0 disables ranking, 1 selects Small, 2 selects Large.
 bool si_engine_load_model(SIEngine *engine, const char *directory, uint8_t model);

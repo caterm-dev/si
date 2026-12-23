@@ -13,9 +13,9 @@ struct AppLearningDataBrowserTests {
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
         let store = AppLearningStore(root: root)
         let bundle = "org.example.settings"
-        _ = try await store.observe(bundle: bundle, paragraphs: ["hello world"])
+        _ = try await store.observe(bundle: bundle, paragraphs: ["甲 乙"])
         let settings = AppLearningSettings(defaults: defaults, store: store, checkPermission: { false })
-        let browser = AppLearningDataBrowser(bundle: bundle, settings: settings)
+        let browser = AppLearningDataBrowser(settings: settings)
         await browser.refresh()
         #expect(!settings.enabled && !settings.permissionGranted)
         #expect(!browser.entries.isEmpty && browser.errorMessage == nil)
@@ -33,13 +33,13 @@ struct AppLearningDataBrowserTests {
         #expect(browser.errorMessage == nil && browser.selection == nil)
         #expect(!browser.entries.contains { $0.words == deletion.entry.words })
         #expect(browser.wordCount > 0)
-        await settings.clear(bundle: bundle)
+        await settings.clear()
         browser.savedDataChanged()
         #expect(browser.entries.isEmpty && browser.deletion == nil && browser.errorMessage != nil)
         browser.close()
         await browser.refresh()
         #expect(browser.entries.isEmpty)
-        #expect(try await store.profiles().isEmpty)
+        #expect(try await store.profile() == nil)
     }
 
     @Test func staleBackgroundLearningRequiresRefreshWithoutPausingLearning() async throws {
@@ -49,14 +49,14 @@ struct AppLearningDataBrowserTests {
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
         let store = AppLearningStore(root: root)
         let bundle = "org.example.stale"
-        _ = try await store.observe(bundle: bundle, paragraphs: ["hello world"])
+        _ = try await store.observe(bundle: bundle, paragraphs: ["甲 乙"])
         let settings = AppLearningSettings(defaults: defaults, store: store, checkPermission: { true })
         settings.enabled = true
-        let browser = AppLearningDataBrowser(bundle: bundle, settings: settings)
+        let browser = AppLearningDataBrowser(settings: settings)
         await browser.refresh()
         browser.selection = browser.entries.first?.id
         let deletion = try #require(browser.deletion)
-        _ = try await store.observe(bundle: bundle, paragraphs: ["hello world hello"])
+        _ = try await store.observe(bundle: bundle, paragraphs: ["甲 乙 甲"])
         await browser.delete(deletion)
         #expect(browser.entries.isEmpty && browser.errorMessage != nil)
         #expect(settings.canSample && settings.errorMessage == nil)

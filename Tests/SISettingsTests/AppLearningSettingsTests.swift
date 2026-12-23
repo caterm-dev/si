@@ -124,8 +124,8 @@ struct AppLearningSettingsTests {
         let bundle = "org.example.one"
         _ = try await store.observe(bundle: bundle, paragraphs: ["你好 世界"])
         _ = try await store.observe(bundle: "org.example.two", paragraphs: ["世界 你好"])
-        let saved = try await store.profiles()
-        #expect(saved.count == 2 && saved.allSatisfy { $0.words > 0 })
+        let saved = try await store.profile()
+        #expect((saved?.words ?? 0) > 0)
         let globalStore = SentenceLearningStore(profile: globalPath)
         _ = try await globalStore.edit(old: nil, new: UserLexiconEntry(text: "WzxGlobal", reading: "wzxglobal", index: 1, count: 10))
         let global = try #require(try await globalStore.load().model)
@@ -151,7 +151,7 @@ struct AppLearningSettingsTests {
         #expect(has("WzxGlobal", spelling: "wzxglobal", model: restored))
         settings.setEnabled(false, for: bundle)
         #expect(settings.modelForInput(bundle: bundle, userModel: global) === global)
-        #expect(try await store.profiles() == saved)
+        #expect(try await store.profile() == saved)
     }
 
     @Test func independentConsentRequiresAccessibilityAndDoesNotStartFromOtherFlags() async throws {
@@ -203,14 +203,14 @@ struct AppLearningSettingsTests {
         #expect(!FileManager.default.fileExists(atPath: root.path))
     }
 
-    @Test func conversionUsesOnlyTheCurrentAppAndSameConsentWithoutAXPermission() async throws {
+    @Test func conversionReusesOneModelAcrossAppsWithoutAXPermission() async throws {
         let suite = "si-app-conversion-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         let root = FileManager.default.temporaryDirectory.appending(path: suite)
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
         let store = AppLearningStore(root: root)
-        _ = try await store.observe(bundle: "org.example.one", paragraphs: ["ZyqWidget"])
-        _ = try await store.observe(bundle: "org.example.two", paragraphs: ["QzxWidget"])
+        _ = try await store.observe(bundle: "org.example.one", paragraphs: ["甲"])
+        _ = try await store.observe(bundle: "org.example.two", paragraphs: ["乙"])
         let settings = AppLearningSettings(defaults: defaults, store: store, checkPermission: { false }, allowsConversion: { true })
         #expect(settings.modelForInput(bundle: "org.example.one", userModel: nil) == nil)
         #expect(settings.conversionLoad == nil)
@@ -219,27 +219,23 @@ struct AppLearningSettingsTests {
         #expect(settings.modelForInput(bundle: "org.example.one", userModel: nil) == nil)
         await settings.conversionLoad?.value
         let one = try #require(settings.modelForInput(bundle: "org.example.one", userModel: nil))
-        #expect(has("ZyqWidget", spelling: "zyqwidget", model: one))
-        #expect(!has("QzxWidget", spelling: "qzxwidget", model: one))
-        // Switching immediately falls back, even before the other app has loaded.
-        #expect(settings.modelForInput(bundle: "org.example.two", userModel: nil) == nil)
-        await settings.conversionLoad?.value
-        let two = try #require(settings.modelForInput(bundle: "org.example.two", userModel: nil))
-        #expect(has("QzxWidget", spelling: "qzxwidget", model: two))
-        #expect(!has("ZyqWidget", spelling: "zyqwidget", model: two))
+        #expect(has("甲", spelling: "jia", model: one))
+        #expect(has("乙", spelling: "yi", model: one))
+        #expect(settings.modelForInput(bundle: "org.example.two", userModel: nil) === one)
+        #expect(settings.modelForInput(bundle: "org.example.unseen", userModel: nil) === one)
         settings.enabled = false
         #expect(settings.modelForInput(bundle: "org.example.two", userModel: nil) == nil)
         #expect(settings.conversionLoad == nil)
-        #expect(try await store.profiles().count == 2)
+        #expect(try await store.profile() != nil)
     }
 
-    @Test func obsoleteLoadsCannotRestoreDisabledClearedOrOtherAppModels() async throws {
+    @Test func pendingLoadSurvivesAppSwitchButNotDisableOrClear() async throws {
         let suite = "si-app-conversion-stale-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         let root = FileManager.default.temporaryDirectory.appending(path: suite)
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
         let store = AppLearningStore(root: root)
-        _ = try await store.observe(bundle: "org.example.one", paragraphs: ["ZyqWidget"])
+        _ = try await store.observe(bundle: "org.example.one", paragraphs: ["甲"])
         let settings = AppLearningSettings(defaults: defaults, store: store, checkPermission: { true }, allowsConversion: { true })
         settings.enabled = true
         _ = settings.modelForInput(bundle: "org.example.one", userModel: nil)
@@ -247,7 +243,7 @@ struct AppLearningSettingsTests {
         _ = settings.modelForInput(bundle: "org.example.missing", userModel: nil)
         await first?.value
         await settings.conversionLoad?.value
-        #expect(settings.modelForInput(bundle: "org.example.missing", userModel: nil) == nil)
+        #expect(settings.modelForInput(bundle: "org.example.missing", userModel: nil) != nil)
         _ = settings.modelForInput(bundle: "org.example.one", userModel: nil)
         let disabled = settings.conversionLoad
         settings.enabled = false
@@ -256,12 +252,12 @@ struct AppLearningSettingsTests {
         settings.enabled = true
         _ = settings.modelForInput(bundle: "org.example.one", userModel: nil)
         let clearing = settings.conversionLoad
-        await settings.clear(bundle: "org.example.one")
+        await settings.clear()
         await clearing?.value
         _ = settings.modelForInput(bundle: "org.example.one", userModel: nil)
         await settings.conversionLoad?.value
         #expect(settings.modelForInput(bundle: "org.example.one", userModel: nil) == nil)
-        #expect(try await store.profiles().isEmpty)
+        #expect(try await store.profile() == nil)
     }
 
     @Test func secureInputAndModelChangesInvalidateAppConversion() async throws {
@@ -271,7 +267,7 @@ struct AppLearningSettingsTests {
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
         let store = AppLearningStore(root: root)
         let bundle = "org.example.one"
-        _ = try await store.observe(bundle: bundle, paragraphs: ["ZyqWidget"])
+        _ = try await store.observe(bundle: bundle, paragraphs: ["甲"])
         let secure = Permission()
         let settings = AppLearningSettings(defaults: defaults, store: store, checkPermission: { true }, allowsConversion: { !secure.allowed })
         settings.enabled = true
@@ -281,22 +277,23 @@ struct AppLearningSettingsTests {
         secure.allowed = true
         #expect(settings.modelForInput(bundle: bundle, userModel: nil) == nil)
         secure.allowed = false
-        _ = try await store.observe(bundle: bundle, paragraphs: ["QzxWidget"])
+        _ = try await store.observe(bundle: bundle, paragraphs: ["乙"])
         await settings.sampled(changed: true)
         _ = settings.modelForInput(bundle: bundle, userModel: nil)
         await settings.conversionLoad?.value
         let updated = try #require(settings.modelForInput(bundle: bundle, userModel: nil))
         #expect(first !== updated)
-        #expect(has("QzxWidget", spelling: "qzxwidget", model: updated))
-        let snapshot = try await store.openData(bundle: bundle)
-        let page = try await store.dataPage(snapshot, kind: .words, search: "ZyqWidget")
+        #expect(has("乙", spelling: "yi", model: updated))
+        let snapshot = try await store.openData()
+        let page = try await store.dataPage(snapshot, kind: .words, search: "甲")
         let row = try #require(page.entries.first)
         try await settings.deleteData(snapshot: snapshot, kind: .words, id: row.id)
         _ = settings.modelForInput(bundle: bundle, userModel: nil)
         await settings.conversionLoad?.value
         let deleted = try #require(settings.modelForInput(bundle: bundle, userModel: nil))
-        #expect(!has("ZyqWidget", spelling: "zyqwidget", model: deleted))
-        #expect(has("QzxWidget", spelling: "qzxwidget", model: deleted))
+        let remaining = try await store.openData()
+        #expect(try await store.dataPage(remaining, kind: .words, search: "甲").total == 0)
+        #expect(has("乙", spelling: "yi", model: deleted))
         let userStore = SentenceLearningStore(profile: root.appending(path: "global.si-user"))
         _ = try await userStore.edit(old: nil, new: UserLexiconEntry(text: "WzxGlobal", reading: "wzxglobal", index: 1, count: 10))
         let global = try #require(try await userStore.load().model)
@@ -304,7 +301,7 @@ struct AppLearningSettingsTests {
         await settings.conversionLoad?.value
         let combined = try #require(settings.modelForInput(bundle: bundle, userModel: global))
         #expect(has("WzxGlobal", spelling: "wzxglobal", model: combined))
-        #expect(has("QzxWidget", spelling: "qzxwidget", model: combined))
+        #expect(has("乙", spelling: "yi", model: combined))
         settings.enabled = false
         #expect(settings.modelForInput(bundle: bundle, userModel: global) === global)
 
@@ -317,9 +314,8 @@ struct AppLearningSettingsTests {
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
         let store = AppLearningStore(root: root)
         let bundle = "org.example.corrupt"
-        _ = try await store.observe(bundle: bundle, paragraphs: ["ZyqWidget"])
-        let profile = try #require(try await store.profiles().first)
-        let path = root.appending(path: profile.id).appending(path: "app.sigram")
+        _ = try await store.observe(bundle: bundle, paragraphs: ["甲"])
+        let path = root.appending(path: "shared").appending(path: "app.sigram")
         let corrupt = Data("synthetic invalid gram file".utf8)
         try corrupt.write(to: path)
         let settings = AppLearningSettings(defaults: defaults, store: store, checkPermission: { true }, allowsConversion: { true })
@@ -333,8 +329,9 @@ struct AppLearningSettingsTests {
     }
 
     private func has(_ text: String, spelling: String, model: SentenceLearningModel) -> Bool {
-        CandidateEngine().candidates(for: spelling, languages: [.english],
-            applicationMemory: ApplicationMemorySnapshot(sentenceModel: model)).contains { $0.text == text && $0.language == .english }
+        let language: InputLanguage = text == "WzxGlobal" ? .english : .simplifiedChinese
+        return CandidateEngine().candidates(for: spelling, languages: [language],
+            applicationMemory: ApplicationMemorySnapshot(sentenceModel: model)).contains { $0.text == text && $0.language == language }
     }
 
 }

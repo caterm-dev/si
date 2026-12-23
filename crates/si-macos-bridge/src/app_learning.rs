@@ -18,6 +18,24 @@ pub struct SIAppLearning {
     pub(crate) session: AppLearningSession,
 }
 
+/// # Safety
+/// The handle is exclusive and source is a live UTF-8 C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_app_learning_forget_source(
+    handle: *mut SIAppLearning,
+    source: *const c_char,
+) {
+    if source.is_null() {
+        return;
+    }
+    if let (Some(handle), Ok(source)) = (
+        unsafe { handle.as_mut() },
+        unsafe { CStr::from_ptr(source) }.to_str(),
+    ) {
+        handle.session.forget_source(source);
+    }
+}
+
 /// Load an existing app pair under its publication lock, sharing the base/user
 /// snapshots and model slot. Call only on a background storage worker.
 /// # Safety
@@ -95,11 +113,12 @@ pub unsafe extern "C" fn si_app_learning_close(handle: *mut SIAppLearning) {
 }
 
 /// # Safety
-/// Handle must be exclusive. Text/ends are readable buffers, or null for an empty snapshot.
+/// Handle must be exclusive. Source is a live UTF-8 C string. Text/ends are readable buffers, or null for an empty snapshot.
 /// Offsets are UTF-8 bytes. Returns -1 on error, 0 when unchanged, 1 when published.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn si_app_learning_observe(
     handle: *mut SIAppLearning,
+    source: *const c_char,
     text: *const u8,
     len: usize,
     ends: *const usize,
@@ -108,6 +127,15 @@ pub unsafe extern "C" fn si_app_learning_observe(
     let Some(handle) = (unsafe { handle.as_mut() }) else {
         return -1;
     };
+    if source.is_null() {
+        return -1;
+    }
+    let Ok(source) = (unsafe { CStr::from_ptr(source) }).to_str() else {
+        return -1;
+    };
+    if source.is_empty() {
+        return -1;
+    }
     if len > handle.session.max_snapshot_bytes() {
         return 0;
     }
@@ -115,7 +143,7 @@ pub unsafe extern "C" fn si_app_learning_observe(
         return if len == 0 {
             handle
                 .session
-                .observe_with_base_index(&handle.text_index, &[])
+                .observe_source(source, &handle.text_index, &[])
                 .map(i32::from)
                 .unwrap_or(-1)
         } else {
@@ -143,7 +171,7 @@ pub unsafe extern "C" fn si_app_learning_observe(
     }
     match handle
         .session
-        .observe_with_base_index(&handle.text_index, &paragraphs)
+        .observe_source(source, &handle.text_index, &paragraphs)
     {
         Ok(changed) => i32::from(changed),
         Err(_) => -1,
@@ -230,7 +258,16 @@ mod tests {
             // SAFETY: the learning handle retains its base owner after the source
             // engine closes; all supplied buffers remain live through observation.
             assert_eq!(
-                unsafe { si_app_learning_observe(learning, text.as_ptr(), text.len(), &end, 1) },
+                unsafe {
+                    si_app_learning_observe(
+                        learning,
+                        c"fixture".as_ptr(),
+                        text.as_ptr(),
+                        text.len(),
+                        &end,
+                        1,
+                    )
+                },
                 1
             );
             unsafe { si_app_learning_close(learning) };

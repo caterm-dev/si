@@ -20,6 +20,7 @@ use si_engine::resources::{
 const USAGE: &str = "\
 Usage:
   si-cli [--config <si.conf>] <command> ...
+  si-cli prepare-runtime <base.silex> <words.sigram> <new-index>
   si-cli lexicon build <output.silex> <index> <csv-or-dir> [<index> <csv-or-dir> ...]
   si-cli lexicon merge [--overwrite-weight] <lexicon.silex> <index> <csv-or-dir> [<index> <csv-or-dir> ...]
   si-cli lexicon add <lexicon.silex> <index> <reading> <text> <count>
@@ -71,6 +72,13 @@ fn main() -> ExitCode {
 
 fn run(args: &[OsString], config: &SiConfig) -> Option<io::Result<()>> {
     match args {
+        [scope, lexicon, grams, output] if scope == "prepare-runtime" => {
+            Some(EngineResources::prepare_runtime(
+                Path::new(lexicon),
+                Path::new(grams),
+                Path::new(output),
+            ))
+        }
         [scope, lexicon, grams @ ..] if scope == "check-resources" && grams.len() <= 1 => {
             Some(EngineResources::open(Path::new(lexicon), grams.first().map(Path::new)).map(drop))
         }

@@ -1,5 +1,6 @@
 pub(crate) mod counts;
 mod directory;
+mod runtime;
 
 use crate::{BuildError, Context};
 use counts::{Counts, View};
@@ -8,7 +9,7 @@ use std::collections::HashMap;
 
 pub(crate) struct Table<const N: usize> {
     directory: Directory,
-    pub(crate) next: Vec<u32>,
+    pub(crate) next: si_runtime::Array<u32>,
     pub(crate) counts: Counts,
     pub(crate) groups: usize,
     pub(crate) history_max: u32,
@@ -69,7 +70,7 @@ impl<const N: usize> Table<N> {
         let directory = Directory::build(&histories, N - 1, ends)?;
         Ok(Self {
             directory,
-            next,
+            next: next.into(),
             counts,
             groups,
             history_max,

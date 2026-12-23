@@ -215,7 +215,7 @@ pub(super) fn read_table<const N: usize>(
     let counts = Counts {
         len: s.rows as usize,
         blocks: metadata,
-        bytes,
+        bytes: bytes.into(),
     };
     counts.validate()?;
     Table::from_grouped(histories, ends, next, counts).map_err(io::Error::other)

@@ -327,6 +327,35 @@ pub struct SICandidateView {
 }
 
 /// # Safety
+/// The directory must be a NUL-terminated UTF-8 path. Its base.siindex
+/// must remain immutable for the lifetime of this engine and all derivatives.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_engine_open_indexed(directory: *const c_char) -> *mut SIEngine {
+    if directory.is_null() {
+        return ptr::null_mut();
+    }
+    let Ok(directory) = (unsafe { CStr::from_ptr(directory) }).to_str() else {
+        return ptr::null_mut();
+    };
+    let directory = Path::new(directory);
+    let Ok(resources) = (unsafe {
+        EngineResources::open_runtime(
+            &directory.join("main.silex"),
+            &directory.join("words.sigram"),
+            &directory.join("base.siindex"),
+        )
+    }) else {
+        return ptr::null_mut();
+    };
+    Box::into_raw(Box::new(SIEngine::new(
+        Arc::new(resources),
+        None,
+        None,
+        Arc::default(),
+    )))
+}
+
+/// # Safety
 /// The lexicon path must be a valid NUL-terminated UTF-8 string. Grams may be null.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn si_engine_open(

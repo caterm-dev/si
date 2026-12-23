@@ -263,6 +263,7 @@ dependencies = [
  "si-gram",
  "si-lexicon",
  "si-neural",
+ "si-runtime",
  "unicode-normalization",
  "unicode-segmentation",
 ]
@@ -272,11 +273,15 @@ name = "si-gram"
 version = "0.1.0"
 dependencies = [
  "si-lexicon",
+ "si-runtime",
 ]
 
 [[package]]
 name = "si-lexicon"
 version = "0.1.0"
+dependencies = [
+ "si-runtime",
+]
 
 [[package]]
 name = "si-macos-bridge"
@@ -291,6 +296,13 @@ name = "si-neural"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "si-runtime"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

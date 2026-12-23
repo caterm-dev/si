@@ -1,16 +1,17 @@
-//! Rebuilt runtime history directories. No hash slots are serialized.
+//! History directories. Only the disposable runtime index stores hash slots.
 use crate::BuildError;
+use si_runtime::Array;
 use std::ops::Range;
 
 pub(crate) enum Directory {
     Empty,
-    Dense(Vec<u32>),
+    Dense(Array<u32>),
     Hash {
         history_len: usize,
-        keys: Vec<u32>,
-        slots: Vec<u32>,
-        group_slots: Vec<u32>,
-        ends: Vec<u32>,
+        keys: Array<u32>,
+        slots: Array<u32>,
+        group_slots: Array<u32>,
+        ends: Array<u32>,
     },
 }
 
@@ -49,7 +50,7 @@ impl Directory {
                 previous = history as usize + 1;
             }
             offsets[previous..].fill(*ends.last().unwrap());
-            return Ok(Self::Dense(offsets));
+            return Ok(Self::Dense(offsets.into()));
         }
         let capacity = groups
             .checked_mul(2)
@@ -73,10 +74,10 @@ impl Directory {
         }
         Ok(Self::Hash {
             history_len,
-            keys,
-            slots,
-            group_slots,
-            ends,
+            keys: keys.into(),
+            slots: slots.into(),
+            group_slots: group_slots.into(),
+            ends: ends.into(),
         })
     }
 

@@ -100,8 +100,10 @@ Loaded vectors are trimmed and reconstruction buffers reserve validated sizes.
 `text` borrows exact output bytes without decoding reading/count metadata.
 
 The engine builds compact ID-based lookup and written-text records over these
-resources. This is still an in-memory reader, not mmap or direct on-disk trie
-querying. File bytes, IDs, counts and ranking policy are unchanged. Runtime
+resources. The editable reader reconstructs arrays in memory. The macOS app
+can map those decoded arrays from a separate build-time index. Neither reader
+queries the on-disk trie directly. File bytes, IDs, counts and ranking policy
+are unchanged. Runtime
 allocation reductions must be measured independently of file-size reductions.
 
 Saving and in-place repacking use the existing synced sibling temporary file and

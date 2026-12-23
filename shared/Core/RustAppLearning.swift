@@ -13,7 +13,11 @@ public final class RustAppLearning {
 
     deinit { si_app_learning_close(handle) }
 
-    public func observe(paragraphs: [String]) -> Bool? {
+    public func forget(source: String) {
+        si_app_learning_forget_source(handle, source)
+    }
+
+    public func observe(source: String, paragraphs: [String]) -> Bool? {
         guard paragraphs.reduce(0, { $0 + $1.utf8.count }) <= Self.maximumSnapshotBytes else { return false }
         var bytes: [UInt8] = []
         let ends = paragraphs.map { paragraph in
@@ -22,7 +26,7 @@ public final class RustAppLearning {
         }
         let result = bytes.withUnsafeBufferPointer { text in
             ends.withUnsafeBufferPointer { ends in
-                si_app_learning_observe(handle, text.baseAddress, text.count, ends.baseAddress, ends.count)
+                si_app_learning_observe(handle, source, text.baseAddress, text.count, ends.baseAddress, ends.count)
             }
         }
         return result < 0 ? nil : result == 1

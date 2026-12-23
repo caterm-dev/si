@@ -9,22 +9,17 @@ pub(crate) struct Block {
     pub(crate) width: u8,
 }
 
+#[derive(Default)]
 pub(crate) struct Counts {
     pub(crate) len: usize,
     pub(crate) blocks: Vec<Block>,
-    pub(crate) bytes: Vec<u8>,
+    pub(crate) bytes: si_runtime::Array<u8>,
 }
 
 impl Counts {
-    pub(crate) const EMPTY: Self = Self {
-        len: 0,
-        blocks: Vec::new(),
-        bytes: Vec::new(),
-    };
-
     pub(crate) fn from_values(values: &[u64]) -> Self {
         if values.is_empty() {
-            return Self::EMPTY;
+            return Self::default();
         }
         let mut bytes = Vec::new();
         let mut blocks = Vec::with_capacity(values.len().div_ceil(BLOCK_ROWS));
@@ -46,7 +41,7 @@ impl Counts {
         Self {
             len: values.len(),
             blocks,
-            bytes,
+            bytes: bytes.into(),
         }
     }
 

@@ -233,7 +233,7 @@
 
 "Enable App Learning" = "Enable App Learning";
 
-"Every 30 seconds, SI checks for mouse movement, scrolling or keyboard activity within the last 30 seconds and samples eligible foreground app text through Accessibility if there was activity. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. While enabled, SI uses the current app’s saved words and word grams for conversion and ranking." = "Every 30 seconds, SI checks for mouse movement, scrolling or keyboard activity within the last 30 seconds and samples eligible foreground app text through Accessibility if there was activity. SI saves a separate local vocabulary and word-gram model for each app. Button text is excluded. While enabled, SI uses the current app’s saved words and word grams for conversion and ranking.";
+"Every 30 seconds, SI checks for recent activity and uses Accessibility to sample eligible foreground text, excluding buttons. All enabled apps share one local vocabulary and word-gram model for conversion and ranking." = "Every 30 seconds, SI checks for recent activity and uses Accessibility to sample eligible foreground text, excluding buttons. All enabled apps share one local vocabulary and word-gram model for conversion and ranking.";
 
 "Allow SI in macOS Accessibility settings, then refresh permission status here. No app text is read until permission is granted." = "Allow SI in macOS Accessibility settings, then refresh permission status here. No app text is read until permission is granted.";
 
@@ -254,11 +254,10 @@
 "Saved App Data" = "Saved App Data";
 "Unavailable Application" = "Unavailable Application";
 
-"Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and use of saved models, keeping the files." = "Only derived vocabulary, word grams and app metadata are saved. Raw AX snapshots and source paragraphs are not saved. Data stays on this Mac until you delete it; turning off App Learning stops sampling and use of saved models, keeping the files.";
+"All apps share a total storage limit of 64 MiB. Only derived words, word grams and metadata are saved on this Mac. Turning off App Learning keeps the data." = "All apps share a total storage limit of 64 MiB. Only derived words, word grams and metadata are saved on this Mac. Turning off App Learning keeps the data.";
 
 "%ld words · %ld word grams" = "%ld words · %ld word grams";
 
-"Delete App Learning for %@" = "Delete App Learning for %@";
 
 "Clear All App Learning Data…" = "Clear All App Learning Data…";
 
@@ -266,12 +265,10 @@
 
 "This deletes app vocabulary, word grams and metadata. Other personal data is kept." = "This deletes app vocabulary, word grams and metadata. Other personal data is kept.";
 
-"Delete this app’s learning data?" = "Delete this app’s learning data?";
 
 /* App Learning data browser */
-"App Learning Data — %@" = "App Learning Data — %@";
+"Shared App Learning Data" = "Shared App Learning Data";
 "View Data…" = "View Data…";
-"View App Learning data for %@" = "View App Learning data for %@";
 "Last Updated" = "Last Updated";
 "Data Type" = "Data Type";
 "Vocabulary (.silex)" = "Vocabulary (.silex)";
@@ -328,7 +325,7 @@
 /* App Learning application management */
 "Manage Applications" = "Manage Applications";
 "Manage Applications…" = "Manage Applications…";
-"When App Learning is enabled, all apps are on by default. Turn off individual apps to stop sampling and use of their saved models. Saved data is kept." = "When App Learning is enabled, all apps are on by default. Turn off individual apps to stop sampling and use of their saved models. Saved data is kept.";
+"All apps are enabled by default. Turning off an app stops sampling and use of the shared model in that app. Previously learned words remain available in other enabled apps." = "All apps are enabled by default. Turning off an app stops sampling and use of the shared model in that app. Previously learned words remain available in other enabled apps.";
 "App Learning for %@, %@" = "App Learning for %@, %@";
 
 /* Shared application manager */

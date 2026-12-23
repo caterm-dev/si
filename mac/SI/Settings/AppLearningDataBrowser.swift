@@ -21,7 +21,6 @@ final class AppLearningDataBrowser {
         let entry: AppLearningDataEntry
     }
 
-    let bundle: String
     let settings: AppLearningSettings
     var kind: AppLearningDataKind = .words
     var search = ""
@@ -43,8 +42,7 @@ final class AppLearningDataBrowser {
     @ObservationIgnored private var request = UUID()
     @ObservationIgnored private var closed = false
 
-    init(bundle: String, settings: AppLearningSettings) {
-        self.bundle = bundle
+    init(settings: AppLearningSettings) {
         self.settings = settings
     }
 
@@ -80,7 +78,7 @@ final class AppLearningDataBrowser {
         do {
             let id: UUID
             if refresh || snapshot == nil || loadedDataRevision != dataRevision {
-                id = try await settings.store.openData(bundle: bundle)
+                id = try await settings.store.openData()
                 opened = id
             } else { id = snapshot! }
             let page = try await settings.store.dataPage(id, kind: query.kind, search: query.search,

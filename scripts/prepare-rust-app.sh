@@ -56,13 +56,19 @@ if [[ "$fixtures" == true ]]; then
         install -m 644 "$work/main.silex" "$resource_dir/main.silex"
         printf '%s\n' "$signature" > "$library_dir/lexicon-inputs"
     fi
-    rm -f "$resource_dir/words.sigram"
+    rm -f "$resource_dir/words.sigram" "$resource_dir/base.siindex"
 else
     work="$(mktemp -d "$resource_dir/.snapshots.XXXXXX")"
     trap 'rm -rf "$work"' EXIT
     install -m 644 "$lexicon" "$work/main.silex"
     install -m 644 "$grams" "$work/words.sigram"
-    "$cli" check-resources "$work/main.silex" "$work/words.sigram"
+    if [[ "${PLATFORM_NAME:-macosx}" == macosx ]]; then
+        "$cli" prepare-runtime "$work/main.silex" "$work/words.sigram" "$work/base.siindex"
+        mv -f "$work/base.siindex" "$resource_dir/base.siindex"
+    else
+        "$cli" check-resources "$work/main.silex" "$work/words.sigram"
+        rm -f "$resource_dir/base.siindex"
+    fi
     mv -f "$work/main.silex" "$resource_dir/main.silex"
     mv -f "$work/words.sigram" "$resource_dir/words.sigram"
     rm -f "$library_dir/lexicon-inputs"

@@ -1,13 +1,10 @@
 import Foundation
-import CryptoKit
 #if SWIFT_PACKAGE
 import SICore
 #endif
 
 public actor AppLearningStore {
-    public struct Profile: Identifiable, Sendable, Equatable {
-        public let id: String
-        public let bundle: String
+    public struct Profile: Sendable, Equatable {
         public let updated: Date
         public let words: Int
         public let grams: Int
@@ -15,12 +12,14 @@ public actor AppLearningStore {
 
     public enum Failure: Error { case storage, staleSnapshot }
     private struct OpenSnapshot {
-        let bundle: String
         let epoch: UInt64
         let reader: RustAppLearningData
     }
     private let root: URL
-    private var sessions: [String: RustAppLearning] = [:]
+    private let identity = "shared"
+    private var directory: URL { root.appending(path: identity, directoryHint: .isDirectory) }
+    private var session: RustAppLearning?
+    private var prepared = false
     private var snapshots: [UUID: OpenSnapshot] = [:]
     private var epoch: UInt64 = 0
 
@@ -28,18 +27,16 @@ public actor AppLearningStore {
 
     public func generation() -> UInt64 { epoch }
 
-    public func conversionModel(bundle: String, userModel: SentenceLearningModel?) throws -> SentenceLearningModel? {
-        let directory = directory(for: bundle)
-        guard FileManager.default.fileExists(atPath: directory.path) else { return nil }
-        try validateRoot()
-        return try SentenceLearningModel.loadApp(at: directory, bundle: bundle, userModel: userModel)
+    public func conversionModel(userModel: SentenceLearningModel?) throws -> SentenceLearningModel? {
+        guard try prepare(), hasModel else { return nil }
+        return try SentenceLearningModel.loadApp(at: directory, bundle: identity, userModel: userModel)
     }
 
-    public func openData(bundle: String) throws -> UUID {
-        try validateRoot()
-        guard let reader = RustAppLearningData(directory: directory(for: bundle), bundle: bundle) else { throw Failure.storage }
+    public func openData() throws -> UUID {
+        guard try prepare(), hasModel else { throw Failure.storage }
+        guard let reader = RustAppLearningData(directory: directory, bundle: identity) else { throw Failure.storage }
         let id = UUID()
-        snapshots[id] = OpenSnapshot(bundle: bundle, epoch: epoch, reader: reader)
+        snapshots[id] = OpenSnapshot(epoch: epoch, reader: reader)
         return id
     }
 
@@ -57,7 +54,7 @@ public actor AppLearningStore {
         epoch &+= 1
         snapshots.removeAll()
         do {
-            try opened.reader.delete(kind: kind, id: id, session: sessions[opened.bundle])
+            try opened.reader.delete(kind: kind, id: id, session: session)
         } catch RustAppLearningData.Failure.stale {
             throw Failure.staleSnapshot
         } catch { throw Failure.storage }
@@ -66,67 +63,64 @@ public actor AppLearningStore {
     public func observe(bundle: String, paragraphs: [String], expectedGeneration: UInt64? = nil) throws -> Bool {
         guard expectedGeneration == nil || expectedGeneration == epoch else { throw Failure.storage }
         guard paragraphs.reduce(0, { $0 + $1.utf8.count }) <= RustAppLearning.maximumSnapshotBytes else { return false }
-        if sessions[bundle] == nil {
+        guard !bundle.isEmpty, !bundle.utf8.contains(0) else { throw Failure.storage }
+        if session == nil {
             if paragraphs.isEmpty { return false }
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try validateRoot()
-            guard let session = RustAppLearning(directory: directory(for: bundle), bundle: bundle) else { throw Failure.storage }
-            sessions[bundle] = session
+            guard try prepare(), let writer = RustAppLearning(directory: directory, bundle: identity) else { throw Failure.storage }
+            session = writer
         }
-        guard let changed = sessions[bundle]?.observe(paragraphs: paragraphs) else { throw Failure.storage }
+        guard let changed = session?.observe(source: bundle, paragraphs: paragraphs) else { throw Failure.storage }
         return changed
     }
 
-    public func profiles() throws -> [Profile] {
-        guard FileManager.default.fileExists(atPath: root.path) else { return [] }
-        try validateRoot()
-        return try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).compactMap { directory in
-            var metadataURL = directory.appending(path: "meta-v1.txt")
-            if !FileManager.default.fileExists(atPath: metadataURL.path) {
-                // Read legacy metadata without modifying data while learning is disabled.
-                let pointer = directory.appending(path: "current")
-                guard FileManager.default.fileExists(atPath: pointer.path) else { return nil }
-                let slot = try String(contentsOf: pointer, encoding: .utf8)
-                guard ["snapshot-a\n", "snapshot-b\n"].contains(slot) else { throw Failure.storage }
-                metadataURL = directory.appending(path: slot.trimmingCharacters(in: .newlines)).appending(path: "meta-v1.txt")
-            }
-            let metadata = try String(contentsOf: metadataURL, encoding: .utf8).components(separatedBy: "\n")
-            guard metadata.count >= 7, metadata[0] == "SI-APP-LEARNING-1",
-                  let timestamp = TimeInterval(metadata[2]), let words = Int(metadata[4]), let grams = Int(metadata[5]),
-                  directory.lastPathComponent == key(metadata[1]) else { throw Failure.storage }
-            return Profile(id: directory.lastPathComponent, bundle: metadata[1], updated: Date(timeIntervalSince1970: timestamp),
-                           words: words, grams: grams)
-        }.sorted { $0.bundle < $1.bundle }
+    public func profile() throws -> Profile? {
+        guard try prepare(), hasModel else { return nil }
+        let url = directory.appending(path: "meta-v1.txt")
+        let metadata = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
+        guard metadata.count >= 7, metadata[0] == "SI-APP-LEARNING-1", metadata[1] == identity,
+              let timestamp = TimeInterval(metadata[2]), let words = Int(metadata[4]),
+              let grams = Int(metadata[5]) else { throw Failure.storage }
+        return Profile(updated: Date(timeIntervalSince1970: timestamp), words: words, grams: grams)
     }
 
-    public func resetSessions() { epoch &+= 1; sessions.removeAll(); snapshots.removeAll() }
+    public func resetSessions() { epoch &+= 1; session = nil; snapshots.removeAll() }
 
-    /// Release excluded apps' transient source snapshots without disturbing other apps' deduplication.
     public func resetSessions(in applications: Set<String>) {
-        for application in applications { sessions[application] = nil }
+        for application in applications { session?.forget(source: application) }
     }
 
-    public func clear(bundle: String? = nil) throws {
-        epoch &+= 1
-        snapshots.removeAll()
-        if let bundle {
-            sessions[bundle] = nil
-            let path = directory(for: bundle)
-            if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
-        } else {
-            sessions.removeAll()
-            if FileManager.default.fileExists(atPath: root.path) { try FileManager.default.removeItem(at: root) }
+    public func clear() throws {
+        resetSessions()
+        prepared = false
+        if FileManager.default.fileExists(atPath: root.path) { try FileManager.default.removeItem(at: root) }
+    }
+
+    private var hasModel: Bool {
+        FileManager.default.fileExists(atPath: directory.appending(path: "meta-v1.txt").path)
+    }
+
+    private func prepare() throws -> Bool {
+        guard FileManager.default.fileExists(atPath: root.path) else { return false }
+        try validateRoot()
+        if !prepared {
+            // The former per-app directories used lowercase SHA-256 names.
+            // Discard them without loading or combining their private contents.
+            let files = FileManager.default
+            for url in try files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
+                let name = url.lastPathComponent.utf8
+                guard name.count == 64, name.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+                      try files.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType == .typeDirectory else { continue }
+                try files.removeItem(at: url)
+            }
+            // Recover an interrupted first write even if metadata was not renamed yet.
+            if files.fileExists(atPath: directory.appending(path: ".publishing").path) {
+                guard RustAppLearningData(directory: directory, bundle: identity) != nil else { throw Failure.storage }
+            }
+            prepared = true
         }
+        return true
     }
-
-    private func key(_ bundle: String) -> String {
-        SHA256.hash(data: Data(bundle.utf8)).map {
-            let value = String($0, radix: 16)
-            return value.count == 1 ? "0" + value : value
-        }.joined()
-    }
-
-    private func directory(for bundle: String) -> URL { root.appending(path: key(bundle), directoryHint: .isDirectory) }
 
     private func validateRoot() throws {
         let attributes = try FileManager.default.attributesOfItem(atPath: root.path)

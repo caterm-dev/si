@@ -7,5 +7,6 @@ members = [
     "crates/si-lexicon",
     "crates/si-macos-bridge",
     "crates/si-neural",
+    "crates/si-runtime",
 ]
 resolver = "3"

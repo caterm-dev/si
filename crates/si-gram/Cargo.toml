@@ -8,3 +8,4 @@ publish = false
 
 [dependencies]
 si-lexicon = { path = "../si-lexicon" }
+si-runtime = { path = "../si-runtime" }

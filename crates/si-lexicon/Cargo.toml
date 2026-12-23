@@ -5,3 +5,6 @@ edition = "2024"
 license = "GPL-3.0-only"
 description = "Compact, language-independent lexicon for SI"
 publish = false
+
+[dependencies]
+si-runtime = { path = "../si-runtime" }

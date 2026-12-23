@@ -95,17 +95,15 @@ impl AppDataSnapshot {
         })
     }
 
-    /// Requires an existing saved profile. Reading does not open a learning session, prune the
-    /// model, or migrate legacy slots. Armed publications are recovered under the existing lock.
+    /// Requires a saved profile. Recover armed publications under the existing lock.
     pub fn open(directory: PathBuf, bundle: String) -> io::Result<Self> {
         if !fs::symlink_metadata(&directory)?.is_dir() {
             return Err(invalid("app data requires an existing directory"));
         }
         let _lock = lock_destination(&directory.join("model"), false)?;
         recover(&directory, &bundle)?;
-        let active = active_directory(&directory)?;
-        let model = read_state(&active, &bundle)?;
-        let metadata = fs::read_to_string(active.join(FILES[2]))?;
+        let model = read_state(&directory, &bundle)?;
+        let metadata = fs::read_to_string(directory.join(FILES[2]))?;
         let updated = metadata
             .lines()
             .nth(2)
@@ -113,7 +111,7 @@ impl AppDataSnapshot {
             .parse()
             .map_err(io::Error::other)?;
         Ok(Self {
-            revision: revision_at(&active, &bundle)?,
+            revision: revision_at(&directory, &bundle)?,
             updated,
             directory,
             bundle,
@@ -260,11 +258,10 @@ impl AppDataSnapshot {
         }
         let _lock = lock_destination(&self.directory.join("model"), false)?;
         recover(&self.directory, &self.bundle)?;
-        let active = active_directory(&self.directory)?;
-        if revision_at(&active, &self.bundle)? != self.revision {
+        if revision_at(&self.directory, &self.bundle)? != self.revision {
             return Err(stale());
         }
-        let mut current = Self::read_locked(&active, self)?;
+        let mut current = Self::read_locked(&self.directory, self)?;
         if current.entry(kind, id).as_ref() != Some(&expected) {
             return Err(stale());
         }
@@ -323,24 +320,16 @@ impl AppDataSnapshot {
         } else {
             current.model.grams.bind_lexicon(&current.model.lexicon)?;
         }
-        // A management action must not prune unrelated statistics under a newly lowered limit.
-        let max_model_bytes = file_bytes(&active)?.saturating_add(4096);
-        migrate_legacy(&self.directory, &self.bundle)?;
+        // Management writes use the same total budget as observations.
         let mut detached = AppLearningSession {
             directory: self.directory.clone(),
             bundle: self.bundle.clone(),
-            previous: Vec::new(),
+            previous: BTreeMap::new(),
             revision: self.revision,
             config: AppLearningConfig::default(),
         };
         let session = session.unwrap_or(&mut detached);
-        let config = session.config;
-        session.config.max_model_bytes = max_model_bytes;
-        let previous = session.previous.clone();
-        let paragraphs: Vec<_> = previous.iter().map(String::as_str).collect();
-        let result = session.publish(&mut current.model, &paragraphs);
-        session.config = config;
-        result
+        session.publish(&mut current.model, None)
     }
 
     fn read_locked(active: &Path, original: &Self) -> io::Result<Self> {
@@ -353,17 +342,6 @@ impl AppDataSnapshot {
             query: None,
         })
     }
-}
-
-fn active_directory(directory: &Path) -> io::Result<PathBuf> {
-    if directory.join(FILES[2]).exists() {
-        return Ok(directory.to_owned());
-    }
-    let slot = fs::read_to_string(directory.join("current"))?;
-    if !["snapshot-a\n", "snapshot-b\n"].contains(&slot.as_str()) {
-        return Err(invalid("invalid legacy app pointer"));
-    }
-    Ok(directory.join(slot.trim()))
 }
 
 fn stale() -> io::Error {
@@ -419,7 +397,9 @@ mod tests {
             builder.add(&ids[..5], 3).unwrap();
             model.grams = builder.finish().unwrap();
             model.grams.bind_lexicon(&model.lexicon).unwrap();
-            session.publish(&mut model, &["alpha beta gamma"]).unwrap();
+            session
+                .publish(&mut model, Some(("", &["alpha beta gamma"])))
+                .unwrap();
             session
         }
         fn snapshot(&self) -> AppDataSnapshot {
@@ -501,7 +481,7 @@ mod tests {
         data.delete(DataKind::Words, 0, Some(&mut session)).unwrap();
         let mut after = fixture.snapshot();
         assert_eq!((after.words(), after.grams(), after.revision), (6, 1, 2));
-        assert_eq!(session.previous, ["alpha beta gamma"]);
+        assert_eq!(session.previous[""], ["alpha beta gamma"]);
         assert_eq!(session.revision, 2);
         assert!(!after.model.grams.uses_surface_tokens());
         after
@@ -593,23 +573,10 @@ mod tests {
     }
 
     #[test]
-    fn missing_profiles_are_not_created_and_legacy_browsing_does_not_migrate() {
+    fn missing_profiles_are_not_created() {
         let fixture = Fixture::new();
         assert!(AppDataSnapshot::open(fixture.0.clone(), BUNDLE.into()).is_err());
         assert!(!fixture.0.exists());
-        fixture.seed();
-        let legacy = fixture.0.join("snapshot-a");
-        private_directory(&legacy).unwrap();
-        for name in FILES {
-            fs::rename(fixture.0.join(name), legacy.join(name)).unwrap();
-        }
-        fs::write(fixture.0.join("current"), "snapshot-a\n").unwrap();
-        assert_eq!(fixture.snapshot().words(), 7);
-        assert!(fixture.0.join("current").exists());
-        assert!(!fixture.0.join(FILES[2]).exists());
-        fixture.snapshot().delete(DataKind::Words, 0, None).unwrap();
-        assert!(!fixture.0.join("current").exists());
-        assert_eq!(fixture.snapshot().words(), 6);
     }
 
     #[test]

@@ -1,0 +1,10 @@
+[package]
+name = "si-runtime"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Read-only array storage for SI's bundled indexes"
+publish = false
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

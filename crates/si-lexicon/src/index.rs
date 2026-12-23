@@ -1,3 +1,4 @@
+use si_runtime::Array;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::ops::Bound::{Included, Unbounded};
@@ -9,11 +10,15 @@ type KeyPostings<'a> = (Key<'a>, &'a [u32]);
 
 #[derive(Default)]
 pub(crate) struct KeyIndex {
-    pub(crate) keys: Vec<u8>,
-    pub(crate) records: Vec<KeyRecord>,
-    pub(crate) postings: Vec<u32>,
+    pub(crate) keys: Array<u8>,
+    pub(crate) records: Array<KeyRecord>,
+    pub(crate) postings: Array<u32>,
 }
 
+// SAFETY: IndexId is a transparent u32. All three fields are u32s.
+unsafe impl si_runtime::Element for KeyRecord {}
+#[repr(C)]
+#[derive(Clone, Copy)]
 pub(crate) struct KeyRecord {
     pub(crate) index: IndexId,
     pub(crate) key_end: u32,
@@ -76,9 +81,9 @@ impl KeyIndex {
         section_end(self.records.len(), 1)?;
         let key_end = section_end(self.keys.len(), key.len())?;
         let postings_end = section_end(self.postings.len(), words.len())?;
-        self.keys.extend_from_slice(key);
-        self.postings.extend(words);
-        self.records.push(KeyRecord {
+        self.keys.make_mut().extend_from_slice(key);
+        self.postings.make_mut().extend(words);
+        self.records.make_mut().push(KeyRecord {
             index,
             key_end,
             postings_end,

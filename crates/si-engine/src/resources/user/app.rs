@@ -24,7 +24,7 @@ const FILES: [&str; 3] = ["app.silex", "app.sigram", "meta-v1.txt"];
 pub struct AppLearningSession {
     directory: PathBuf,
     bundle: String,
-    previous: Vec<String>,
+    previous: BTreeMap<String, Vec<String>>,
     revision: u64,
     config: AppLearningConfig,
 }
@@ -50,11 +50,8 @@ impl AppLearningSession {
         private_directory(&directory)?;
         let _lock = lock_destination(&directory.join("model"), false)?;
         recover(&directory, &bundle)?;
-        migrate_legacy(&directory, &bundle)?;
         let mut model = if directory.join(FILES[2]).exists() {
-            let model = read_state(&directory, &bundle)?;
-            clean_legacy(&directory)?;
-            Some(model)
+            Some(read_state(&directory, &bundle)?)
         } else {
             if FILES[..2].iter().any(|name| directory.join(name).exists()) {
                 return Err(invalid("incomplete app model"));
@@ -69,7 +66,7 @@ impl AppLearningSession {
         let mut session = Self {
             directory,
             bundle,
-            previous: Vec::new(),
+            previous: BTreeMap::new(),
             revision,
             config,
         };
@@ -78,7 +75,7 @@ impl AppLearningSession {
         if let Some(model) = model.as_mut() {
             let filtered = filter::retain_chinese(model)?;
             if filtered || file_bytes(&session.directory)? > config.max_model_bytes {
-                session.publish(model, &[])?;
+                session.publish(model, None)?;
             }
         }
         Ok(session)
@@ -91,7 +88,7 @@ impl AppLearningSession {
     /// Compare exact paragraph occurrences with the previous snapshot, irrespective of order.
     /// Repetitions in one snapshot are preserved; returning to older unseen-in-last text counts again.
     pub fn observe(&mut self, base: &Lexicon, text: &[&str]) -> io::Result<bool> {
-        self.observe_indexed(base, None, text)
+        self.observe_indexed("", base, None, text)
     }
 
     /// Reuse the resident base-only written-text index; ingestion builds only
@@ -101,14 +98,40 @@ impl AppLearningSession {
         base_index: &Segmenter<'_>,
         text: &[&str],
     ) -> io::Result<bool> {
-        let base = base_index
+        self.observe_source("", base_index, text)
+    }
+
+    /// Share the persisted revision while comparing only snapshots from this source.
+    pub fn observe_source(
+        &mut self,
+        source: &str,
+        index: &Segmenter<'_>,
+        text: &[&str],
+    ) -> io::Result<bool> {
+        let base = index
             .base_lexicon()
             .ok_or_else(|| invalid("expected a base-only text index"))?;
-        self.observe_indexed(base, Some(base_index), text)
+        self.observe_indexed(source, base, Some(index), text)
+    }
+
+    pub fn forget_source(&mut self, source: &str) {
+        self.previous.remove(source);
+    }
+
+    fn remember(&mut self, source: &str, text: &[&str]) {
+        if text.is_empty() {
+            self.forget_source(source);
+        } else {
+            self.previous.insert(
+                source.to_owned(),
+                text.iter().map(|p| (*p).to_owned()).collect(),
+            );
+        }
     }
 
     fn observe_indexed(
         &mut self,
+        source: &str,
         base: &Lexicon,
         base_index: Option<&Segmenter<'_>>,
         text: &[&str],
@@ -134,7 +157,7 @@ impl AppLearningSession {
             return Err(invalid("app model changed externally"));
         }
         let mut remaining = BTreeMap::<&str, usize>::new();
-        for paragraph in &self.previous {
+        for paragraph in self.previous.get(source).into_iter().flatten() {
             *remaining.entry(paragraph).or_default() += 1;
         }
         let mut added = Vec::new();
@@ -145,7 +168,7 @@ impl AppLearningSession {
             }
         }
         if added.is_empty() {
-            self.previous = text.iter().map(|p| (*p).to_owned()).collect();
+            self.remember(source, text);
             return Ok(false);
         }
         let mut model = if self.revision == 0 {
@@ -160,11 +183,15 @@ impl AppLearningSession {
             added.into_iter().map(Ok),
             self.config.max_order,
         )?;
-        self.publish(&mut model, text)?;
+        self.publish(&mut model, Some((source, text)))?;
         Ok(true)
     }
 
-    fn publish(&mut self, model: &mut snapshot::State, text: &[&str]) -> io::Result<()> {
+    fn publish(
+        &mut self,
+        model: &mut snapshot::State,
+        observation: Option<(&str, &[&str])>,
+    ) -> io::Result<()> {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?
@@ -177,7 +204,7 @@ impl AppLearningSession {
             format!(
                 "SI-APP-LEARNING-1\n{}\n{now}\n{revision}\n{words}\n{grams}\n{}\n",
                 self.bundle,
-                text.len()
+                observation.map_or(0, |(_, text)| text.len())
             )
         };
         let minimum_pair = empty_state();
@@ -219,12 +246,13 @@ impl AppLearningSession {
         // The marker commits a roll-forward transaction. Temporary files are removed on success.
         // Advance memory as soon as the marker exists: a failed rename must not double-count on retry.
         let marker = snapshot::private_file(&self.directory.join(".publishing"))?;
-        self.previous = text.iter().map(|p| (*p).to_owned()).collect();
+        if let Some((source, text)) = observation {
+            self.remember(source, text);
+        }
         self.revision = revision;
         marker.sync_all()?;
         sync(&self.directory)?;
-        recover(&self.directory, &self.bundle)?;
-        clean_legacy(&self.directory)
+        recover(&self.directory, &self.bundle)
     }
 }
 
@@ -327,46 +355,6 @@ fn recover(directory: &Path, bundle: &str) -> io::Result<()> {
     fs::remove_file(marker)?;
     sync(directory)?;
     remove_directory(&staged)?;
-    sync(directory)
-}
-
-fn migrate_legacy(directory: &Path, bundle: &str) -> io::Result<()> {
-    let pointer = directory.join("current");
-    if !pointer.exists() {
-        return Ok(());
-    }
-    if directory.join(FILES[2]).exists() {
-        read_state(directory, bundle)?;
-        return clean_legacy(directory);
-    }
-    let slot = fs::read_to_string(&pointer)?;
-    if !["snapshot-a\n", "snapshot-b\n"].contains(&slot.as_str()) {
-        return Err(invalid("invalid legacy app pointer"));
-    }
-    let source = directory.join(slot.trim());
-    read_state(&source, bundle)?;
-    let staged = directory.join(".pending");
-    private_directory(&staged)?;
-    for name in FILES {
-        fs::copy(source.join(name), staged.join(name))?;
-    }
-    sync_files(&staged, u64::MAX)?;
-    snapshot::private_file(&directory.join(".publishing"))?.sync_all()?;
-    sync(directory)?;
-    recover(directory, bundle)?;
-    clean_legacy(directory)
-}
-
-fn clean_legacy(directory: &Path) -> io::Result<()> {
-    for name in ["current", "current.next"] {
-        let path = directory.join(name);
-        if path.exists() {
-            fs::remove_file(path)?;
-        }
-    }
-    for name in ["snapshot-a", "snapshot-b"] {
-        remove_directory(&directory.join(name))?;
-    }
     sync(directory)
 }
 
@@ -588,7 +576,7 @@ mod tests {
         grams.add(&[english, ids[0]], 8).unwrap();
         state.grams = grams.finish().unwrap();
         state.grams.bind_lexicon(&state.lexicon).unwrap();
-        session.publish(&mut state, &[]).unwrap();
+        session.publish(&mut state, None).unwrap();
         drop(session);
         let before: Vec<_> = FILES
             .iter()
@@ -640,7 +628,7 @@ mod tests {
         session.observe(&base, &["甲 乙", "丙 丁"]).unwrap();
         assert_eq!(count(&fixture.model(), "甲"), 3);
         assert_eq!(count(&fixture.model(), "丙"), 1);
-        assert_eq!(session.previous, ["甲 乙", "丙 丁"]);
+        assert_eq!(session.previous[""], ["甲 乙", "丙 丁"]);
     }
 
     #[test]
@@ -777,27 +765,6 @@ mod tests {
     }
 
     #[test]
-    fn legacy_slots_are_flattened_without_losing_the_active_pair() {
-        let fixture = Fixture::new();
-        let base = base();
-        fixture.session().observe(&base, &["甲 乙"]).unwrap();
-        let legacy = fixture.0.join("snapshot-a");
-        private_directory(&legacy).unwrap();
-        private_directory(&fixture.0.join("snapshot-b")).unwrap();
-        for name in FILES {
-            fs::rename(fixture.0.join(name), legacy.join(name)).unwrap();
-        }
-        writeln!(
-            snapshot::private_file(&fixture.0.join("current")).unwrap(),
-            "snapshot-a"
-        )
-        .unwrap();
-        fixture.session();
-        assert_eq!(count(&fixture.model(), "甲"), 1);
-        assert_eq!(fixture.entries().len(), 4);
-    }
-
-    #[test]
     fn retry_after_an_interrupted_publication_does_not_count_the_batch_twice() {
         let fixture = Fixture::new();
         let base = base();
@@ -808,7 +775,11 @@ mod tests {
         // Block the second rename after the transaction has been armed and its first file moved.
         fs::remove_file(fixture.0.join(FILES[1])).unwrap();
         private_directory(&fixture.0.join(FILES[1])).unwrap();
-        assert!(session.publish(&mut state, &["甲 乙", "丙 丁"]).is_err());
+        assert!(
+            session
+                .publish(&mut state, Some(("", &["甲 乙", "丙 丁"])))
+                .is_err()
+        );
         fs::remove_dir(fixture.0.join(FILES[1])).unwrap();
         assert!(!session.observe(&base, &["甲 乙", "丙 丁"]).unwrap());
         assert_eq!(count(&fixture.model(), "甲"), 1);
@@ -850,7 +821,10 @@ mod tests {
         assert!(session.observe(&base, &[&exact]).unwrap());
         let before = fs::read(fixture.0.join(FILES[2])).unwrap();
         assert!(!session.observe(&base, &[&(exact.clone() + "é")]).unwrap());
-        assert_eq!(session.previous.as_slice(), std::slice::from_ref(&exact));
+        assert_eq!(
+            session.previous[""].as_slice(),
+            std::slice::from_ref(&exact)
+        );
         assert!(!session.observe(&base, &[&exact]).unwrap());
         assert_eq!(fs::read(fixture.0.join(FILES[2])).unwrap(), before);
         assert_eq!(count(&fixture.model(), "甲"), 1);
@@ -919,9 +893,33 @@ mod tests {
             AppLearningSession::open_with_config(fixture.0.clone(), BUNDLE.into(), config).unwrap();
         assert!(session.observe(&base(), &["甲 乙"]).unwrap());
         assert!(!session.observe(&base(), &["甲 乙é"]).unwrap());
-        assert_eq!(session.previous, ["甲 乙"]);
+        assert_eq!(session.previous[""], ["甲 乙"]);
         assert!(!session.observe(&base(), &["甲 乙"]).unwrap());
         assert_eq!(count(&fixture.model(), "甲"), 1);
+    }
+
+    #[test]
+    fn shared_budget_applies_across_sources_without_resetting_their_comparisons() {
+        let fixture = Fixture::new();
+        let mut writer = fixture.session();
+        let base = base();
+        let index = Segmenter::new(&base);
+        assert!(writer.observe_source("first", &index, &["甲 乙"]).unwrap());
+        let budget = file_bytes(&fixture.0).unwrap();
+        writer.config.max_model_bytes = budget;
+        assert!(
+            writer
+                .observe_source("second", &index, &["丙 丁 戊"])
+                .unwrap()
+        );
+        assert!(file_bytes(&fixture.0).unwrap() <= budget);
+        assert!(fixture.model().lexicon.len() < 5);
+        assert!(!writer.observe_source("first", &index, &["甲 乙"]).unwrap());
+        assert!(
+            !writer
+                .observe_source("second", &index, &["丙 丁 戊"])
+                .unwrap()
+        );
     }
 
     #[test]
@@ -939,7 +937,7 @@ mod tests {
         let mut session =
             AppLearningSession::open_with_config(fixture.0.clone(), BUNDLE.into(), config).unwrap();
         assert!(session.observe(&base(), &["丙 丁 戊"]).unwrap());
-        assert_eq!(session.previous, ["丙 丁 戊"]);
+        assert_eq!(session.previous[""], ["丙 丁 戊"]);
         assert_eq!(session.revision, 2);
         assert!(file_bytes(&fixture.0).unwrap() <= config.max_model_bytes);
         let state = fixture.model();
@@ -999,7 +997,7 @@ mod tests {
             .collect();
         session.config.max_model_bytes = 1;
         assert!(session.observe(&base(), &["丙 丁"]).is_err());
-        assert_eq!(session.previous, ["甲 乙"]);
+        assert_eq!(session.previous[""], ["甲 乙"]);
         assert_eq!(session.revision, 1);
         assert!(
             AppLearningSession::open_with_config(fixture.0.clone(), BUNDLE.into(), session.config)
@@ -1021,7 +1019,11 @@ mod tests {
         ingest::observe(&mut state, &base(), [Ok("丙 丁 戊")], GramOrder::Fourgram).unwrap();
         fs::remove_file(fixture.0.join(FILES[2])).unwrap();
         private_directory(&fixture.0.join(FILES[2])).unwrap();
-        assert!(session.publish(&mut state, &["丙 丁 戊"]).is_err());
+        assert!(
+            session
+                .publish(&mut state, Some(("", &["丙 丁 戊"])))
+                .is_err()
+        );
         fs::remove_dir(fixture.0.join(FILES[2])).unwrap();
         assert!(!session.observe(&base(), &["丙 丁 戊"]).unwrap());
         assert_eq!(session.revision, 2);

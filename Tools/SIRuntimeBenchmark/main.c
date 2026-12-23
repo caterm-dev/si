@@ -1,0 +1,124 @@
+// macOS-only bridge probe. Run from the staged SIEngine directory, in a
+// separate process per trial. All spellings and contexts are synthetic.
+#include "SIRust.h"
+#include <mach/mach.h>
+#include <malloc/malloc.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static const char *queries[] = {
+    "n", "ni", "nih", "niha", "nihao", "nihaos", "nihaoshi", "nihaoshijie",
+    "shijie", "input", "pinyin", "zhongguo", "shurufa", "jintiantianqi", "gōng",
+    "women", "shi", "hello", "shanghaishi", "mingtian", "beijing", "zaijian",
+    "bu", "keyi", "wode", "jintian", "wowant", "zhege", "xiangmu", "dianying",
+    "ta", "keshi", "daxue", "guanyu", "apple", "zhongwen", "wenjian", "xian",
+    "xi'an", "SwiftUI", "nihaoMac", "lv", "lü", "nu:e", "zzzz", "zhongwenshurufa"
+};
+
+static double now_ms(void) {
+    return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e6;
+}
+
+static void memory(const char *phase) {
+    task_vm_info_data_t vm = {0};
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm, &count) != KERN_SUCCESS) {
+        exit(1);
+    }
+    malloc_statistics_t heap = {0};
+    malloc_zone_statistics(NULL, &heap);
+    printf("%s heap=%.2f footprint=%.2f MiB\n", phase,
+           heap.size_in_use / 1048576., vm.phys_footprint / 1048576.);
+}
+
+// Write the complete result without addresses or structure padding for cmp.
+#define EMIT(value) fwrite(&(value), sizeof(value), 1, output)
+static void record(FILE *output, SICandidates *results) {
+    size_t count = si_candidates_count(results);
+    EMIT(count);
+    for (size_t i = 0; i < count; i++) {
+        SICandidateView v;
+        if (!si_candidates_get(results, i, &v)) exit(1);
+        EMIT(v.text_bytes);
+        fwrite(v.text, 1, v.text_bytes, output);
+        EMIT(v.consumed_bytes);
+        EMIT(v.lexical_tokens);
+        EMIT(v.score_bits);
+        EMIT(v.context_adjustment);
+        EMIT(v.language);
+        EMIT(v.completion);
+        EMIT(v.word_end_count);
+        if (v.word_end_count) fwrite(v.word_ends, sizeof(size_t), v.word_end_count, output);
+        EMIT(v.source_boundary_count);
+        if (v.source_boundary_count) fwrite(v.source_boundaries, sizeof(size_t), v.source_boundary_count, output);
+        EMIT(v.confirmation_boundary_count);
+        for (size_t j = 0; j < v.confirmation_boundary_count; j++) {
+            EMIT(v.confirmation_boundaries[j].source_bytes);
+            EMIT(v.confirmation_boundaries[j].output_bytes);
+        }
+        EMIT(v.personal);
+        EMIT(v.preferred);
+        EMIT(v.verbatim);
+        EMIT(v.token_bonus);
+        EMIT(v.reranking_bonus);
+        SICorrectionView correction;
+        bool corrected = si_candidates_get_correction(results, i, &correction);
+        EMIT(corrected);
+        if (corrected) {
+            EMIT(correction.kind);
+            EMIT(correction.word_start_bytes);
+            EMIT(correction.word_end_bytes);
+        }
+    }
+}
+
+static int compare(const void *a, const void *b) {
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+int main(int argc, char **argv) {
+    if (argc != 3 || (strcmp(argv[1], "owned") && strcmp(argv[1], "mapped"))) {
+        fprintf(stderr, "Usage: probe owned|mapped <new-result-file>\n");
+        return 2;
+    }
+    FILE *output = fopen(argv[2], "wbx");
+    if (!output) return 1;
+    double start = now_ms();
+    SIEngine *engine = !strcmp(argv[1], "mapped") ? si_engine_open_indexed(".")
+                                                 : si_engine_open("main.silex", "words.sigram");
+    if (!engine) return 1;
+    printf("open_ms=%.3f\n", now_ms() - start);
+    memory("open");
+    uint64_t rev = si_engine_select_model(engine, 2);
+    if (!si_engine_load_selected_model(engine, "RerankerLarge", 2, rev)) return 1;
+    memory("model");
+    SIConversionCache *cache = si_conversion_cache_new();
+    enum { per_pass = sizeof(queries) / sizeof(*queries), trials = 20 * per_pass };
+    double times[trials];
+    for (size_t i = 0; i < trials + per_pass; i++) {
+        const char *p = queries[i % per_pass];
+        const char *context = i % 2 ? "今天" : "test";
+        start = now_ms();
+        SIConversionWork *work = si_conversion_work_new(cache);
+        SICandidates *results = si_engine_candidates_with_work(engine, (const uint8_t *)p,
+            strlen(p), (const uint8_t *)context, strlen(context), 3, false,
+            NULL, 0, NULL, 0, NULL, 0, 1, 2, NULL, work);
+        double elapsed = now_ms() - start;
+        if (!results) return 1;
+        if (!i) printf("first_ms=%.3f\n", elapsed);
+        if (i < per_pass) record(output, results);
+        else times[i - per_pass] = elapsed;
+        si_candidates_free(results);
+        si_conversion_work_free(work);
+    }
+    memory("warm");
+    qsort(times, trials, sizeof(double), compare);
+    printf("queries=%d p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f\n",
+           trials, times[trials / 2], times[trials * 95 / 100], times[trials * 99 / 100]);
+    si_conversion_cache_free(cache);
+    si_engine_close(engine);
+    return ferror(output) || fclose(output);
+}

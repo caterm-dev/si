@@ -6166,3 +6166,88 @@ fn next_words_merge_written_suffixes_and_gram_history_without_composition() -> i
     assert!(engine.candidates("", BILINGUAL).is_empty());
     Ok(())
 }
+
+#[cfg(all(unix, target_endian = "little"))]
+#[test]
+fn bundled_index_matches_owned_candidates_and_detects_stale_resources() -> io::Result<()> {
+    let directory = Scratch::new()?;
+    let mut lexicon = Lexicon::new();
+    let ni = add(&mut lexicon, ZH, "ni", "你", 11);
+    let hao = add(&mut lexicon, ZH, "hao", "好", 18);
+    let both = add(&mut lexicon, ZH, "ni'hao", "你好", 21);
+    lexicon.add_key(ZH, b"nh", both).unwrap();
+    add(&mut lexicon, ZH, "hao", "号", 30);
+    add(&mut lexicon, EN, "hello", "hello", 12);
+    let mut grams = GramBuilder::new();
+    for key in [
+        &[ni, hao][..],
+        &[hao, ni],
+        &[ni, hao, ni],
+        &[ni, hao, hao, ni],
+        &[ni, hao, ni, hao, ni],
+    ] {
+        grams.add(key, 1 << (8 * (key.len() - 2))).unwrap();
+    }
+    let original = directory.resources(&mut lexicon, Some(grams))?;
+    let lex = directory.path("base.silex");
+    let gram = directory.path("base.sigram");
+    let index = directory.path("base.siindex");
+    EngineResources::prepare_runtime(&lex, &gram, &index)?;
+    // SAFETY: this private fixture never changes the index while mapped.
+    let open = || unsafe { EngineResources::open_runtime(&lex, &gram, &index) };
+    {
+        let mapped = open()?;
+        assert!(mapped.lexicon().words().eq(original.lexicon().words()));
+        assert!(
+            mapped
+                .lexicon()
+                .lookup_keys()
+                .eq(original.lexicon().lookup_keys())
+        );
+        let a = original.grams().unwrap();
+        let b = mapped.grams().unwrap();
+        assert!(a.bigrams().eq(b.bigrams()));
+        assert!(a.trigrams().eq(b.trigrams()));
+        assert!(a.fourgrams().eq(b.fourgrams()));
+        assert!(a.fivegrams().eq(b.fivegrams()));
+        let owned = CandidateEngine::new(&original, None);
+        let indexed = CandidateEngine::new(&mapped, None);
+        for spelling in [
+            "n", "ni", "hao", "nihao", "ni'hao", "nh", "hello", "nihello", "XYZ",
+        ] {
+            let convert = |engine: &CandidateEngine<'_>| {
+                engine.convert_with_context(
+                    spelling,
+                    BILINGUAL,
+                    false,
+                    &[],
+                    ConversionPreferences::default(),
+                    "你好你",
+                )
+            };
+            assert_eq!(convert(&owned), convert(&indexed));
+        }
+        // A replacement by rename leaves the already-open engine usable.
+        let replacement = directory.path("replacement");
+        fs::write(&replacement, b"short")?;
+        fs::rename(replacement, &index)?;
+        assert!(open().is_err());
+        assert_eq!(
+            indexed.candidates("nihao", BILINGUAL),
+            owned.candidates("nihao", BILINGUAL)
+        );
+    }
+    fs::remove_file(&index)?;
+    EngineResources::prepare_runtime(&lex, &gram, &index)?;
+    let mut bytes = fs::read(&index)?;
+    bytes[32] ^= 1;
+    fs::write(&index, &bytes)?;
+    assert!(open().is_err());
+    bytes[32] ^= 1;
+    fs::write(&index, &bytes)?;
+    lexicon.add_count(ni, 1).unwrap();
+    lexicon.save(&lex)?;
+    assert!(open().is_err());
+    assert!(EngineResources::open(&lex, Some(&gram)).is_ok());
+    Ok(())
+}

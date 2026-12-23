@@ -20,15 +20,15 @@ pub(crate) fn open(path: &Path) -> io::Result<Lexicon> {
     let size = file.metadata()?.len();
     let mut lexicon = decode(BufReader::new(file), size)?;
     lexicon.text.shrink_to_fit();
-    lexicon.ends.shrink_to_fit();
-    lexicon.counts.shrink_to_fit();
-    lexicon.shared_readings.shrink_to_fit();
+    lexicon.ends.make_mut().shrink_to_fit();
+    lexicon.counts.make_mut().shrink_to_fit();
+    lexicon.shared_readings.make_mut().shrink_to_fit();
     lexicon.readings.shrink_to_fit();
     lexicon.reading_bytes.shrink_to_fit();
-    lexicon.text_order.shrink_to_fit();
-    lexicon.index.records.shrink_to_fit();
-    lexicon.index.keys.shrink_to_fit();
-    lexicon.index.postings.shrink_to_fit();
+    lexicon.text_order.make_mut().shrink_to_fit();
+    lexicon.index.records.make_mut().shrink_to_fit();
+    lexicon.index.keys.make_mut().shrink_to_fit();
+    lexicon.index.postings.make_mut().shrink_to_fit();
     Ok(lexicon)
 }
 
@@ -122,9 +122,9 @@ fn decode(mut input: impl Read, size: u64) -> io::Result<Lexicon> {
     let keys = read_bytes(&mut input, key_size)?;
     let postings = read_items(posting_count, || read_u32(&mut input))?;
     let index = KeyIndex {
-        keys,
-        records,
-        postings,
+        keys: keys.into(),
+        records: records.into(),
+        postings: postings.into(),
     };
     let mut previous = None;
     for (key, ids) in index.iter() {
@@ -142,12 +142,12 @@ fn decode(mut input: impl Read, size: u64) -> io::Result<Lexicon> {
         None => legacy_readings(&index, word_count)?,
     };
     let lexicon = Lexicon {
-        text,
-        ends,
-        counts,
+        text: text.into(),
+        ends: ends.into(),
+        counts: counts.into(),
         readings,
         reading_bytes,
-        text_order,
+        text_order: text_order.into(),
         index,
         ..Lexicon::new()
     };
@@ -324,4 +324,67 @@ fn encode(lexicon: &Lexicon, mut output: impl Write) -> io::Result<()> {
     compact::Plan::new(lexicon)
         .map_err(io::Error::other)?
         .write(lexicon, &mut output)
+}
+
+impl Lexicon {
+    /// Write the already sorted columns of a validated compact snapshot.
+    pub fn write_runtime(&self, out: &mut si_runtime::Writer) -> io::Result<()> {
+        if self.shared_readings.len() != self.len() || !self.pending_keys.is_empty() {
+            return Err(invalid("runtime index requires a compact dictionary"));
+        }
+        out.array(self.text.as_bytes());
+        out.array(&self.ends);
+        out.array(&self.counts);
+        out.array(&self.shared_readings);
+        out.array(&self.text_order);
+        out.array(&self.index.keys);
+        out.array(&self.index.records);
+        out.array(&self.index.postings);
+        Ok(())
+    }
+
+    pub fn read_runtime(input: &mut si_runtime::Reader) -> io::Result<Self> {
+        let lexicon = Self {
+            text: si_runtime::Text::read(input)?,
+            ends: input.array()?,
+            counts: input.array()?,
+            shared_readings: input.array()?,
+            text_order: input.array()?,
+            index: KeyIndex {
+                keys: input.array()?,
+                records: input.array()?,
+                postings: input.array()?,
+            },
+            ..Self::new()
+        };
+        let n = lexicon.len();
+        let index = &lexicon.index;
+        validate_ends(lexicon.ends.iter().copied(), lexicon.text.len())?;
+        validate_ends(
+            index.records.iter().map(|row| row.key_end),
+            index.keys.len(),
+        )?;
+        validate_ends(
+            index.records.iter().map(|row| row.postings_end),
+            index.postings.len(),
+        )?;
+        if n > u32::MAX as usize
+            || lexicon.ends.len() != n
+            || lexicon.shared_readings.len() != n
+            || lexicon.text_order.len() != n
+            || lexicon
+                .ends
+                .iter()
+                .any(|&end| !lexicon.text.is_char_boundary(end as usize))
+            || lexicon
+                .shared_readings
+                .iter()
+                .any(|&key| key as usize > index.records.len())
+            || lexicon.text_order.iter().any(|&id| id as usize >= n)
+        {
+            return Err(invalid("invalid runtime dictionary span or reference"));
+        }
+        validate_lexicon(&lexicon, true)?;
+        Ok(lexicon)
+    }
 }

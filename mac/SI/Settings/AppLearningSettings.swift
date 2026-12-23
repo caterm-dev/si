@@ -27,7 +27,7 @@ final class AppLearningSettings {
     private(set) var permissionGranted = false
     private(set) var generation: UInt64 = 0
     private(set) var dataRevision: UInt64 = 0
-    private(set) var profiles: [AppLearningStore.Profile] = []
+    private(set) var profile: AppLearningStore.Profile?
     private var errorMessageKey: String?
     var errorMessage: String? { errorMessageKey.map { L10n.text($0) } }
     private(set) var isClearing = false
@@ -40,7 +40,6 @@ final class AppLearningSettings {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let checkPermission: @MainActor () -> Bool
     @ObservationIgnored private let allowsConversion: @MainActor () -> Bool
-    @ObservationIgnored private var conversionBundle: String?
     @ObservationIgnored private var conversionUser: SentenceLearningModel?
     @ObservationIgnored private var conversionModel: SentenceLearningModel?
     @ObservationIgnored private var conversionGeneration: UInt64 = 0
@@ -81,19 +80,18 @@ final class AppLearningSettings {
             && !languages.usesPassthrough(in: application)
     }
 
-    /// Returns immediately. One active-app decoder is prepared on the storage actor;
+    /// Returns immediately. One shared decoder is prepared on the storage actor;
     /// typing keeps the global model until a current load completes. AX trust only gates capture.
     func modelForInput(bundle: String?, userModel: SentenceLearningModel?) -> SentenceLearningModel? {
         guard enabled, !isClearing, errorMessage == nil, allowsConversion(), let bundle, !bundle.isEmpty, isEnabled(in: bundle) else {
             invalidateConversion()
             return userModel
         }
-        if conversionBundle == bundle, conversionUser === userModel,
+        if conversionLoad != nil, conversionUser === userModel,
            conversionGeneration == generation, conversionRevision == dataRevision {
             return conversionModel ?? userModel
         }
         invalidateConversion()
-        conversionBundle = bundle
         conversionUser = userModel
         conversionGeneration = generation
         conversionRevision = dataRevision
@@ -102,7 +100,7 @@ final class AppLearningSettings {
         let revision = dataRevision
         conversionLoad = Task {
             do {
-                let loaded = try await store.conversionModel(bundle: bundle, userModel: userModel)
+                let loaded = try await store.conversionModel(userModel: userModel)
                 guard !Task.isCancelled, conversionRequest == request, generation == epoch,
                       dataRevision == revision, enabled, !isClearing, isEnabled(in: bundle) else { return }
                 guard allowsConversion() else { invalidateConversion(); return }
@@ -116,13 +114,12 @@ final class AppLearningSettings {
     }
 
     private func invalidateConversion() {
-        guard conversionBundle != nil || conversionLoad != nil || conversionModel != nil else { return }
+        guard conversionLoad != nil || conversionModel != nil else { return }
         conversionRequest = UUID()
         conversionLoad?.cancel()
         conversionLoad = nil
         conversionModel = nil
         conversionUser = nil
-        conversionBundle = nil
     }
 
     func refreshPermission() { permissionGranted = checkPermission() }
@@ -130,8 +127,8 @@ final class AppLearningSettings {
     func load() async {
         let epoch = generation
         do {
-            let loaded = try await store.profiles()
-            if epoch == generation { profiles = loaded }
+            let loaded = try await store.profile()
+            if epoch == generation { profile = loaded }
         }
         catch { failed() }
     }
@@ -160,7 +157,7 @@ final class AppLearningSettings {
         Task { await load() }
     }
 
-    func clear(bundle: String? = nil) async {
+    func clear() async {
         guard !isClearing else { return }
         isClearing = true
         generation &+= 1
@@ -168,9 +165,9 @@ final class AppLearningSettings {
         onConfigurationChanged?()
         defer { isClearing = false; dataRevision &+= 1 }
         do {
-            try await store.clear(bundle: bundle)
+            try await store.clear()
             errorMessageKey = nil
-            profiles = try await store.profiles()
+            profile = try await store.profile()
         } catch { failed() }
     }
 
@@ -183,7 +180,7 @@ final class AppLearningSettings {
         defer { isClearing = false; dataRevision &+= 1 }
         do {
             try await store.deleteData(snapshot, kind: kind, id: id)
-            profiles = try await store.profiles()
+            profile = try await store.profile()
         } catch AppLearningStore.Failure.staleSnapshot {
             throw AppLearningStore.Failure.staleSnapshot
         } catch {

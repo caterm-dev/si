@@ -54,6 +54,35 @@ impl EngineResources {
         Ok(Self { lexicon, grams })
     }
 
+    /// Build from the same immutable pair that will ship with the app.
+    pub fn prepare_runtime(lexicon: &Path, grams: &Path, output: &Path) -> io::Result<()> {
+        let resources = Self::open(lexicon, Some(grams))?;
+        let mut writer = si_runtime::Writer::default();
+        resources.lexicon.write_runtime(&mut writer)?;
+        resources
+            .grams
+            .as_ref()
+            .unwrap()
+            .write_runtime(&mut writer)?;
+        writer.save(output, lexicon, grams)
+    }
+
+    /// # Safety
+    /// The runtime index must remain immutable until all resources have dropped.
+    pub unsafe fn open_runtime(lexicon: &Path, grams: &Path, index: &Path) -> io::Result<Self> {
+        paragraph_snapshot::check_no_pending_ingest(lexicon)?;
+        paragraph_snapshot::check_no_pending_ingest(grams)?;
+        let mut reader = unsafe { si_runtime::Reader::open(index, lexicon, grams)? };
+        let lexicon = Lexicon::read_runtime(&mut reader)?;
+        let grams = GramModel::read_runtime(&mut reader)?;
+        reader.finish()?;
+        grams.check_lexicon(&lexicon)?;
+        Ok(Self {
+            lexicon,
+            grams: Some(grams),
+        })
+    }
+
     pub fn lexicon(&self) -> &Lexicon {
         &self.lexicon
     }

@@ -21,6 +21,14 @@ final class RustConversion: @unchecked Sendable {
         let resourceDirectory = Bundle.main.resourceURL?.appendingPathComponent("SIEngine", isDirectory: true)
         #endif
         guard let resourceDirectory else { return nil }
+        #if os(macOS) && !SWIFT_PACKAGE
+        // Only the app bundle guarantees that mapped bytes remain immutable.
+        if let handle = resourceDirectory.withUnsafeFileSystemRepresentation({ si_engine_open_indexed($0) }) {
+            let engine = RustConversion(engine: handle, correctionMode: .off, resourceDirectory: resourceDirectory)
+            ready.withLock { $0 = engine }
+            return engine
+        }
+        #endif
         let lexicon = resourceDirectory.appendingPathComponent("main.silex")
         let grams = resourceDirectory.appendingPathComponent("words.sigram")
         #if SWIFT_PACKAGE && !os(iOS)

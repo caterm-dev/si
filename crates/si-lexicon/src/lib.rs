@@ -17,6 +17,7 @@
 mod file;
 mod index;
 
+use si_runtime::{Array, Text};
 use std::collections::HashMap;
 use std::fmt;
 use std::io;
@@ -30,6 +31,7 @@ use index::{KeyIndex, PendingIndex, Postings, merge_keys};
 pub struct WordId(pub u32);
 
 /// Identifies a key space, such as a full-spelling index or an initials index.
+#[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct IndexId(pub u32);
 
@@ -88,15 +90,15 @@ impl std::error::Error for EditError {}
 /// One independently editable dictionary. A saved file contains a single snapshot.
 #[derive(Default)]
 pub struct Lexicon {
-    text: String,
-    ends: Vec<u32>,
-    counts: Vec<u64>,
+    text: Text,
+    ends: Array<u32>,
+    counts: Array<u64>,
     // Loaded words reference the packed lookup key. Newly appended words retain
     // independent primary bytes until saved, without duplicating the loaded prefix.
-    shared_readings: Vec<u32>,
+    shared_readings: Array<u32>,
     readings: Vec<ReadingRecord>,
     reading_bytes: Vec<u8>,
-    text_order: Vec<u32>,
+    text_order: Array<u32>,
     pending_words: HashMap<Box<str>, u32>,
     pending_variants: HashMap<u32, Vec<u32>>,
     index: KeyIndex,
@@ -197,8 +199,8 @@ impl Lexicon {
         let key = reading.map_or(&[][..], |reading| reading.key);
         let reading_end = section_end(self.reading_bytes.len(), key.len())?;
         self.text.push_str(text);
-        self.ends.push(end);
-        self.counts.push(count);
+        self.ends.make_mut().push(end);
+        self.counts.make_mut().push(count);
         self.readings.push(ReadingRecord {
             index: reading.map_or(0, |reading| reading.index.0),
             end: reading_end,
@@ -279,6 +281,7 @@ impl Lexicon {
     pub fn add_count(&mut self, id: WordId, count: u64) -> Result<(), EditError> {
         let current = self
             .counts
+            .make_mut()
             .get_mut(id.0 as usize)
             .ok_or(EditError::UnknownWord)?;
         *current = current.checked_add(count).ok_or(EditError::CountOverflow)?;
@@ -289,6 +292,7 @@ impl Lexicon {
     pub fn set_count(&mut self, id: WordId, count: u64) -> Result<(), EditError> {
         *self
             .counts
+            .make_mut()
             .get_mut(id.0 as usize)
             .ok_or(EditError::UnknownWord)? = count;
         Ok(())
@@ -443,7 +447,7 @@ impl Lexicon {
                 }
                 packed.push(key, words)?;
             }
-            for reference in &mut self.shared_readings {
+            for reference in self.shared_readings.make_mut() {
                 if *reference != 0 {
                     *reference = remap[*reference as usize - 1] + 1;
                 }
@@ -452,11 +456,11 @@ impl Lexicon {
             self.pending_keys = PendingIndex::default();
         }
         if !self.pending_words.is_empty() {
-            let mut order = std::mem::take(&mut self.text_order);
+            let mut order = std::mem::take(self.text_order.make_mut());
             order.extend(self.pending_words.values().copied());
             order.extend(self.pending_variants.values().flatten().copied());
             order.sort_unstable_by(|&left, &right| self.identity(left).cmp(&self.identity(right)));
-            self.text_order = order;
+            self.text_order = order.into();
             self.pending_words = HashMap::new();
             self.pending_variants = HashMap::new();
         }

@@ -44,9 +44,9 @@ and [bridge checks](TESTING.md#automated-checks).
 - [ ] Broader unknown-word/language-boundary detection beyond bounded lexical heuristics.
 - [x] Opt-in global Personal Learning with shared usage/correction counts, neutral first choices, one-correction exact-spelling priority, bounded frequency rewards and global management; no per-app learning controls, decay or age expiry.
 - [x] Local learning immediately queues field snapshots on passed-through Return or Command–Return, including newline insertion, and persists the Rust user lexicon and word grams.
-- [x] Independent default-off App Learning settings and background AX sampling every 30 seconds when activity occurred within the preceding 30 seconds into private per-app Chinese-only lexical/word-gram pairs, with one previous snapshot per app, append-only paragraph differences, one fixed file pair, automatic capacity pruning and explicit deletion.
-- [x] Current-app lexical conversion and bounded statistical scoring from App Learning, controlled by its existing switch, with asynchronous paired snapshots, separate base/user/app IDs and invalidation on updates/deletion/disable.
-- [x] App Learning detail windows for paired vocabulary/word-gram browsing, search, count sorting and bounded pages, with revision-checked per-entry deletion and word-ID/gram-reference maintenance.
+- [x] Independent default-off App Learning settings and background AX sampling every 30 seconds when activity occurred within the preceding 30 seconds into one private shared Chinese-only vocabulary and word-gram pair, with one previous snapshot per app, append-only paragraph differences, a 64 MiB total disk budget, automatic capacity pruning and explicit deletion.
+- [x] Shared cross-app lexical conversion and bounded statistical scoring from App Learning, controlled by its existing switch, with asynchronous paired snapshots, separate base/user/app IDs and invalidation on updates/deletion/disable.
+- [x] App Learning shared detail window for paired vocabulary/word-gram browsing, search, count sorting and bounded pages, with revision-checked per-entry deletion and word-ID/gram-reference maintenance.
 - [ ] Native App Learning timer, AX coverage, secure/direct-input, permission and Settings accessibility verification.
 - [ ] Integrate app-local models into candidate search/ranking after separate design and verification.
 - [ ] Native sentence learning verification across compatible host fields, focus changes, secure input and Settings accessibility.

@@ -3,24 +3,14 @@ import SwiftUI
 
 struct AppLearningDataView: View {
     @Bindable var browser: AppLearningDataBrowser
-    let name: String
-    let icon: NSImage?
     @State private var pendingDeletion: AppLearningDataBrowser.Deletion?
     @State private var confirmsDeletion = false
-    @ScaledMetric private var iconSize = 40
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                if let icon {
-                    Image(nsImage: icon).resizable().scaledToFit()
-                        .frame(width: iconSize, height: iconSize).accessibilityHidden(true)
-                } else {
-                    Image(systemName: "app").resizable().scaledToFit().foregroundStyle(.secondary)
-                        .frame(width: iconSize, height: iconSize).accessibilityHidden(true)
-                }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(name).font(.title2.bold())
+                    Text("Shared App Learning Data").font(.title2.bold())
                     Text(L10n.format("%ld words · %ld word grams", browser.wordCount, browser.gramCount))
                         .font(.callout).foregroundStyle(.secondary)
                 }

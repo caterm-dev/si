@@ -470,14 +470,17 @@ pub(super) fn decode(input: &mut impl Read, size: u64) -> io::Result<Lexicon> {
         .map_err(|_| invalid("dictionary key bytes exceed address space"))?;
     index
         .keys
+        .make_mut()
         .try_reserve_exact(key_bytes)
         .map_err(io::Error::other)?;
     index
         .records
+        .make_mut()
         .try_reserve_exact(keys)
         .map_err(io::Error::other)?;
     index
         .postings
+        .make_mut()
         .try_reserve_exact(postings)
         .map_err(io::Error::other)?;
     for directory in directories {
@@ -488,9 +491,12 @@ pub(super) fn decode(input: &mut impl Read, size: u64) -> io::Result<Lexicon> {
     let mut order: Vec<_> = (0..index.records.len()).collect();
     order.sort_unstable_by(|&a, &b| index.key(a).cmp(&index.key(b)));
     let mut sorted = KeyIndex::default();
-    sorted.keys.reserve_exact(index.keys.len());
-    sorted.records.reserve_exact(index.records.len());
-    sorted.postings.reserve_exact(index.postings.len());
+    sorted.keys.make_mut().reserve_exact(index.keys.len());
+    sorted.records.make_mut().reserve_exact(index.records.len());
+    sorted
+        .postings
+        .make_mut()
+        .reserve_exact(index.postings.len());
     let mut remap = vec![0_u32; order.len()];
     for (new_position, position) in order.into_iter().enumerate() {
         remap[position] = new_position as u32;
@@ -502,9 +508,9 @@ pub(super) fn decode(input: &mut impl Read, size: u64) -> io::Result<Lexicon> {
             .map_err(io::Error::other)?;
     }
     let lexicon = Lexicon {
-        text,
-        ends,
-        counts,
+        text: text.into(),
+        ends: ends.into(),
+        counts: counts.into(),
         shared_readings: references
             .into_iter()
             .map(|reference| {
@@ -514,8 +520,9 @@ pub(super) fn decode(input: &mut impl Read, size: u64) -> io::Result<Lexicon> {
                     remap[reference as usize - 1] + 1
                 }
             })
-            .collect(),
-        text_order,
+            .collect::<Vec<_>>()
+            .into(),
+        text_order: text_order.into(),
         index: sorted,
         ..Lexicon::new()
     };
