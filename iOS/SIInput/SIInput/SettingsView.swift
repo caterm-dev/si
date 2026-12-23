@@ -75,7 +75,10 @@ struct SettingsView: View {
         Form {
             Section {
                 Picker("During composition", selection: $settings.profile.punctuationBehavior) {
-                    ForEach(PunctuationBehavior.allCases) { Text(LocalizedStringKey($0.displayName)).tag($0.rawValue) }
+                    ForEach(PunctuationBehavior.allCases) { behavior in
+                        let title = behavior == .smart ? "Smart Punctuation" : behavior.displayName
+                        Text(LocalizedStringKey(title)).tag(behavior.rawValue)
+                    }
                 }
                 .pickerStyle(.inline)
             } footer: {
@@ -88,7 +91,7 @@ struct SettingsView: View {
             Toggle("Punctuation candidates", isOn: $settings.profile.punctuationCandidates)
             Section("Output") {
                 Picker("Default", selection: $settings.profile.punctuation.defaultStyle) {
-                    ForEach(PunctuationStyle.allCases) { Text(LocalizedStringKey($0.displayName)).tag($0) }
+                    ForEach([PunctuationStyle.english, .chinese]) { Text(LocalizedStringKey($0.displayName)).tag($0) }
                 }
                 ForEach(PunctuationSymbol.allCases) { symbol in
                     Picker(LocalizedStringKey(symbol.displayName), selection: $settings.profile.punctuation.overrides[symbol]) {
@@ -97,7 +100,7 @@ struct SettingsView: View {
                         Text(symbol.chinese).tag(PunctuationStyle.chinese)
                     }
                 }
-                Button("Restore Punctuation Styles") { settings.profile.punctuation = PunctuationConfiguration() }
+                Button("Restore Punctuation Styles") { settings.profile.punctuation = KeyboardProfile.defaultPunctuation }
             }
         }
         .navigationTitle("Punctuation")

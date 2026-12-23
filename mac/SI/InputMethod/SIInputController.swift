@@ -163,7 +163,10 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             modifierTap = ModifierTap()
             modifierTapClient = client as AnyObject
         }
-        if IsSecureEventInputEnabled() { modifierTap.cancel() }
+        if IsSecureEventInputEnabled() {
+            modifierTap.cancel()
+            chinesePunctuation = ChinesePunctuation()
+        }
         let isKeyboardEvent = [.keyDown, .keyUp, .flagsChanged].contains(event.type)
         let tapped = !IsSecureEventInputEnabled() && modifierTap.handle(type: event.type,
             keyCode: isKeyboardEvent ? event.keyCode : 0, modifiers: event.modifierFlags,
@@ -175,6 +178,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             return false
         }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
+            if session.buffer.isEmpty { chinesePunctuation = ChinesePunctuation() }
             handleCompositionClick(event, client: client)
             return false
         }
@@ -195,6 +199,14 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         guard keyGeneration == keyEventGeneration, candidatePanel.ownsPresentation,
               (memoryClient as AnyObject?) === (client as AnyObject) else { return false }
 
+        if session.buffer.isEmpty, settings.punctuationConfiguration.defaultStyle == .smart {
+            switch event.keyCode {
+            case 36, 48, 51, 76, 115, 116, 117, 119, 121, 123...126:
+                // A host edit or move can detach the caret from a pending opener.
+                chinesePunctuation = ChinesePunctuation()
+            default: break
+            }
+        }
         let isLearningReturn = ReturnFieldLearning.matches(keyCode: event.keyCode, modifiers: event.modifierFlags,
                                                            isRepeat: event.isARepeat)
         if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
@@ -276,9 +288,17 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         }
         let punctuation = LanguageSettings.shared.punctuationBehavior
         let punctuationConfiguration = LanguageSettings.shared.punctuationConfiguration
-        if session.buffer.isEmpty, !IsSecureEventInputEnabled(),
-           let replacement = chinesePunctuation.replacement(for: text, configuration: punctuationConfiguration) {
+        if session.buffer.isEmpty, PunctuationSymbol(rawValue: text) != nil {
             session.breakContext()
+            guard !IsSecureEventInputEnabled() else { return false }
+            var before: String?
+            if punctuationConfiguration.style(for: text) == .smart, !editingNote {
+                guard let capture = readBoundary(for: client, presentation: nil) else { return false }
+                before = capture.text
+                if before == "" { chinesePunctuation = ChinesePunctuation() }
+            }
+            guard let replacement = chinesePunctuation.replacement(for: text, configuration: punctuationConfiguration,
+                                                                   before: before) else { return false }
             insert(replacement, into: client)
             return true
         }
@@ -291,8 +311,10 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             guard resolveCandidateAction(for: client) else { return false }
         }
         let selected = currentCandidate
+        let behavior: PunctuationBehavior = IsSecureEventInputEnabled() && punctuation == .smart
+            ? .confirmCandidate : punctuation
         let boundary = CompositionBoundary.resolve(text: text, selected: selected, explicitlySelected: explicitlyNavigated,
-                                                   behavior: punctuation, punctuation: &chinesePunctuation,
+                                                   behavior: behavior, punctuation: &chinesePunctuation,
                                                    configuration: punctuationConfiguration)
         if let candidate = boundary.candidate {
             let commit = session.commitResult(candidate, reason: .passthrough)
@@ -552,7 +574,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         acceptCandidate(current, to: client)
     }
 
-    private func acceptCandidate(_ candidate: InputCandidate?, to client: any IMKTextInput) {
+    /// A missing boundary allows English fallback. A superseded key must not insert into another client.
+    private func readBoundary(for client: any IMKTextInput,
+                              presentation: MarkedTextPresentation?) -> PrecedingTextReader.Capture? {
         let revision = presentationRevision
         let keyGeneration = keyEventGeneration
         let contextGeneration = sessionContextGeneration
@@ -569,10 +593,9 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
         func isCurrent() -> Bool {
             unchanged() && (self.client() as AnyObject?) === (client as AnyObject) && unchanged()
         }
-        let presentation = MarkedTextPresentation(buffer: session.buffer, cursor: session.cursor, candidates: session.candidates)
         let boundary = secure ? nil : CandidateBoundaryReader.read(
-            markedText: markedTextState.text ?? presentation.text,
-            cursorUTF16Offset: markedTextState.caretUTF16Offset ?? presentation.cursorUTF16Offset,
+            markedText: presentation.map { markedTextState.text ?? $0.text },
+            cursorUTF16Offset: markedTextState.caretUTF16Offset ?? presentation?.cursorUTF16Offset ?? 0,
             isCurrent: isCurrent, selection: { client.selectedRange() }, markedRange: { client.markedRange() },
             textWithActualRange: { range in
                 var actual = NSRange(location: NSNotFound, length: 0)
@@ -580,7 +603,14 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
                 return (text, actual)
             },
             text: { client.attributedSubstring(from: $0)?.string })
-        guard isCurrent() else { return }
+        guard isCurrent() else { return nil }
+        return PrecedingTextReader.Capture(text: boundary)
+    }
+
+    private func acceptCandidate(_ candidate: InputCandidate?, to client: any IMKTextInput) {
+        let presentation = MarkedTextPresentation(buffer: session.buffer, cursor: session.cursor, candidates: session.candidates)
+        guard let capture = readBoundary(for: client, presentation: presentation) else { return }
+        let boundary = capture.text
         if let (commit, choices) = session.commitWords() {
             let spacing = CandidateSpacing(commit: commit, before: boundary)
             apply(commit, prefix: spacing.prefix, wordChoices: choices, to: client)
@@ -688,6 +718,7 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             || memoryLanguageGeneration != languageGeneration {
             sessionContextGeneration &+= 1
         }
+        if memoryLanguageGeneration != languageGeneration { chinesePunctuation = ChinesePunctuation() }
         memoryGeneration = settings.generation
         memoryLanguageGeneration = languageGeneration
     }

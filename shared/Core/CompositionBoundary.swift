@@ -39,9 +39,10 @@ public enum CompositionBoundary {
                                configuration: PunctuationConfiguration = .allChinese) -> BoundaryResolution {
         let boundary = resolve(text: text, selected: selected, explicitlySelected: explicitlySelected, behavior: behavior)
         guard behavior == .smart, let candidate = boundary.candidate,
-              prefersChinesePunctuation(candidate) else { return boundary }
-        return BoundaryResolution(candidate: candidate,
-                                  replacement: punctuation.replacement(for: text, configuration: configuration))
+              configuration.defaultStyle == .smart || prefersChinesePunctuation(candidate) else { return boundary }
+        // Use the exact output edge, including trailing punctuation or whitespace.
+        let replacement = punctuation.replacement(for: text, configuration: configuration, before: candidate.text)
+        return BoundaryResolution(candidate: candidate, replacement: replacement)
     }
 
     private static func prefersChinesePunctuation(_ candidate: InputCandidate) -> Bool {

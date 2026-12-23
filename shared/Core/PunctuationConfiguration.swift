@@ -3,8 +3,8 @@ public struct PunctuationConfiguration: Codable, Equatable, Sendable {
     public var defaultStyle: PunctuationStyle
     public var overrides: [PunctuationSymbol: PunctuationStyle]
 
-    public init(defaultStyle: PunctuationStyle = .english,
-                overrides: [PunctuationSymbol: PunctuationStyle] = [.comma: .chinese, .period: .chinese]) {
+    public init(defaultStyle: PunctuationStyle = .smart,
+                overrides: [PunctuationSymbol: PunctuationStyle] = [:]) {
         self.defaultStyle = defaultStyle
         self.overrides = overrides
     }

@@ -323,6 +323,14 @@ struct KeyboardTests {
         #expect(output == "比如zhEge")
     }
 
+    @Test func keyboardKeepsItsOwnPunctuationDefaults() {
+        let keyboard = KeyboardSession()
+        var text = ""
+        keyboard.insert = { text += $0 }
+        for key in [",", ".", "!", "?", "/"] { keyboard.type(key) }
+        #expect(text == "，。!?/")
+    }
+
     @Test func punctuationAndCancellation() async throws {
         let keyboard = KeyboardSession()
         var text = ""

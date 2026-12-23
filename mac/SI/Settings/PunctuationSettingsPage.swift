@@ -11,7 +11,7 @@ struct PunctuationSettingsPage: View {
             SettingsGroup("Punctuation style") {
                 SettingsRow(
                     title: Text("Default punctuation"),
-                    detail: Text("Choose Chinese or English punctuation during normal conversion. English mode always passes punctuation through.")
+                    detail: Text("Smart uses Chinese punctuation after a Han character or Chinese punctuation, and English punctuation elsewhere. Closing marks match their opening marks.")
                 ) {
                     Picker("Default punctuation", selection: $settings.punctuationConfiguration.defaultStyle) {
                         ForEach(PunctuationStyle.allCases) { style in
@@ -42,7 +42,7 @@ struct PunctuationSettingsPage: View {
                 Button("Restore Default Punctuation") {
                     settings.punctuationConfiguration = PunctuationConfiguration()
                 }
-                Text("By default, comma and period use Chinese punctuation; all other symbols use English punctuation.")
+                Text("Restoring defaults sets the style to Smart and all keys to Follow default. English mode always passes punctuation through.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

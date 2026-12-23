@@ -42,6 +42,16 @@ in **View Notes**. These notes follow the selected vault location, including any
 or synchronization performed by the storage provider. Deleting a note does
 not remove external copies. Disabling `pwd` stops future generation.
 
+## Smart punctuation
+
+For a supported standalone key that follows Smart style, macOS SI requests up to
+four UTF-16 units immediately before the insertion point from the active input
+client. Only the adjacent character affects the style. This text is transient
+and is never logged, saved, transmitted or used for learning. A confirming mark
+uses the candidate itself. Only unmatched opening styles remain in memory for
+pairing. Secure and direct input bypass conversion. Fixed styles require no
+punctuation context read.
+
 ## Local candidate ranking
 
 The Rust decoder scores the current composition with bundled dictionary

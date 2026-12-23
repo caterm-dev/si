@@ -1,8 +1,64 @@
 import AppKit
 import Testing
+import SICore
 @testable import SIPresentation
 
 struct CandidateBoundaryReaderTests {
+    @Test @MainActor func standaloneMarksFollowTheLiveCaretAcrossNativeEdits() {
+        let view = NSTextView()
+        var punctuation = ChinesePunctuation()
+        let configuration = PunctuationConfiguration()
+        func type(_ key: String) {
+            let before = CandidateBoundaryReader.read(markedText: nil, cursorUTF16Offset: 0,
+                isCurrent: { true }, selection: view.selectedRange, markedRange: view.markedRange,
+                text: { (view.string as NSString).substring(with: $0) })
+            let replacement = punctuation.replacement(for: key, configuration: configuration, before: before)
+            view.insertText(replacement ?? key, replacementRange: view.selectedRange())
+        }
+        view.string = "中文"
+        view.setSelectedRange(NSRange(location: 2, length: 0))
+        type(",")
+        type("!")
+        type("(")
+        view.insertText("Mac", replacementRange: view.selectedRange())
+        type(")")
+        type(".")
+        #expect(view.string == "中文，！（Mac）。")
+        view.setSelectedRange(NSRange(location: 8, length: 2))
+        type(",")
+        #expect(view.string == "中文，！（Mac,")
+    }
+
+    @Test @MainActor func standalonePunctuationReadsOnlyTheInsertionEdgeInANativeTextView() {
+        let view = NSTextView()
+        view.string = "前文𠀀\u{E0100}suffix"
+        view.setSelectedRange(NSRange(location: 6, length: 6))
+        let before = CandidateBoundaryReader.read(markedText: nil, cursorUTF16Offset: 0,
+            isCurrent: { true }, selection: view.selectedRange, markedRange: view.markedRange,
+            textWithActualRange: { range in
+                #expect(range == NSRange(location: 2, length: 4))
+                var actual = NSRange(location: NSNotFound, length: 0)
+                guard let value = view.attributedSubstring(forProposedRange: range, actualRange: &actual) else { return nil }
+                return (value.string, actual)
+            }, text: { _ in nil })
+        #expect(before == "𠀀\u{E0100}")
+    }
+
+    @Test func standalonePunctuationRejectsMarkedOrStaleText() {
+        let noMark = NSRange(location: NSNotFound, length: 0)
+        for marked in [noMark, NSRange(location: 1, length: 1)] {
+            var current = true
+            let boundary = CandidateBoundaryReader.read(markedText: nil, cursorUTF16Offset: 0,
+                isCurrent: { current }, selection: { NSRange(location: 2, length: 0) }, markedRange: { marked },
+                text: { _ in
+                    #expect(marked == noMark)
+                    current = false
+                    return "中文"
+                })
+            #expect(boundary == nil)
+        }
+    }
+
     @Test func knownMarkedRangeNeedsOnlyTheCommittedPrefix() throws {
         let marked = NSRange(location: 2, length: 5)
         var requests: [NSRange] = []

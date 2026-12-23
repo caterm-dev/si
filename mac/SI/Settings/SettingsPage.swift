@@ -83,7 +83,7 @@ enum SettingsPage: Hashable {
                           "Appearance", "Color scheme", "System", "Dark", "Light",
                           "Candidate window", "Font", "Font size", "Custom candidate colors", "Background",
                           "Text color", "Selection background", "Selected text", "Restore Candidate Defaults"]
-        case .punctuation: ["Default punctuation", "Customize punctuation", "Chinese", "English",
+        case .punctuation: ["Default punctuation", "Customize punctuation", "Smart", "Smart Punctuation", "Chinese", "English",
                             "Restore Default Punctuation"] + PunctuationSymbol.allCases.map(\.displayName)
         case .permissions: ["Accessibility"]
         case .about: ["Software Updates", "Check for Updates…", "Version", "Keyboard Shortcuts", "GitHub"]

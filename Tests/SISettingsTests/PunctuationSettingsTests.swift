@@ -16,10 +16,11 @@ struct PunctuationSettingsTests {
         let generation = settings.configurationGeneration
         settings.punctuationConfiguration.defaultStyle = .chinese
         settings.punctuationConfiguration.overrides[.slash] = .english
+        settings.punctuationConfiguration.overrides[.period] = .english
         settings.punctuationConfiguration.overrides[.period] = nil
-        #expect(settings.configurationGeneration == generation + 3)
+        #expect(settings.configurationGeneration == generation + 4)
         settings.punctuationConfiguration.defaultStyle = .chinese
-        #expect(settings.configurationGeneration == generation + 3)
+        #expect(settings.configurationGeneration == generation + 4)
 
         let restored = LanguageSettings(defaults: defaults)
         #expect(restored.punctuationConfiguration == settings.punctuationConfiguration)
@@ -31,6 +32,20 @@ struct PunctuationSettingsTests {
 
         settings.punctuationConfiguration = PunctuationConfiguration()
         #expect(LanguageSettings(defaults: defaults).punctuationConfiguration == PunctuationConfiguration())
+    }
+
+    @Test func previousExplicitStylesSurviveUntilRestoreDefaults() throws {
+        let name = "SI.SavedPunctuationTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let previous = PunctuationConfiguration(defaultStyle: .english, overrides: [.comma: .chinese, .period: .chinese])
+        defaults.set(try JSONEncoder().encode(previous), forKey: LanguageSettings.punctuationConfigurationKey)
+        let settings = LanguageSettings(defaults: defaults)
+        #expect(settings.punctuationConfiguration == previous)
+        settings.punctuationConfiguration = PunctuationConfiguration()
+        let restored = LanguageSettings(defaults: defaults)
+        #expect(restored.punctuationConfiguration.defaultStyle == .smart)
+        #expect(restored.punctuationConfiguration.overrides.isEmpty)
     }
 
     @Test func invalidSavedConfigurationFallsBackToProductDefaults() throws {

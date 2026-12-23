@@ -339,7 +339,7 @@
 "Punctuation" = "Punctuation";
 "Punctuation style" = "Punctuation style";
 "Default punctuation" = "Default punctuation";
-"Choose Chinese or English punctuation during normal conversion. English mode always passes punctuation through." = "Choose Chinese or English punctuation during normal conversion. English mode always passes punctuation through.";
+"Smart uses Chinese punctuation after a Han character or Chinese punctuation, and English punctuation elsewhere. Closing marks match their opening marks." = "Smart uses Chinese punctuation after a Han character or Chinese punctuation, and English punctuation elsewhere. Closing marks match their opening marks.";
 "Customize punctuation" = "Customize punctuation";
 "Each key can follow the default or use its own style. Periods, slashes and Pinyin apostrophes remain editable during composition." = "Each key can follow the default or use its own style. Periods, slashes and Pinyin apostrophes remain editable during composition.";
 "Follow default" = "Follow default";
@@ -347,7 +347,7 @@
 "Chinese (%@)" = "Chinese (%@)";
 "Chinese" = "Chinese";
 "Restore Default Punctuation" = "Restore Default Punctuation";
-"By default, comma and period use Chinese punctuation; all other symbols use English punctuation." = "By default, comma and period use Chinese punctuation; all other symbols use English punctuation.";
+"Restoring defaults sets the style to Smart and all keys to Follow default. English mode always passes punctuation through." = "Restoring defaults sets the style to Smart and all keys to Follow default. English mode always passes punctuation through.";
 "Comma" = "Comma";
 "Period" = "Period";
 "Slash / enumeration comma" = "Slash / enumeration comma";
@@ -362,7 +362,9 @@
 "Opening bracket" = "Opening bracket";
 "Closing bracket" = "Closing bracket";
 "Smart Punctuation" = "Smart Punctuation";
-"Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed.";
+"Smart" = "Smart";
+"Smart Confirmation" = "Smart Confirmation";
+"Common punctuation confirms a whole Chinese or mixed candidate. Smart style uses the last character of the result. Periods and other non-confirming symbols stay editable. Unselected English completions and partial personal codes stay unconfirmed." = "Common punctuation confirms a whole Chinese or mixed candidate. Smart style uses the last character of the result. Periods and other non-confirming symbols stay editable. Unselected English completions and partial personal codes stay unconfirmed.";
 "Candidate window" = "Candidate window";
 "Font" = "Font";
 "Candidate font" = "Candidate font";

@@ -7,7 +7,9 @@ struct KeyboardProfile: Equatable, Sendable, Codable {
     var correction = true
     var ranking = true
     var punctuationBehavior = PunctuationBehavior.smart.rawValue
-    var punctuation = PunctuationConfiguration()
+    static let defaultPunctuation = PunctuationConfiguration(
+        defaultStyle: .english, overrides: [.comma: .chinese, .period: .chinese])
+    var punctuation = KeyboardProfile.defaultPunctuation
     var punctuationCandidates = false
     var smartSpacing = true
     // Absent in older snapshots.

@@ -339,7 +339,7 @@
 "Punctuation" = "标点符号";
 "Punctuation style" = "标点样式";
 "Default punctuation" = "默认标点";
-"Choose Chinese or English punctuation during normal conversion. English mode always passes punctuation through." = "选择常规转换时使用中文或英文标点。英文模式始终直接输入原始符号。";
+"Smart uses Chinese punctuation after a Han character or Chinese punctuation, and English punctuation elsewhere. Closing marks match their opening marks." = "智能模式下，汉字或中文标点后使用中文标点，其他情况使用英文标点。右引号和右括号跟随对应的左引号和左括号。";
 "Customize punctuation" = "自定义标点";
 "Each key can follow the default or use its own style. Periods, slashes and Pinyin apostrophes remain editable during composition." = "每个标点键可跟随默认设置，也可单独选择样式。组词时，句点、斜杠和拼音分隔符仍保留在可编辑的输入中。";
 "Follow default" = "跟随默认";
@@ -347,7 +347,7 @@
 "Chinese (%@)" = "中文（%@）";
 "Chinese" = "中文";
 "Restore Default Punctuation" = "恢复默认标点设置";
-"By default, comma and period use Chinese punctuation; all other symbols use English punctuation." = "默认情况下，逗号和句号使用中文标点，其余符号使用英文标点。";
+"Restoring defaults sets the style to Smart and all keys to Follow default. English mode always passes punctuation through." = "恢复默认设置后，默认标点为智能，所有按键都跟随默认设置。英文模式下始终输入原始符号。";
 "Comma" = "逗号";
 "Period" = "句号";
 "Slash / enumeration comma" = "斜杠 / 顿号";
@@ -362,7 +362,9 @@
 "Opening bracket" = "左方括号";
 "Closing bracket" = "右方括号";
 "Smart Punctuation" = "智能标点";
-"Common punctuation and Tab confirm a whole Chinese or mixed candidate. Chinese endings use your punctuation settings. ASCII periods and non-confirming symbols stay editable in the composition. Unselected English completions and partial personal codes are not confirmed." = "常用标点和 Tab 键会确认完整的中文或混合候选。中文结尾使用你设置的标点样式。英文句点和不触发确认的符号仍可编辑。未主动选择的英文补全和未输完的个人输入码不会被确认。";
+"Smart" = "智能";
+"Smart Confirmation" = "智能上屏";
+"Common punctuation confirms a whole Chinese or mixed candidate. Smart style uses the last character of the result. Periods and other non-confirming symbols stay editable. Unselected English completions and partial personal codes stay unconfirmed." = "常用标点会确认完整的中文或混合候选。智能标点根据上屏内容的最后一个字符选择样式。英文句点和不触发确认的符号仍可编辑。未主动选择的英文补全和未输完的个人输入码不会被确认。";
 "Candidate window" = "候选框";
 "Font" = "字体";
 "Candidate font" = "候选框字体";
