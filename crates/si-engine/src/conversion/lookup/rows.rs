@@ -66,7 +66,18 @@ impl<'r, 'a> Rows<'r, 'a> {
         });
     }
 
-    pub(super) fn any(mut self, mut matches: impl FnMut(Row<'r, 'a>) -> bool) -> bool {
+    pub(super) fn any(self, matches: impl FnMut(Row<'r, 'a>) -> bool) -> bool {
+        self.any_bounded(usize::MAX, matches)
+    }
+
+    pub(super) fn visit_bounded(self, limit: usize, mut emit: impl FnMut(Row<'r, 'a>)) {
+        self.any_bounded(limit, |row| {
+            emit(row);
+            false
+        });
+    }
+
+    fn any_bounded(mut self, limit: usize, mut matches: impl FnMut(Row<'r, 'a>) -> bool) -> bool {
         while let Some(first) = self.first_spelling() {
             // The highest layer owns the entire homophone group. Skip shadowed
             // groups, then stream until another layer has a competing spelling.
@@ -84,7 +95,7 @@ impl<'r, 'a> Rows<'r, 'a> {
             let end = self
                 .first_spelling()
                 .map_or(active.len(), |next| active.partition(|key| key < next));
-            if active.sub(0..end).iter().any(&mut matches) {
+            if active.sub(0..end).bounded(limit).any(&mut matches) {
                 return true;
             }
             self.layers[layer] = active.sub(end..active.len());

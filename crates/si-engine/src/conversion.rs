@@ -4,6 +4,7 @@ mod cache;
 mod context;
 mod input;
 mod lookup;
+pub(crate) use lookup::RuntimeLookup;
 mod pool;
 mod prediction;
 mod query;
@@ -235,12 +236,16 @@ impl<'a> CandidateEngine<'a> {
         app: Option<&'a EngineResources>,
         config: EngineConfig,
     ) -> Self {
-        let lookup = Lookup::new(
-            base.lexicon(),
-            user.map(EngineResources::lexicon),
-            app.map(EngineResources::lexicon),
-            config,
-        );
+        let lookup = if let Some(runtime) = &base.runtime {
+            runtime.lookup.bind(base.lexicon(), config)
+        } else {
+            Lookup::new(
+                base.lexicon(),
+                user.map(EngineResources::lexicon),
+                app.map(EngineResources::lexicon),
+                config,
+            )
+        };
         let scoring = Scoring::with_app(base, user, app, config);
         let user_with_grams = user.filter(|user| user.grams().is_some());
         let app_with_grams = app.filter(|app| app.grams().is_some());
@@ -250,6 +255,7 @@ impl<'a> CandidateEngine<'a> {
                 user_with_grams.map(EngineResources::lexicon),
                 app_with_grams.map(EngineResources::lexicon),
                 config.field_context,
+                base.runtime.as_ref(),
             )
         });
         Self {

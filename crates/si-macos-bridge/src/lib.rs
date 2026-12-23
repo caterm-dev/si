@@ -327,7 +327,8 @@ pub struct SICandidateView {
 }
 
 /// # Safety
-/// The directory must be a NUL-terminated UTF-8 path. Its base.siindex
+/// The directory must be a NUL-terminated UTF-8 path to a fully validated
+/// immutable app bundle. Its base.siindex
 /// must remain immutable for the lifetime of this engine and all derivatives.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn si_engine_open_indexed(directory: *const c_char) -> *mut SIEngine {
@@ -339,7 +340,7 @@ pub unsafe extern "C" fn si_engine_open_indexed(directory: *const c_char) -> *mu
     };
     let directory = Path::new(directory);
     let Ok(resources) = (unsafe {
-        EngineResources::open_runtime(
+        EngineResources::open_bundled(
             &directory.join("main.silex"),
             &directory.join("words.sigram"),
             &directory.join("base.siindex"),

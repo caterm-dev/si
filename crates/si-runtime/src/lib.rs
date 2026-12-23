@@ -7,8 +7,8 @@ use std::ops::Deref;
 use std::path::Path;
 use std::sync::Arc;
 
-const MAGIC: &[u8; 8] = b"SIINDEX\x01";
-const HEADER: usize = 32;
+const MAGIC: &[u8; 8] = b"SIINDEX\x02";
+const HEADER: usize = 56;
 
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid SI runtime index")
@@ -70,7 +70,43 @@ impl Mapping {
             unsafe { libc::munmap(address, len) };
             return Err(invalid());
         };
-        Ok(Self { ptr, len })
+        let mapping = Self { ptr, len };
+        #[cfg(target_os = "macos")]
+        mapping.advise_search(&file);
+        Ok(mapping)
+    }
+
+    // Ask for the contiguous search data while fingerprints are checked.
+    // macOS may ignore this hint. It never locks pages or changes the result.
+    #[cfg(target_os = "macos")]
+    fn advise_search(&self, file: &File) {
+        use std::os::fd::AsRawFd;
+        let data = self.bytes();
+        if &data[..8] != MAGIC {
+            return;
+        }
+        let hot = u64::from_le_bytes(data[32..40].try_into().unwrap());
+        let search = u64::from_le_bytes(data[48..56].try_into().unwrap());
+        let Some(start) = (HEADER as u64).checked_add(hot) else {
+            return;
+        };
+        let Some(end) = start
+            .checked_add(search)
+            .filter(|&v| v <= data.len() as u64)
+        else {
+            return;
+        };
+        const CHUNK: usize = 1024 * 1024;
+        for pos in (start..end).step_by(CHUNK) {
+            let hint = libc::radvisory {
+                ra_offset: pos as libc::off_t,
+                ra_count: (end - pos).min(CHUNK as u64) as libc::c_int,
+            };
+            // SAFETY: a valid open descriptor and initialized advisory struct.
+            unsafe {
+                libc::fcntl(file.as_raw_fd(), libc::F_RDADVISE, &hint);
+            }
+        }
     }
 
     fn bytes(&self) -> &[u8] {
@@ -115,7 +151,7 @@ enum Storage<T> {
         // Keep the already validated slice next to its owner. Lookups need
         // neither an extra indirection through Arc nor an offset calculation.
         slice: std::ptr::NonNull<[T]>,
-        _map: Arc<Mapping>,
+        _map: Arc<StorageBytes>,
     },
 }
 
@@ -159,16 +195,35 @@ impl<T: Element> Array<T> {
 }
 
 #[derive(Default)]
-pub struct Writer(Vec<u8>);
+pub struct Writer {
+    hot: Vec<u8>,
+    search: Vec<u8>,
+    cold: Vec<u8>,
+}
+fn append<T: Element>(buffer: &mut Vec<u8>, items: &[T]) {
+    // SAFETY: Element excludes padding and invalid byte representations.
+    let bytes = unsafe { std::slice::from_raw_parts(items.as_ptr().cast(), size_of_val(items)) };
+    buffer.extend_from_slice(bytes);
+    buffer.resize(buffer.len().next_multiple_of(8), 0);
+}
+
 impl Writer {
     pub fn array<T: Element>(&mut self, items: &[T]) {
-        self.0
+        self.hot
             .extend_from_slice(&(items.len() as u64).to_le_bytes());
-        // SAFETY: Element has no padding or uninitialized bytes.
-        let bytes =
-            unsafe { std::slice::from_raw_parts(items.as_ptr().cast(), size_of_val(items)) };
-        self.0.extend_from_slice(bytes);
-        self.0.resize(self.0.len().next_multiple_of(8), 0);
+        append(&mut self.hot, items);
+    }
+    /// Frequently traversed by short prefixes. Read ahead without making
+    /// the pages resident in the process until they are actually used.
+    pub fn search_array<T: Element>(&mut self, items: &[T]) {
+        self.hot
+            .extend_from_slice(&(items.len() as u64).to_le_bytes());
+        append(&mut self.search, items);
+    }
+    pub fn cold_array<T: Element>(&mut self, items: &[T]) {
+        self.hot
+            .extend_from_slice(&(items.len() as u64).to_le_bytes());
+        append(&mut self.cold, items);
     }
 
     pub fn save(self, output: &Path, lexicon: &Path, grams: &Path) -> io::Result<()> {
@@ -176,20 +231,58 @@ impl Writer {
             return Err(io::ErrorKind::Unsupported.into());
         }
         let mut hash = DefaultHasher::new();
-        hash.write(&self.0);
-        let tags = [fingerprint(lexicon)?, fingerprint(grams)?, hash.finish()];
+        hash.write(&self.hot);
+        let mut cold = DefaultHasher::new();
+        cold.write(&self.search);
+        cold.write(&self.cold);
+        let tags = [
+            fingerprint(lexicon)?,
+            fingerprint(grams)?,
+            hash.finish(),
+            self.hot.len() as u64,
+            cold.finish(),
+            self.search.len() as u64,
+        ];
         let mut file = File::create_new(output)?;
         file.write_all(MAGIC)?;
         for tag in tags {
             file.write_all(&tag.to_le_bytes())?;
         }
-        file.write_all(&self.0)
+        file.write_all(&self.hot)?;
+        file.write_all(&self.search)?;
+        file.write_all(&self.cold)
     }
 }
 
+// A build may be given an arbitrary output path. Validate an owned copy
+// before publication, without trusting that path to be immutable.
+enum StorageBytes {
+    Mapped(Mapping),
+    Owned(Vec<u8>),
+}
+impl StorageBytes {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Mapped(map) => map.bytes(),
+            Self::Owned(data) => data,
+        }
+    }
+}
+
+enum Section {
+    Hot,
+    Search,
+    Cold,
+}
+
 pub struct Reader {
-    map: Arc<Mapping>,
+    map: Arc<StorageBytes>,
     offset: usize,
+    end: usize,
+    search: usize,
+    search_end: usize,
+    cold: usize,
+    full: bool,
 }
 
 impl Reader {
@@ -197,41 +290,113 @@ impl Reader {
     /// The index file must never be modified in place or truncated while any
     /// reader or array is live. Replacing the file by rename is safe.
     pub unsafe fn open(path: &Path, lexicon: &Path, grams: &Path) -> io::Result<Self> {
+        let map = unsafe { Mapping::open(path)? };
+        Self::load(StorageBytes::Mapped(map), lexicon, grams, true)
+    }
+
+    /// # Safety
+    /// Only for the immutable app bundle checked by the build. The index
+    /// must remain unmodified for the lifetime of every derived array.
+    pub unsafe fn bundled(path: &Path, lexicon: &Path, grams: &Path) -> io::Result<Self> {
+        let map = unsafe { Mapping::open(path)? };
+        Self::load(StorageBytes::Mapped(map), lexicon, grams, false)
+    }
+
+    pub fn check(path: &Path, lexicon: &Path, grams: &Path) -> io::Result<Self> {
+        Self::load(
+            StorageBytes::Owned(std::fs::read(path)?),
+            lexicon,
+            grams,
+            true,
+        )
+    }
+
+    pub fn full_validation(&self) -> bool {
+        self.full
+    }
+
+    fn load(storage: StorageBytes, lexicon: &Path, grams: &Path, full: bool) -> io::Result<Self> {
         if cfg!(target_endian = "big") {
             return Err(io::ErrorKind::Unsupported.into());
         }
-        let map = Arc::new(unsafe { Mapping::open(path)? });
+        let map = Arc::new(storage);
         let data = map.bytes();
-        // Sequential verification faults pages in before the first query.
+        if data.len() < HEADER {
+            return Err(invalid());
+        }
+        let len = usize::try_from(u64::from_le_bytes(data[32..40].try_into().unwrap()))
+            .map_err(|_| invalid())?;
+        let end = HEADER
+            .checked_add(len)
+            .filter(|&e| e <= data.len())
+            .ok_or_else(invalid)?;
+        let search_len = usize::try_from(u64::from_le_bytes(data[48..56].try_into().unwrap()))
+            .map_err(|_| invalid())?;
+        let search_end = end
+            .checked_add(search_len)
+            .filter(|&v| v <= data.len())
+            .ok_or_else(invalid)?;
         let mut hash = DefaultHasher::new();
-        hash.write(&data[HEADER..]);
+        hash.write(&data[HEADER..end]);
+        if full {
+            let mut cold = DefaultHasher::new();
+            cold.write(&data[end..search_end]);
+            cold.write(&data[search_end..]);
+            if data[40..48] != cold.finish().to_le_bytes() {
+                return Err(invalid());
+            }
+        }
         if &data[..8] != MAGIC
             || data[8..16] != fingerprint(lexicon)?.to_le_bytes()
             || data[16..24] != fingerprint(grams)?.to_le_bytes()
-            || data[24..HEADER] != hash.finish().to_le_bytes()
+            || data[24..32] != hash.finish().to_le_bytes()
         {
             return Err(invalid());
         }
         Ok(Self {
             map,
             offset: HEADER,
+            end,
+            search: end,
+            search_end,
+            cold: search_end,
+            full,
         })
     }
 
     pub fn array<T: Element>(&mut self) -> io::Result<Array<T>> {
-        let bytes = self.map.bytes().get(self.offset..).ok_or_else(invalid)?;
-        let header = bytes.first_chunk::<8>().ok_or_else(invalid)?;
+        self.read(Section::Hot)
+    }
+
+    pub fn cold_array<T: Element>(&mut self) -> io::Result<Array<T>> {
+        self.read(Section::Cold)
+    }
+
+    pub fn search_array<T: Element>(&mut self) -> io::Result<Array<T>> {
+        self.read(Section::Search)
+    }
+
+    fn read<T: Element>(&mut self, section: Section) -> io::Result<Array<T>> {
+        let data = self.map.bytes();
+        let header = data
+            .get(self.offset..self.end)
+            .and_then(|s| s.first_chunk::<8>())
+            .ok_or_else(invalid)?;
         let len = usize::try_from(u64::from_le_bytes(*header)).map_err(|_| invalid())?;
-        let offset = self.offset + 8;
-        if len > (bytes.len() - 8) / size_of::<T>()
-            || !self.map.bytes()[offset..].as_ptr().cast::<T>().is_aligned()
-        {
+        self.offset += 8;
+        let (offset, limit) = match section {
+            Section::Hot => (&mut self.offset, self.end),
+            Section::Search => (&mut self.search, self.search_end),
+            Section::Cold => (&mut self.cold, data.len()),
+        };
+        let bytes = data.get(*offset..limit).ok_or_else(invalid)?;
+        if len > bytes.len() / size_of::<T>() || !bytes.as_ptr().cast::<T>().is_aligned() {
             return Err(invalid());
         }
-        self.offset = (offset + len * size_of::<T>()).next_multiple_of(8);
+        *offset = (*offset + len * size_of::<T>()).next_multiple_of(8);
         Ok(Array(Storage::Mapped {
             slice: std::ptr::NonNull::slice_from_raw_parts(
-                std::ptr::NonNull::from(&bytes[8..]).cast::<T>(),
+                std::ptr::NonNull::from(bytes).cast::<T>(),
                 len,
             ),
             _map: self.map.clone(),
@@ -239,7 +404,10 @@ impl Reader {
     }
 
     pub fn finish(self) -> io::Result<()> {
-        if self.offset == self.map.bytes().len() {
+        if self.offset == self.end
+            && self.search == self.search_end
+            && self.cold == self.map.bytes().len()
+        {
             Ok(())
         } else {
             Err(invalid())
@@ -323,7 +491,11 @@ mod tests {
         let source = dir.join("source");
         let cache = dir.join("index");
         std::fs::write(&source, b"fixture")?;
-        Writer(u64::MAX.to_le_bytes().to_vec()).save(&cache, &source, &source)?;
+        Writer {
+            hot: u64::MAX.to_le_bytes().to_vec(),
+            ..Writer::default()
+        }
+        .save(&cache, &source, &source)?;
         // SAFETY: the test owns the immutable file through reader drop.
         let mut reader = unsafe { Reader::open(&cache, &source, &source)? };
         assert!(reader.array::<u64>().is_err());

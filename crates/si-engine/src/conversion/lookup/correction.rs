@@ -13,7 +13,7 @@ const MAX_WORD_UNITS: usize = 48;
 const _: () = assert!(MAX_WORD_UNITS + 1 < u64::BITS as usize);
 const MAX_PROBES: usize = 384;
 const MAX_TERMINALS: usize = 4_096;
-const MAX_ROWS_PER_SPELLING: usize = 128;
+pub(super) const MAX_ROWS_PER_SPELLING: usize = 128;
 const MAX_READING_FALLBACKS: usize = 16;
 
 pub(super) struct CorrectionRows {
@@ -86,16 +86,10 @@ impl<'a> Lookup<'a> {
         self.correction_order.get_or_init(|| {
             let mut correction_order = HashMap::new();
             let dictionary = self.entries[Language::Chinese as usize].slice();
-            let mut start = 0;
-            while start < dictionary.len() {
-                let spelling = dictionary.spelling(start);
-                let end = start
-                    + dictionary
-                        .sub(start..dictionary.len())
-                        .partition(|key| key == spelling);
-                let rows = dictionary.sub(start..end);
-                start = end;
-                if rows.len() <= MAX_ROWS_PER_SPELLING || spelling.len() > MAX_WORD_UNITS + 1 {
+            let ranges = self.entries[Language::Chinese as usize].correction_ranges();
+            for range in ranges.chunks_exact(2) {
+                let rows = dictionary.sub(range[0] as usize..range[1] as usize);
+                if rows.spelling(0).len() > MAX_WORD_UNITS + 1 {
                     continue;
                 }
                 let mut priorities: Vec<_> = rows

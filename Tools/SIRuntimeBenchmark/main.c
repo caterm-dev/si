@@ -1,7 +1,9 @@
 // macOS-only bridge probe. Run from the staged SIEngine directory, in a
 // separate process per trial. All spellings and contexts are synthetic.
 #include "SIRust.h"
+#include <libproc.h>
 #include <mach/mach.h>
+#include <unistd.h>
 #include <malloc/malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,7 +31,18 @@ static void memory(const char *phase) {
     }
     malloc_statistics_t heap = {0};
     malloc_zone_statistics(NULL, &heap);
-    printf("%s heap=%.2f footprint=%.2f MiB\n", phase,
+    task_events_info_data_t events = {0};
+    count = TASK_EVENTS_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_EVENTS_INFO, (task_info_t)&events, &count) != KERN_SUCCESS) {
+        exit(1);
+    }
+    printf("%s external=%.2f MiB faults=%d pageins=%d ", phase,
+           vm.external / 1048576., events.faults, events.pageins);
+    struct rusage_info_v4 usage = {0};
+    if (proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t *)&usage) == 0) {
+        printf("disk_read=%.2f MiB ", usage.ri_diskio_bytesread / 1048576.);
+    }
+    printf("heap=%.2f footprint=%.2f MiB\n",
            heap.size_in_use / 1048576., vm.phys_footprint / 1048576.);
 }
 
@@ -86,6 +99,7 @@ int main(int argc, char **argv) {
     }
     FILE *output = fopen(argv[2], "wbx");
     if (!output) return 1;
+    memory("initial");
     double start = now_ms();
     SIEngine *engine = !strcmp(argv[1], "mapped") ? si_engine_open_indexed(".")
                                                  : si_engine_open("main.silex", "words.sigram");
@@ -97,7 +111,7 @@ int main(int argc, char **argv) {
     memory("model");
     SIConversionCache *cache = si_conversion_cache_new();
     enum { per_pass = sizeof(queries) / sizeof(*queries), trials = 20 * per_pass };
-    double times[trials];
+    double times[trials], first_pass[per_pass];
     for (size_t i = 0; i < trials + per_pass; i++) {
         const char *p = queries[i % per_pass];
         const char *context = i % 2 ? "今天" : "test";
@@ -109,12 +123,20 @@ int main(int argc, char **argv) {
         double elapsed = now_ms() - start;
         if (!results) return 1;
         if (!i) printf("first_ms=%.3f\n", elapsed);
-        if (i < per_pass) record(output, results);
-        else times[i - per_pass] = elapsed;
+        if (i < per_pass) {
+            first_pass[i] = elapsed;
+            record(output, results);
+        } else {
+            times[i - per_pass] = elapsed;
+        }
         si_candidates_free(results);
         si_conversion_work_free(work);
+        if (i + 1 == per_pass) memory("pass");
     }
     memory("warm");
+    qsort(first_pass, per_pass, sizeof(double), compare);
+    printf("first_pass_p50_ms=%.3f first_pass_p95_ms=%.3f\n",
+           first_pass[per_pass / 2], first_pass[per_pass * 95 / 100]);
     qsort(times, trials, sizeof(double), compare);
     printf("queries=%d p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f\n",
            trials, times[trials / 2], times[trials * 95 / 100], times[trials * 99 / 100]);

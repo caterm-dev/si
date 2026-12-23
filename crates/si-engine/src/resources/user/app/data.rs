@@ -90,6 +90,7 @@ impl AppDataSnapshot {
         // Enabled conversion also filters legacy pairs before a sampling session opens.
         filter::retain_chinese(&mut self.model)?;
         Ok(crate::resources::EngineResources {
+            runtime: None,
             lexicon: self.model.lexicon,
             grams: Some(self.model.grams),
         })

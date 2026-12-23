@@ -272,9 +272,29 @@ impl Lexicon {
         ((id.0 as usize) < self.len()).then(|| self.entry(id.0))
     }
 
+    /// Access frequency without faulting in the primary lookup key.
+    pub fn count(&self, id: WordId) -> Option<u64> {
+        self.counts.get(id.0 as usize).copied()
+    }
+
+    pub fn counts(&self) -> &[u64] {
+        &self.counts
+    }
+
     /// Borrow the exact output text without decoding a primary reading or count.
     pub fn text(&self, id: WordId) -> Option<&str> {
         ((id.0 as usize) < self.len()).then(|| self.word_text(id.0))
+    }
+
+    /// Direct range in the immutable key pool for derived conversion indexes.
+    pub fn primary_key_range(&self, id: WordId) -> Option<std::ops::Range<usize>> {
+        let position = self.shared_readings.get(id.0 as usize)?.checked_sub(1)? as usize;
+        let end = self.index.records[position].key_end as usize;
+        Some(end - self.index.key(position).1.len()..end)
+    }
+
+    pub fn key_bytes(&self, range: std::ops::Range<usize>) -> Option<&[u8]> {
+        self.index.keys.get(range)
     }
 
     /// Add observations to an existing entry without changing its identity or keys.

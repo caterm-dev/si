@@ -408,11 +408,31 @@ cmp "$work/owned.bin" "$work/mapped.bin"
 ```
 
 Alternate the order across trials with fresh output paths. Compare open time,
-first query and warm p50/p95/p99 in milliseconds. The probe uses Mach physical
-footprint and live malloc bytes in MiB. It excludes Swift, the host and private
-profiles. Starting a fresh process does not clear the file cache. Repeat after
-idle periods and under memory pressure on a test Mac, checking for page-ins and
-first-key stalls. Separately verify installed app footprint and native typing.
+the first query, the first 46-query pass and warm p50/p95/p99 in milliseconds.
+For a comparison across index versions, preserve the matching bridge archive
+and SIEngine directory from each build and run `mapped` with both executables.
+Compare the output files across all runs. The owned control in a single
+build isolates the fallback path.
+
+The probe records Mach physical footprint, live malloc bytes and external
+resident memory in MiB. Subtract the initial external value when comparing
+file-backed growth. Task faults include anonymous and cached pages. Report
+page-ins separately from the process disk-read counter (`proc_pid_rusage`).
+Read-ahead can increase file-cache traffic even when process residency falls.
+Compare deltas across startup and the first pass to distinguish deferred
+faults from work eliminated. Repeated trials start fresh processes with the
+system file cache intact. To test a cold index on APFS, create a fresh temporary
+directory for each trial, use `cp -c` to clone just `base.siindex` into it
+and symlink the matching source pair and reranker. Confirm the disk-read and
+page-in counters changed. This isolates the index and does not model a cold
+system boot. The probe excludes Swift, the host and private profiles. Repeat
+after idle periods and under memory pressure on a test Mac. Separately verify
+installed footprint and native typing.
+
+The Rust conversion fixtures compare the strict and bundled readers against
+owned resources. Coverage includes rare readings, aliases, hot and cold
+history lists, replacement by rename, stale resources, malformed headers
+and corruption of the cold tail detected by the strict reader.
 
 ### Conversion trace measurements
 

@@ -63,6 +63,17 @@ impl Counts {
     }
 
     pub(crate) fn validate(&self) -> io::Result<()> {
+        self.validate_layout()?;
+        if (0..self.len).any(|i| self.get(i) == 0) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid gram count blocks",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_layout(&self) -> io::Result<()> {
         let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid gram count blocks");
         if self.blocks.len() != self.len.div_ceil(BLOCK_ROWS) {
             return Err(invalid());
@@ -78,9 +89,6 @@ impl Counts {
                 .ok_or_else(invalid)?;
         }
         if end != self.bytes.len() as u64 {
-            return Err(invalid());
-        }
-        if (0..self.len).any(|i| self.get(i) == 0) {
             return Err(invalid());
         }
         Ok(())

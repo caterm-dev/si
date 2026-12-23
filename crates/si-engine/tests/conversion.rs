@@ -6197,6 +6197,9 @@ fn bundled_index_matches_owned_candidates_and_detects_stale_resources() -> io::R
     let open = || unsafe { EngineResources::open_runtime(&lex, &gram, &index) };
     {
         let mapped = open()?;
+        // SAFETY: the same verified index remains immutable until drop.
+        let fast = unsafe { EngineResources::open_bundled(&lex, &gram, &index)? };
+        let bundled = CandidateEngine::new(&fast, None);
         assert!(mapped.lexicon().words().eq(original.lexicon().words()));
         assert!(
             mapped
@@ -6226,6 +6229,7 @@ fn bundled_index_matches_owned_candidates_and_detects_stale_resources() -> io::R
                 )
             };
             assert_eq!(convert(&owned), convert(&indexed));
+            assert_eq!(convert(&owned), convert(&bundled));
         }
         // A replacement by rename leaves the already-open engine usable.
         let replacement = directory.path("replacement");
@@ -6244,10 +6248,72 @@ fn bundled_index_matches_owned_candidates_and_detects_stale_resources() -> io::R
     fs::write(&index, &bytes)?;
     assert!(open().is_err());
     bytes[32] ^= 1;
+    let end = bytes.len() - 1;
+    bytes[end] ^= 1;
+    fs::write(&index, &bytes)?;
+    assert!(open().is_err());
+    bytes[end] ^= 1;
     fs::write(&index, &bytes)?;
     lexicon.add_count(ni, 1).unwrap();
     lexicon.save(&lex)?;
     assert!(open().is_err());
     assert!(EngineResources::open(&lex, Some(&gram)).is_ok());
+    Ok(())
+}
+
+#[cfg(all(unix, target_endian = "little"))]
+#[test]
+fn tiered_bundle_keeps_rare_readings_and_complete_successor_lists() -> io::Result<()> {
+    let directory = Scratch::new()?;
+    let mut lexicon = Lexicon::new();
+    let cold = add(&mut lexicon, EN, "scarce", "scarce", 1);
+    let hot = add(&mut lexicon, EN, "common", "common", 100_000);
+    let other = add(&mut lexicon, EN, "shared", "shared", 25);
+    lexicon.add_key(EN, b"rare", cold).unwrap();
+    let mut grams = GramBuilder::new();
+    grams.add(&[hot, other], 10_000).unwrap();
+    grams.add(&[hot, cold], 1).unwrap();
+    grams.add(&[cold, other], 1).unwrap();
+    // Exceed both the reading pool and history budgets. Reuse a spelling to
+    // keep fixture construction small while still creating distinct word IDs.
+    for i in 0..65_536 {
+        let id = add(&mut lexicon, EN, "filler", &format!("fixture{i}"), 3);
+        if i < 4096 {
+            grams.add(&[id, hot], 3).unwrap();
+        }
+    }
+    let original = directory.resources(&mut lexicon, Some(grams))?;
+    let lex = directory.path("base.silex");
+    let gram = directory.path("base.sigram");
+    let index = directory.path("base.siindex");
+    EngineResources::prepare_runtime(&lex, &gram, &index)?;
+    // SAFETY: the test exclusively owns the verified pair and immutable index.
+    let mapped = unsafe { EngineResources::open_bundled(&lex, &gram, &index)? };
+    for id in [hot, cold] {
+        let expected = original.grams().unwrap().context(&[id]);
+        let actual = mapped.grams().unwrap().context(&[id]);
+        assert!(actual.continuations().eq(expected.continuations()));
+        for next in [other, cold, hot] {
+            assert_eq!(actual.count(next), expected.count(next));
+        }
+    }
+    let plain = CandidateEngine::new(&original, None);
+    let tiered = CandidateEngine::new(&mapped, None);
+    for spelling in ["common", "scar", "scarce", "rare", "shared"] {
+        let query = |e: &CandidateEngine<'_>| {
+            e.convert_with_context(
+                spelling,
+                BILINGUAL,
+                false,
+                &[],
+                ConversionPreferences::default(),
+                "common ",
+            )
+        };
+        let expected = query(&plain);
+        assert!(expected.len() > 1);
+        assert_eq!(query(&tiered), expected);
+    }
+    assert_eq!(plain.next_words("common "), tiered.next_words("common "));
     Ok(())
 }

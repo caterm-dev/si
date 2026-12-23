@@ -40,7 +40,8 @@ pub struct Segment {
 pub struct Segmenter<'a> {
     lexicon: &'a Lexicon,
     user: Option<&'a Lexicon>,
-    entries: Arc<Vec<Entry>>,
+    entries: Arc<si_runtime::Array<Entry>>,
+    search_ids: Option<Arc<si_runtime::Array<u32>>>,
     overlay: Vec<Entry>,
     total: f64,
     normalize_inherited: bool,
@@ -56,16 +57,17 @@ const SEGMENT_PENALTY: f64 = std::f64::consts::LN_2;
 // Only dictionary word/user-word identities belong in the retained index. The
 // larger public SegmentKind also represents transient URLs and other input spans.
 #[derive(Clone, Copy)]
+#[repr(C)]
 struct StoredKind {
     id: WordId,
-    user: bool,
-    ambiguous: bool,
+    user: u16,
+    ambiguous: u16,
 }
 impl StoredKind {
     fn segment(self) -> SegmentKind {
-        if self.ambiguous {
+        if self.ambiguous != 0 {
             SegmentKind::Ambiguous
-        } else if self.user {
+        } else if self.user != 0 {
             SegmentKind::UserWord(self.id)
         } else {
             SegmentKind::Word(self.id)
@@ -73,11 +75,91 @@ impl StoredKind {
     }
 }
 #[derive(Clone, Copy)]
+#[repr(C)]
 struct Entry {
     kind: StoredKind,
     score: f64,
     mass: f64,
 }
+// SAFETY: repr(C) WordId/u16/u16 followed by two f64s. All bit patterns
+// are valid, and neither record contains padding, pointers or references.
+unsafe impl si_runtime::Element for Entry {}
+const _: () = assert!(size_of::<Entry>() == 24);
+
+/// Written-text queries binary search a small subset of the full index.
+/// The order and exact f64 scores are inherited from the regular builder.
+pub(crate) struct RuntimeSegments {
+    search_ids: Arc<si_runtime::Array<u32>>,
+    entries: Arc<si_runtime::Array<Entry>>,
+    total: f64,
+}
+
+impl RuntimeSegments {
+    pub(crate) fn write(lexicon: &Lexicon, out: &mut si_runtime::Writer) {
+        let base = Segmenter::new(lexicon);
+        out.array(&[base.total.to_bits()]);
+        // Binary search touches many distant pages. Keep just the ordinals
+        // together so only actual matches need the full scoring record.
+        out.array(
+            &base
+                .entries
+                .iter()
+                .map(|row| row.kind.id.0)
+                .collect::<Vec<_>>(),
+        );
+        out.cold_array(&base.entries);
+    }
+
+    pub(crate) fn read(lexicon: &Lexicon, input: &mut si_runtime::Reader) -> std::io::Result<Self> {
+        let totals = input.array::<u64>()?;
+        let &[total] = &*totals else {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        };
+        let total = f64::from_bits(total);
+        let search_ids = input.array::<u32>()?;
+        let entries = input.cold_array::<Entry>()?;
+        if !total.is_finite()
+            || total < 0.5
+            || entries.len() > lexicon.len()
+            || search_ids.len() != entries.len()
+            || search_ids.iter().any(|&id| id as usize >= lexicon.len())
+            || (input.full_validation()
+                && !entries
+                    .iter()
+                    .map(|row| row.kind.id.0)
+                    .eq(search_ids.iter().copied()))
+            || (input.full_validation()
+                && entries.iter().any(|entry| {
+                    entry.kind.id.0 as usize >= lexicon.len()
+                        || entry.kind.user != 0
+                        || entry.kind.ambiguous > 1
+                        || !entry.score.is_finite()
+                        || !entry.mass.is_finite()
+                }))
+        {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        Ok(Self {
+            entries: Arc::new(entries),
+            search_ids: Arc::new(search_ids),
+            total,
+        })
+    }
+
+    pub(crate) fn bind<'a>(&self, lexicon: &'a Lexicon) -> Segmenter<'a> {
+        Segmenter {
+            lexicon,
+            user: None,
+            entries: Arc::clone(&self.entries),
+            search_ids: Some(Arc::clone(&self.search_ids)),
+            overlay: Vec::new(),
+            total: self.total,
+            normalize_inherited: false,
+            unknown_score: (0.5 / self.total).ln() - SEGMENT_PENALTY,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct EntryView<'a> {
     text: &'a str,
@@ -87,7 +169,7 @@ struct EntryView<'a> {
 }
 impl Entry {
     fn text<'a>(self, base: &'a Lexicon, user: Option<&'a Lexicon>) -> &'a str {
-        let lexicon = if self.kind.user {
+        let lexicon = if self.kind.user != 0 {
             user.expect("user entry")
         } else {
             base
@@ -190,8 +272,8 @@ impl<'a> Segmenter<'a> {
             entries.push(Entry {
                 kind: StoredKind {
                     id,
-                    user: is_user,
-                    ambiguous: kind == SegmentKind::Ambiguous,
+                    user: u16::from(is_user),
+                    ambiguous: u16::from(kind == SegmentKind::Ambiguous),
                 },
                 score: base_count + user_count.min(USER_COUNT_LIMIT) + 1.0,
                 mass: base_count + user_count.min(USER_COUNT_LIMIT) + 1.0,
@@ -207,7 +289,8 @@ impl<'a> Segmenter<'a> {
         Self {
             lexicon,
             user,
-            entries: Arc::new(entries),
+            entries: Arc::new(entries.into()),
+            search_ids: None,
             overlay: Vec::new(),
             total,
             normalize_inherited: false,
@@ -286,12 +369,12 @@ impl<'a> Segmenter<'a> {
             let mut stored = original.map_or_else(
                 || StoredKind {
                     id: words[0].id,
-                    user: true,
-                    ambiguous: false,
+                    user: 1,
+                    ambiguous: 0,
                 },
                 |row| row.kind,
             );
-            stored.ambiguous = kind == SegmentKind::Ambiguous;
+            stored.ambiguous = u16::from(kind == SegmentKind::Ambiguous);
             overlay.push(Entry {
                 kind: stored,
                 mass,
@@ -306,6 +389,7 @@ impl<'a> Segmenter<'a> {
             lexicon: base.lexicon,
             user: Some(user),
             entries: Arc::clone(&base.entries),
+            search_ids: base.search_ids.clone(),
             overlay,
             total,
             normalize_inherited: base.total != total,
@@ -513,7 +597,8 @@ impl<'a> Segmenter<'a> {
 
     fn matches(&self, text: &str, mut visit: impl FnMut(usize, EntryView<'a>)) {
         visit_matches(
-            self.entries.as_slice(),
+            &self.entries,
+            self.search_ids.as_deref().map(|ids| &**ids),
             self.lexicon,
             self.user,
             text,
@@ -532,17 +617,23 @@ impl<'a> Segmenter<'a> {
                 }
             },
         );
-        visit_matches(&self.overlay, self.lexicon, self.user, text, visit);
+        visit_matches(&self.overlay, None, self.lexicon, self.user, text, visit);
     }
 }
 
 fn visit_matches<'a>(
-    mut entries: &[Entry],
+    entries: &[Entry],
+    search_ids: Option<&[u32]>,
     base: &'a Lexicon,
     user: Option<&'a Lexicon>,
     text: &str,
     mut visit: impl FnMut(usize, EntryView<'a>),
 ) {
+    let mut rows = 0..entries.len();
+    let word = |i: usize| match search_ids {
+        Some(ids) => base.text(WordId(ids[i])).unwrap(),
+        None => entries[i].text(base, user),
+    };
     for (offset, character) in text.char_indices() {
         if matches!(character, '\r' | '\n' | '\u{2028}' | '\u{2029}') {
             break;
@@ -550,20 +641,34 @@ fn visit_matches<'a>(
         let end = offset + character.len_utf8();
         let unit = &text[offset..end];
         // Every entry in this range already matches the preceding UTF-8 bytes.
-        let start = entries.partition_point(|entry| &entry.text(base, user)[offset..] < unit);
-        entries = &entries[start..];
-        let end_of_range =
-            entries.partition_point(|entry| entry.text(base, user)[offset..].starts_with(unit));
-        entries = &entries[..end_of_range];
-        let Some(&entry) = entries.first() else {
-            break;
+        let partition = |mut range: Range<usize>, upper: bool| {
+            while range.start < range.end {
+                let mid = range.start + (range.end - range.start) / 2;
+                let suffix = &word(mid)[offset..];
+                let before = if upper {
+                    suffix.starts_with(unit)
+                } else {
+                    suffix < unit
+                };
+                if before {
+                    range.start = mid + 1;
+                } else {
+                    range.end = mid;
+                }
+            }
+            range.start
         };
+        rows.start = partition(rows.clone(), false);
+        rows.end = partition(rows.clone(), true);
+        if rows.is_empty() {
+            break;
+        }
         let splits_run = text.as_bytes().get(end).is_some_and(|next| {
             (character.is_ascii_alphabetic() && next.is_ascii_alphabetic())
                 || (character.is_ascii_digit() && next.is_ascii_digit())
         });
-        if entry.text(base, user).len() == end && !splits_run {
-            visit(end, entry.view(base, user));
+        if !splits_run && word(rows.start).len() == end {
+            visit(end, entries[rows.start].view(base, user));
         }
     }
 }

@@ -1100,25 +1100,48 @@ binary searches sorted complete keys; prefix lookup streams from its lower
 bound in byte order. The conversion engine uses the compact runtime records
 described above. Matching and ranking semantics remain unchanged.
 
-The macOS build generates `base.siindex` from the staged SILEX v4 and word
-SIGRAM pair. It keeps both original files for fallback. This build-local cache
-stores aligned little-endian arrays of decoded words, readings, keys, postings,
-gram successors, count data and lookup directories. It has a separate version
-from the editable formats. Bump the cache version when changing its layout,
-including the gram hash or probing policy. The app opens it once through the
-bundle-only C entry point. Startup checks fingerprints of both source files and
-the entire cache payload, validates spans, ordering, count blocks, hash slots
-and word IDs, and thereby touches the pages before interactive use. Fingerprints
-detect stale resources within a build. The signed bundle supplies integrity.
-If opening or validating the cache fails, Swift opens the original pair.
+The macOS build generates `base.siindex` v2 from the staged SILEX v4 and word
+SIGRAM pair, preserving the original files for fallback. This build-local
+cache uses aligned little-endian arrays. Bump its version for changes to the
+layout, normalized spelling rules, abbreviation ordering, correction group
+selection, segmentation scores or gram probing policy.
 
-The read-only mapping lives until the last array owner drops, including across
-user and App Learning overlay replacements. Replace the file by rename only.
-Never truncate or edit a mapped file in place. The OS may reclaim clean pages
-and fault them back under pressure. No mapping is created per keystroke.
-Segmentation, scoring and correction caches and the neural model remain in
-memory. Editable files, Swift package fixtures and iOS keep their existing
-loading path. Measure file size, live allocations and process footprint separately.
+- The contiguous hot section contains word text and counts, offsets, gram
+  directory metadata, incoming bigram mass, alias and correction locations,
+  and a UTF-8 pool for the top 65,536 words by base count (ties by ID), single
+  Unicode scalars and readings outside the compact offset range. Short cold
+  readings reference the original key pool directly. The engine filters
+  impossible base completions by length before retrieving the reading.
+- At each gram order the build ranks complete history groups by total count,
+  breaking ties by original row order. It packs up to 4,096 groups within
+  131,072 successor rows into the hot section. An oversized list stays in
+  the canonical table. Every cold list remains available with its exact
+  counts. Iteration and editable saves use canonical order.
+- A second contiguous region holds the sorted conversion rows, spelling and
+  key bytes, gram successors, packed counts and hash keys. A short prefix can
+  traverse many of these pages. At open time macOS receives advisory
+  asynchronous read-ahead requests for this region in chunks of up to 1 MiB.
+  It can populate the file cache without making those pages resident in the
+  process. Read-ahead can increase disk traffic, particularly on short runs.
+- The cold region holds auxiliary lookup and text-order directories, postings,
+  gram iteration slots and precomputed written-text segmentation records.
+  Binary search uses hot word IDs, loading a scoring record for a match.
+  Two bits per base word identify its language for context scoring without
+  overlays. User and app overlays still share the immutable base index.
+  The OS can reclaim clean pages from any region. No pages are locked.
+- The build reopens an owned copy of the output and validates all three regions,
+  word IDs, references and gram pairing before packaging. The strict reader
+  checks both hashes too. Only the immutable bundle entry point uses the
+  fast reader. It fingerprints both original files and the hot prefix,
+  checks layout and array bounds, and skips checksumming the search and cold
+  regions. Swift opens the original pair on an opening error. A same-size
+  change inside either deferred region after packaging is outside the fast reader's
+  integrity checks. Bundle integrity and replacement by rename are required.
+  Never truncate or edit a live mapping in place.
+
+Editable files, Swift package fixtures and iOS keep their existing loading
+paths. The neural model is unchanged. Measure package size, mapped residency,
+private allocations and physical footprint separately.
 
 Saving writes one versioned snapshot at a caller-selected path. It replaces
 the previous file after writing and syncing a sibling temporary file, with

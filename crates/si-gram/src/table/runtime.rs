@@ -45,8 +45,10 @@ impl GramModel {
 
 impl<const N: usize> Table<N> {
     fn write_runtime(&self, out: &mut Writer) {
-        out.array(&self.next);
-        out.array(&self.counts.bytes);
+        HotRows::write(self, out);
+        out.array(&[self.next_max, self.history_max, self.groups as u32]);
+        out.search_array(&self.next);
+        out.search_array(&self.counts.bytes);
         out.array(
             &self
                 .counts
@@ -69,18 +71,23 @@ impl<const N: usize> Table<N> {
                 ..
             } => {
                 out.array::<u8>(&[2]);
-                out.array(keys);
+                out.search_array(keys);
                 out.array(slots);
-                out.array(group_slots);
+                out.cold_array(group_slots);
                 out.array(ends);
             }
         }
     }
 
     fn read_runtime(input: &mut Reader) -> io::Result<Self> {
-        let next: Array<u32> = input.array()?;
+        let hot = HotRows::read(input)?;
+        let max = input.array::<u32>()?;
+        let &[next_max, history_max, group_count] = &*max else {
+            return Err(invalid());
+        };
+        let next: Array<u32> = input.search_array()?;
         let len = next.len();
-        let bytes = input.array()?;
+        let bytes = input.search_array()?;
         let widths = input.array::<u8>()?;
         if len > u32::MAX as usize || widths.len() != len.div_ceil(BLOCK_ROWS) {
             return Err(invalid());
@@ -97,7 +104,14 @@ impl<const N: usize> Table<N> {
             })
             .collect();
         let counts = Counts { len, blocks, bytes };
-        counts.validate()?;
+        if input.full_validation() {
+            counts.validate()?;
+            if next.iter().copied().max().unwrap_or(0) != next_max {
+                return Err(invalid());
+            }
+        } else {
+            counts.validate_layout()?;
+        }
         let directory = match &*input.array::<u8>()? {
             [0] if len == 0 => Directory::Empty,
             [1] if N == 2 => {
@@ -113,9 +127,9 @@ impl<const N: usize> Table<N> {
                 Directory::Dense(offsets)
             }
             [2] => {
-                let keys = input.array::<u32>()?;
+                let keys = input.search_array::<u32>()?;
                 let slots = input.array::<u32>()?;
-                let group_slots = input.array::<u32>()?;
+                let group_slots = input.cold_array::<u32>()?;
                 let ends = input.array::<u32>()?;
                 let groups = ends.len();
                 if !slots.len().is_power_of_two()
@@ -127,10 +141,11 @@ impl<const N: usize> Table<N> {
                     || ends.last() != Some(&(len as u32))
                     || ends.windows(2).any(|pair| pair[0] >= pair[1])
                     || slots.iter().filter(|&&slot| slot != 0).count() != groups
-                    || group_slots
-                        .iter()
-                        .enumerate()
-                        .any(|(i, &slot)| slots.get(slot as usize) != Some(&(i as u32 + 1)))
+                    || input.full_validation()
+                        && group_slots
+                            .iter()
+                            .enumerate()
+                            .any(|(i, &slot)| slots.get(slot as usize) != Some(&(i as u32 + 1)))
                 {
                     return Err(invalid());
                 }
@@ -144,21 +159,33 @@ impl<const N: usize> Table<N> {
             }
             _ => return Err(invalid()),
         };
-        let mut table = Self {
+        let table = Self {
             directory,
             counts,
-            next_max: next.iter().copied().max().unwrap_or(0),
+            next_max,
+            hot,
             next,
-            groups: 0,
-            history_max: 0,
+            groups: group_count as usize,
+            history_max,
         };
+        if !input.full_validation() {
+            return Ok(table);
+        }
         let mut groups = 0;
         let mut history_max = 0;
         let mut previous = None;
         for (history, range) in table.groups() {
             if previous >= Some(history)
                 || table.directory.range(&history[..N - 1]) != range
-                || table.next[range].windows(2).any(|w| w[0] >= w[1])
+                || table.next[range.clone()].windows(2).any(|w| w[0] >= w[1])
+            {
+                return Err(invalid());
+            }
+            if let Some(hot) = &table.hot
+                && let Some(context) = hot.context(&range)
+                && !context.continuations().eq(range
+                    .clone()
+                    .map(|i| (crate::WordId(table.next[i]), table.counts.get(i))))
             {
                 return Err(invalid());
             }
@@ -166,8 +193,80 @@ impl<const N: usize> Table<N> {
             history_max = history_max.max(*history.iter().max().unwrap());
             groups += 1;
         }
-        table.groups = groups;
-        table.history_max = history_max;
+        if table.groups != groups || table.history_max != history_max {
+            return Err(invalid());
+        }
         Ok(table)
+    }
+}
+
+/// Cache entire successor lists in descending order of observed history mass.
+/// Never cut a list or change the canonical ordering used by iteration and saves.
+pub(super) struct HotRows {
+    starts: std::collections::HashMap<usize, usize>,
+    next: Array<u32>,
+    counts: Counts,
+}
+
+impl HotRows {
+    fn write<const N: usize>(table: &Table<N>, out: &mut Writer) {
+        // Per-order bounds limit both payload size and history directory cost.
+        const MAX_ROWS: usize = 131_072;
+        const MAX_GROUPS: usize = 4096;
+        let mut ranked: Vec<_> = table
+            .groups()
+            .map(|(_, range)| {
+                let mass: u128 = range.clone().map(|i| table.counts.get(i) as u128).sum();
+                (std::cmp::Reverse(mass), range.start, range.end)
+            })
+            .collect();
+        ranked.sort_unstable();
+        let mut starts = Vec::new();
+        let mut next = Vec::new();
+        let mut counts = Vec::new();
+        for (_, start, end) in ranked.into_iter().take(MAX_GROUPS) {
+            if next.len() + end - start > MAX_ROWS {
+                continue;
+            }
+            starts.extend([start as u32, next.len() as u32]);
+            next.extend_from_slice(&table.next[start..end]);
+            counts.extend((start..end).map(|i| table.counts.get(i)));
+        }
+        out.array(&starts);
+        out.array(&next);
+        out.array(&counts);
+    }
+
+    fn read(input: &mut Reader) -> io::Result<Option<Box<Self>>> {
+        let offsets = input.array::<u32>()?;
+        let next = input.array::<u32>()?;
+        let values = input.array::<u64>()?;
+        if values.len() != next.len() || offsets.len() % 2 != 0 || values.contains(&0) {
+            return Err(invalid());
+        }
+        if next.is_empty() {
+            return Ok(None);
+        }
+        let starts = offsets
+            .chunks_exact(2)
+            .map(|pair| (pair[0] as usize, pair[1] as usize))
+            .collect();
+        Ok(Some(Box::new(Self {
+            starts,
+            next,
+            counts: Counts::from_values(&values),
+        })))
+    }
+
+    #[inline]
+    pub(super) fn context(&self, range: &std::ops::Range<usize>) -> Option<crate::Context<'_>> {
+        let &start = self.starts.get(&range.start)?;
+        Some(crate::Context {
+            next: self.next.get(start..start.checked_add(range.len())?)?,
+            counts: super::counts::View {
+                counts: &self.counts,
+                start,
+            },
+        })
     }
 }

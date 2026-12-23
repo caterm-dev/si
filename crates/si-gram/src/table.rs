@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 pub(crate) struct Table<const N: usize> {
     directory: Directory,
+    hot: Option<Box<runtime::HotRows>>,
     pub(crate) next: si_runtime::Array<u32>,
     pub(crate) counts: Counts,
     pub(crate) groups: usize,
@@ -70,6 +71,7 @@ impl<const N: usize> Table<N> {
         let directory = Directory::build(&histories, N - 1, ends)?;
         Ok(Self {
             directory,
+            hot: None,
             next: next.into(),
             counts,
             groups,
@@ -99,6 +101,12 @@ impl<const N: usize> Table<N> {
 
     pub(crate) fn context(&self, history: &[u32]) -> Context<'_> {
         let range = self.directory.range(history);
+        if !range.is_empty()
+            && let Some(hot) = &self.hot
+            && let Some(view) = hot.context(&range)
+        {
+            return view;
+        }
         Context {
             next: &self.next[range.clone()],
             counts: View {

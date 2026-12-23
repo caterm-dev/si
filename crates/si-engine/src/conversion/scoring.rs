@@ -37,8 +37,9 @@ impl<'a> Corpus<'a> {
     fn new(resources: &'a EngineResources) -> Self {
         let total_count = resources
             .lexicon()
-            .words()
-            .map(|word| word.count as f64)
+            .counts()
+            .iter()
+            .map(|&count| count as f64)
             .sum();
         let grams = resources.grams();
         // Preserve the existing search history for models through order four.
@@ -54,8 +55,8 @@ impl<'a> Corpus<'a> {
     }
 
     fn count(self, id: Option<WordId>) -> f64 {
-        id.and_then(|id| self.lexicon.word(id))
-            .map_or(0.0, |word| word.count as f64)
+        id.and_then(|id| self.lexicon.count(id))
+            .map_or(0.0, |count| count as f64)
     }
 
     fn frequency(self, count: f64) -> f64 {
@@ -94,11 +95,16 @@ impl<'a> Scoring<'a> {
         let app = app
             .map(Corpus::new)
             .filter(|corpus| !corpus.lexicon.is_empty());
+        let incoming = base.runtime.as_ref().map(|r| &r.incoming);
         let base = Corpus::new(base);
         // Count exact lexeme IDs, once per immutable resource snapshot. A word
         // absent from the corpus tokenization cannot supply negative evidence.
         let mut base_incoming = vec![0.0; base.lexicon.len()];
-        if let Some(grams) = base.grams {
+        if let Some(incoming) = incoming {
+            for &(id, mass) in incoming {
+                base_incoming[id as usize] = mass;
+            }
+        } else if let Some(grams) = base.grams {
             for ([_, next], count) in grams.bigrams() {
                 base_incoming[next.0 as usize] += count as f64;
             }

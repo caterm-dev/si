@@ -39,6 +39,13 @@ pub use pruning::{ModelPruning, prune_model_to_bytes};
 pub struct EngineResources {
     lexicon: Lexicon,
     grams: Option<GramModel>,
+    pub(crate) runtime: Option<Runtime>,
+}
+
+pub(crate) struct Runtime {
+    pub(crate) segments: crate::segmentation::RuntimeSegments,
+    pub(crate) lookup: crate::conversion::RuntimeLookup,
+    pub(crate) incoming: Vec<(u32, f64)>,
 }
 
 impl EngineResources {
@@ -51,7 +58,11 @@ impl EngineResources {
         let grams = grams
             .map(|path| open_compatible_grams(path, &lexicon))
             .transpose()?;
-        Ok(Self { lexicon, grams })
+        Ok(Self {
+            lexicon,
+            grams,
+            runtime: None,
+        })
     }
 
     /// Build from the same immutable pair that will ship with the app.
@@ -64,22 +75,87 @@ impl EngineResources {
             .as_ref()
             .unwrap()
             .write_runtime(&mut writer)?;
-        writer.save(output, lexicon, grams)
+        crate::conversion::RuntimeLookup::write(&resources.lexicon, &mut writer);
+        crate::segmentation::RuntimeSegments::write(&resources.lexicon, &mut writer);
+        let mut incoming = vec![0.0f64; resources.lexicon.len()];
+        for ([_, id], count) in resources.grams().unwrap().bigrams() {
+            incoming[id.0 as usize] += count as f64;
+        }
+        let (ids, masses): (Vec<_>, Vec<_>) = incoming
+            .into_iter()
+            .enumerate()
+            .filter(|(_, mass)| *mass > 0.0)
+            .map(|(id, mass)| (id as u32, mass.to_bits()))
+            .unzip();
+        writer.array(&ids);
+        writer.array(&masses);
+        drop(resources);
+        writer.save(output, lexicon, grams)?;
+        Self::read_runtime(si_runtime::Reader::check(output, lexicon, grams)?).map(drop)
     }
 
     /// # Safety
     /// The runtime index must remain immutable until all resources have dropped.
     pub unsafe fn open_runtime(lexicon: &Path, grams: &Path, index: &Path) -> io::Result<Self> {
+        unsafe { Self::load_runtime(lexicon, grams, index, false) }
+    }
+
+    /// # Safety
+    /// Only use an immutable app bundle fully checked during packaging.
+    pub unsafe fn open_bundled(lexicon: &Path, grams: &Path, index: &Path) -> io::Result<Self> {
+        unsafe { Self::load_runtime(lexicon, grams, index, true) }
+    }
+
+    unsafe fn load_runtime(
+        lexicon: &Path,
+        grams: &Path,
+        index: &Path,
+        bundled: bool,
+    ) -> io::Result<Self> {
         paragraph_snapshot::check_no_pending_ingest(lexicon)?;
         paragraph_snapshot::check_no_pending_ingest(grams)?;
-        let mut reader = unsafe { si_runtime::Reader::open(index, lexicon, grams)? };
+        let reader = if bundled {
+            unsafe { si_runtime::Reader::bundled(index, lexicon, grams)? }
+        } else {
+            unsafe { si_runtime::Reader::open(index, lexicon, grams)? }
+        };
+        Self::read_runtime(reader)
+    }
+
+    fn read_runtime(mut reader: si_runtime::Reader) -> io::Result<Self> {
+        let full = reader.full_validation();
         let lexicon = Lexicon::read_runtime(&mut reader)?;
         let grams = GramModel::read_runtime(&mut reader)?;
+        let lookup = crate::conversion::RuntimeLookup::read(&mut reader, &lexicon)?;
+        let segments = crate::segmentation::RuntimeSegments::read(&lexicon, &mut reader)?;
+        let ids = reader.array::<u32>()?;
+        let masses = reader.array::<u64>()?;
+        if ids.len() != masses.len()
+            || ids.iter().any(|&id| id as usize >= lexicon.len())
+            || masses.iter().any(|&v| !f64::from_bits(v).is_finite())
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid incoming counts",
+            ));
+        }
+        let incoming = ids
+            .iter()
+            .zip(masses.iter())
+            .map(|(&id, &mass)| (id, f64::from_bits(mass)))
+            .collect();
         reader.finish()?;
-        grams.check_lexicon(&lexicon)?;
+        if full {
+            grams.check_lexicon(&lexicon)?;
+        }
         Ok(Self {
             lexicon,
             grams: Some(grams),
+            runtime: Some(Runtime {
+                lookup,
+                incoming,
+                segments,
+            }),
         })
     }
 

@@ -105,8 +105,9 @@ void si_preceding_text_cache_free(SIPrecedingTextCache *cache);
 
 /* UTF-8 paths. Grams is optional. NULL indicates resources could not be loaded. */
 SIEngine *si_engine_open(const char *lexicon, const char *grams);
-/* Immutable app resources only. Do not modify or truncate base.siindex while
-   this engine or any derived engine lives. Returns NULL on cache mismatch. */
+/* Only for immutable app bundles fully validated during packaging. The cold
+   payload is demand paged without a second checksum scan. Never change or
+   truncate base.siindex while this engine or any derived engine lives. */
 SIEngine *si_engine_open_indexed(const char *directory);
 /* Optional local model. Call with exclusive access before publishing the engine. */
 // Model selection: 0 disables ranking, 1 selects Small, 2 selects Large.

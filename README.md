@@ -798,11 +798,17 @@ storage. Runtime memory optimization also shares loaded primary
 readings with lookup keys, trims decoded arrays, and uses compact ID-based
 lookup/segmentation records with pooled normalized spelling bytes. Existing
 matching, scoring, source spans and deterministic ordering are preserved.
-The macOS build also generates a disposable `SIEngine/base.siindex` from the
-validated bundled pair. The app maps its decoded lexicon and word-gram arrays
-read-only. This trades additional bundle space for fewer private allocations.
-A missing or invalid index falls back to the original snapshots. User and App
-Learning files continue to use the editable formats. See the
+The macOS build generates a disposable `SIEngine/base.siindex` from the
+validated pair. A contiguous hot section holds common readings, frequent
+successor lists and search metadata. On macOS the engine requests asynchronous
+read-ahead for the search arrays traversed by short prefixes. It leaves full
+segmentation scores and auxiliary indexes to demand paging. This trades more
+bundle space and potentially more file-cache I/O for fewer private allocations
+and less initialization work. Packaging checks the complete
+index. The app checks the source pair and hot section at launch, falling back
+to the original snapshots if those checks fail. Only use the prevalidated,
+immutable bundle here. User and App Learning files keep their editable
+formats. See the
 [macOS runtime comparison](docs/TESTING.md#macos-runtime-index).
 
 New gram saves use [SIGRAM v5](docs/SIGRAM_FORMAT.md): grouped histories,

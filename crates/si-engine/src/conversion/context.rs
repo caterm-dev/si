@@ -40,6 +40,7 @@ mod tests;
 
 pub(super) struct Context<'a> {
     base_segmenter: Arc<Segmenter<'a>>,
+    languages: Option<&'a [u8]>,
     user_segmenter: Option<Arc<Segmenter<'a>>>,
     app_segmenter: Option<Segmenter<'a>>,
     base: &'a Lexicon,
@@ -57,7 +58,7 @@ impl<'a> Context<'a> {
         user: Option<&'a Lexicon>,
         config: FieldContextConfig,
     ) -> Self {
-        Self::with_app(base, user, None, config)
+        Self::with_app(base, user, None, config, None)
     }
 
     pub(super) fn with_app(
@@ -65,11 +66,15 @@ impl<'a> Context<'a> {
         user: Option<&'a Lexicon>,
         app: Option<&'a Lexicon>,
         config: FieldContextConfig,
+        runtime: Option<&'a crate::resources::Runtime>,
     ) -> Self {
         Self {
+            languages: runtime.map(|r| &*r.lookup.languages),
             app_segmenter: app.map(|app| Segmenter::with_user(base, app)),
             app,
-            base_segmenter: Arc::new(Segmenter::new(base)),
+            base_segmenter: Arc::new(
+                runtime.map_or_else(|| Segmenter::new(base), |r| r.segments.bind(base)),
+            ),
             user_segmenter: user.map(|user| Arc::new(Segmenter::with_user(base, user))),
             base,
             user,
@@ -85,6 +90,7 @@ impl<'a> Context<'a> {
     pub(super) fn user_snapshot(&self, user: Option<&'a Lexicon>) -> Self {
         Self {
             base_segmenter: Arc::clone(&self.base_segmenter),
+            languages: self.languages,
             user_segmenter: user
                 .map(|user| Arc::new(Segmenter::with_shared_user(&self.base_segmenter, user))),
             app_segmenter: None,
@@ -99,6 +105,7 @@ impl<'a> Context<'a> {
     pub(super) fn app_snapshot(&self, app: &'a Lexicon) -> Self {
         Self {
             base_segmenter: Arc::clone(&self.base_segmenter),
+            languages: self.languages,
             user_segmenter: self.user_segmenter.clone(),
             app_segmenter: Some(Segmenter::with_shared_user(&self.base_segmenter, app)),
             base: self.base,
@@ -255,6 +262,25 @@ impl<'a> Context<'a> {
         source: ModelKind,
         scoring: &Scoring<'_>,
     ) -> History {
+        if let SegmentKind::Word(id) = segment.kind
+            && self.user.is_none()
+            && self.app.is_none()
+            && let Some(tags) = self.languages
+        {
+            let i = id.0 as usize;
+            let tag = (tags[i / 4] >> ((i % 4) * 2)) & 3;
+            let Some(&language) = Language::ALL.get(tag.wrapping_sub(1) as usize) else {
+                return History::default();
+            };
+            return scoring.extend_history(
+                previous,
+                language,
+                WordIds {
+                    base: Some(id),
+                    ..WordIds::default()
+                },
+            );
+        }
         let auxiliary = if source == ModelKind::App {
             self.app
         } else {
@@ -275,7 +301,10 @@ impl<'a> Context<'a> {
             let paired =
                 |lexicon: &Lexicon| lexicon.find_reading(reading.index, reading.key, word.text);
             let ids = WordIds {
-                base: paired(self.base),
+                base: match segment.kind {
+                    SegmentKind::Word(id) => Some(id),
+                    _ => paired(self.base),
+                },
                 user: self.user.and_then(paired),
                 app: self.app.and_then(paired),
             };

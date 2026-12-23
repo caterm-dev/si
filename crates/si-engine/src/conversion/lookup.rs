@@ -732,7 +732,9 @@ impl<'a> Lookup<'a> {
                     } else {
                         Rows::single(terminals)
                     };
-                    eligible.visit(|row| {
+                    let limit =
+                        length.saturating_add(self.search_config.completion_missing_letter_limit);
+                    eligible.visit_bounded(limit, |row| {
                         if aliased && !matches_umlaut_aliases(row.reading, &spelling[..length]) {
                             return;
                         }
@@ -976,6 +978,115 @@ fn lookup_syllable(syllable: &str) -> Cow<'_, str> {
             Cow::Borrowed(original) if value == *original => Cow::Borrowed(original),
             _ => Cow::Owned(value.to_owned()),
         },
+    }
+}
+
+pub(crate) struct RuntimeLookup {
+    pub(super) languages: si_runtime::Array<u8>,
+    entries: [table::RuntimeTable; 2],
+    abbreviated: Vec<(si_runtime::Array<u8>, table::RuntimeTable)>,
+}
+
+impl RuntimeLookup {
+    pub(crate) fn write(base: &Lexicon, out: &mut si_runtime::Writer) {
+        // Use only public dictionary counts. Stable ID breaks frequency ties.
+        const HOT_WORDS: usize = 65_536;
+        let mut order: Vec<_> = (0..base.len()).collect();
+        let mut frequent = vec![false; base.len()];
+        if order.len() > HOT_WORDS {
+            order.select_nth_unstable_by_key(HOT_WORDS, |&id| {
+                (std::cmp::Reverse(base.counts()[id]), id)
+            });
+        }
+        for &id in order.iter().take(HOT_WORDS) {
+            frequent[id] = true;
+        }
+        for word in base.words() {
+            if word.text.chars().count() == 1 {
+                frequent[word.id.0 as usize] = true;
+            }
+        }
+        // Context-only scoring needs the language but no reading bytes when
+        // there are no overlay IDs to pair. Keep two bits per base word.
+        let mut languages = vec![0u8; base.len().div_ceil(4)];
+        for word in base.words() {
+            if let Some(language) = word.reading.and_then(|r| Language::from_index(r.index)) {
+                let id = word.id.0 as usize;
+                languages[id / 4] |= (language as u8 + 1) << ((id % 4) * 2);
+            }
+        }
+        out.array(&languages);
+        let lookup = Lookup::base(base, EngineConfig::default());
+        for table in &lookup.entries {
+            table.write(out, &frequent);
+        }
+        let mut abbreviated: Vec<_> = lookup.abbreviated.into_iter().collect();
+        abbreviated.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        out.array(&[abbreviated.len() as u32]);
+        for (key, table) in abbreviated {
+            out.array(&key);
+            table.write(out, &frequent);
+        }
+    }
+
+    pub(crate) fn read(input: &mut si_runtime::Reader, base: &Lexicon) -> std::io::Result<Self> {
+        let languages = input.array::<u8>()?;
+        if languages.len() != base.len().div_ceil(4) {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        let entries = [
+            table::RuntimeTable::read(input, base)?,
+            table::RuntimeTable::read(input, base)?,
+        ];
+        let count = input.array::<u32>()?;
+        let &[count] = &*count else {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        };
+        let mut abbreviated = Vec::new();
+        for _ in 0..count {
+            let key = input.array()?;
+            let table = table::RuntimeTable::read(input, base)?;
+            abbreviated.push((key, table));
+        }
+        Ok(Self {
+            languages,
+            entries,
+            abbreviated,
+        })
+    }
+
+    pub(super) fn bind<'a>(&'a self, base: &'a Lexicon, config: EngineConfig) -> Lookup<'a> {
+        let entries = Language::ALL.map(|lang| self.entries[lang as usize].bind(base, lang));
+        let abbreviated = self
+            .abbreviated
+            .iter()
+            .map(|(key, table)| (key.to_vec(), table.bind(base, Language::Chinese)))
+            .collect();
+        let mut aliases: HashMap<_, Vec<_>> = HashMap::new();
+        for (language, table) in self.entries.iter().enumerate() {
+            for (id, spelling) in table.aliases() {
+                let ids = WordIds {
+                    base: Some(id),
+                    ..WordIds::default()
+                };
+                aliases
+                    .entry(ids)
+                    .or_default()
+                    .push((language, spelling.to_vec()));
+            }
+        }
+        Lookup {
+            search_config: config.candidate_search,
+            correction_config: config.pinyin_correction,
+            entries,
+            abbreviated,
+            aliases,
+            correction_order: OnceLock::new(),
+            resident: None,
+            layer: 0,
+            paired_ids: HashMap::new(),
+            prefixes: Default::default(),
+        }
     }
 }
 

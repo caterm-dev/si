@@ -335,11 +335,11 @@ impl Lexicon {
         out.array(self.text.as_bytes());
         out.array(&self.ends);
         out.array(&self.counts);
-        out.array(&self.shared_readings);
-        out.array(&self.text_order);
-        out.array(&self.index.keys);
-        out.array(&self.index.records);
-        out.array(&self.index.postings);
+        out.cold_array(&self.shared_readings);
+        out.cold_array(&self.text_order);
+        out.search_array(&self.index.keys);
+        out.cold_array(&self.index.records);
+        out.cold_array(&self.index.postings);
         Ok(())
     }
 
@@ -348,26 +348,18 @@ impl Lexicon {
             text: si_runtime::Text::read(input)?,
             ends: input.array()?,
             counts: input.array()?,
-            shared_readings: input.array()?,
-            text_order: input.array()?,
+            shared_readings: input.cold_array()?,
+            text_order: input.cold_array()?,
             index: KeyIndex {
-                keys: input.array()?,
-                records: input.array()?,
-                postings: input.array()?,
+                keys: input.search_array()?,
+                records: input.cold_array()?,
+                postings: input.cold_array()?,
             },
             ..Self::new()
         };
         let n = lexicon.len();
         let index = &lexicon.index;
         validate_ends(lexicon.ends.iter().copied(), lexicon.text.len())?;
-        validate_ends(
-            index.records.iter().map(|row| row.key_end),
-            index.keys.len(),
-        )?;
-        validate_ends(
-            index.records.iter().map(|row| row.postings_end),
-            index.postings.len(),
-        )?;
         if n > u32::MAX as usize
             || lexicon.ends.len() != n
             || lexicon.shared_readings.len() != n
@@ -376,15 +368,28 @@ impl Lexicon {
                 .ends
                 .iter()
                 .any(|&end| !lexicon.text.is_char_boundary(end as usize))
-            || lexicon
-                .shared_readings
-                .iter()
-                .any(|&key| key as usize > index.records.len())
-            || lexicon.text_order.iter().any(|&id| id as usize >= n)
         {
             return Err(invalid("invalid runtime dictionary span or reference"));
         }
-        validate_lexicon(&lexicon, true)?;
+        if input.full_validation() {
+            if lexicon
+                .shared_readings
+                .iter()
+                .any(|&key| key as usize > index.records.len())
+                || lexicon.text_order.iter().any(|&id| id as usize >= n)
+            {
+                return Err(invalid("invalid runtime dictionary reference"));
+            }
+            validate_ends(
+                index.records.iter().map(|row| row.key_end),
+                index.keys.len(),
+            )?;
+            validate_ends(
+                index.records.iter().map(|row| row.postings_end),
+                index.postings.len(),
+            )?;
+            validate_lexicon(&lexicon, true)?;
+        }
         Ok(lexicon)
     }
 }
