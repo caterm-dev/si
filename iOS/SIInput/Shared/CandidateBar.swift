@@ -201,7 +201,7 @@ final class CandidateBar: UIView {
         if idle {
             if showsLearningNotice {
                 let title = strings.text("Sentence Learning is on · Manage")
-                let notice = candidate(title, label: title, primary: true)
+                let notice = candidate(title, label: title, showsBackground: true)
                 notice.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
                 notice.addAction(UIAction { [weak self] _ in
                     self?.learning.sendActions(for: .touchUpInside)
@@ -209,7 +209,7 @@ final class CandidateBar: UIView {
             }
             let source = strings.text(session.suggestions.isEmpty ? "Quick reply" : "Next word")
             for (index, text) in session.idleItems.enumerated() {
-                let button = candidate(text, label: "\(text), \(source)", primary: false)
+                let button = candidate(text, label: "\(text), \(source)")
                 button.addAction(UIAction { [weak session] _ in
                     session?.selectIdleItem(index, revision: revision)
                 }, for: .touchUpInside)
@@ -217,25 +217,25 @@ final class CandidateBar: UIView {
             return
         }
         if let command = session.command {
-            let button = candidate("↳ " + command.rawValue, label: strings.format("Generate %@", command.rawValue), primary: false)
+            let button = candidate("↳ " + command.rawValue, label: strings.format("Generate %@", command.rawValue))
             button.addAction(UIAction { [weak session] _ in
                 session?.runCommand(revision: revision)
             }, for: .touchUpInside)
         }
         for (index, row) in session.rows.enumerated() {
-            let button = candidate(row.text, label: "\(row.text), \(strings.description(for: row))", primary: index == 0)
+            let button = candidate(row.text, label: "\(row.text), \(strings.description(for: row))")
             button.addAction(UIAction { [weak session] _ in
                 session?.select(index, revision: revision)
             }, for: .touchUpInside)
         }
     }
 
-    private func candidate(_ title: String, label: String, primary: Bool) -> UIButton {
+    private func candidate(_ title: String, label: String, showsBackground: Bool = false) -> UIButton {
         let button = UIButton(type: .system)
         button.setTitle(title, for: .normal)
         button.accessibilityLabel = label
         button.titleLabel?.font = UIFont.systemFont(ofSize: CGFloat(session.profile.candidateSize))
-        if primary {
+        if showsBackground {
             button.insetsLayoutMarginsFromSafeArea = false
             let highlight = UIView()
             highlight.backgroundColor = KeyboardView.keyColor.withAlphaComponent(0.75)

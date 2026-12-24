@@ -3,72 +3,93 @@ import SICore
 
 struct SettingsView: View {
     @Bindable var settings: KeyboardSettings
-    @Environment(\.dismiss) private var dismiss
+    var inPractice = false
 
     var body: some View {
-        NavigationStack {
-            Form {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if !inPractice {
+                    HStack {
+                        Text("SI Keyboard")
+                            .font(.largeTitle.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        NavigationLink {
+                            KeyboardGuide()
+                        } label: {
+                            Label("Setup", systemImage: "book")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 44)
+                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: .capsule)
+                        }
+                    }
+                    NavigationLink {
+                        PracticeView(settings: settings)
+                    } label: {
+                        KeyboardBanner()
+                    }
+                    .buttonStyle(.plain)
+                }
                 if let error = settings.error {
-                    Section {
-                        Text(LocalizedStringKey(error)).foregroundStyle(.red)
+                    VStack(alignment: .leading) {
+                        Label(LocalizedStringKey(error), systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
                         Button("Retry") {
                             if settings.ready { settings.save() }
                             else { Task { await settings.load() } }
                         }
+                        .buttonStyle(.bordered)
                     }
-                }
-                Section("Enable SI Keyboard") {
-                    Label("Open Settings → General → Keyboard → Keyboards.", systemImage: "1.circle")
-                    Label("Tap Add New Keyboard and select SI Keyboard.", systemImage: "2.circle")
-                    Label("Hold the globe key in a text field and select SI Keyboard.", systemImage: "3.circle")
-                    Link("Open App Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
                 }
                 if settings.ready {
-                    Section {
-                        Toggle("AI ranking", isOn: $settings.profile.ranking)
-                        Toggle("Pinyin correction", isOn: $settings.profile.correction)
-                        Toggle("Next-word suggestions", isOn: $settings.profile.nextWordSuggestions)
-                        Toggle("Smart word spacing", isOn: $settings.profile.smartSpacing)
-                        NavigationLink("Punctuation") { punctuation }
-                        NavigationLink("Quick commands") { commands }
-                    } header: {
-                        Text("Typing")
-                    } footer: {
-                        Text("Smart spacing separates English words and Chinese–English boundaries. During composition, Space accepts the first result. Tap a suggestion or quick reply to insert it. Return inserts your original spelling. Reopen the system keyboard to refresh settings.")
+                    SettingsGroup(title: "Typing", note: "Reopen the keyboard to apply changes.") {
+                        Toggle(isOn: $settings.profile.correction) {
+                            SettingsLabel("Pinyin correction", "checkmark.circle.fill", .blue)
+                        }
+                        Toggle(isOn: $settings.profile.ranking) {
+                            SettingsLabel("AI ranking", "sparkles", .indigo)
+                        }
+                        Toggle(isOn: $settings.profile.nextWordSuggestions) {
+                            SettingsLabel("Next-word suggestions", "ellipsis.bubble.fill", .teal)
+                        }
+                        Toggle(isOn: $settings.profile.smartSpacing) {
+                            SettingsLabel("Smart word spacing", "space", .orange)
+                        }
                     }
-                    Section {
-                        NavigationLink {
+                    SettingsGroup(title: "Customize") {
+                        SettingsLink(title: "Appearance", symbol: "paintpalette.fill", color: .purple,
+                                     detail: settings.profile.theme.title) {
+                            AppearanceSettings(profile: $settings.profile)
+                        }
+                        SettingsLink(title: "Personal phrases", symbol: "text.book.closed.fill", color: .blue,
+                                     detail: Text(settings.profile.phrases.count, format: .number)) {
                             PhraseList(phrases: $settings.profile.phrases)
-                        } label: {
-                            LabeledContent("Personal phrases", value: settings.profile.phrases.count.formatted())
                         }
-                    } footer: {
-                        Text("Sentence Learning is on by default. Return can learn words and word sequences from the current line, including pasted text. Personal Learning is off by default. Tap the person icon on the system keyboard to change either setting or clear its data. Practice never learns.")
+                        SettingsLink(title: "Punctuation", symbol: "quote.opening", color: .orange) {
+                            punctuation
+                        }
+                        SettingsLink(title: "Quick commands", symbol: "bolt.fill", color: .pink) {
+                            commands
+                        }
+                        SettingsLink(title: "Learning & privacy", symbol: "hand.raised.fill", color: .teal) {
+                            LearningPrivacyView()
+                        }
                     }
-                    Section("Appearance") {
-                        Picker("Display language", selection: $settings.profile.displayLanguage) {
-                            Text("Follow System").tag(KeyboardLanguage.system)
-                            Text(verbatim: "中文（简体）").tag(KeyboardLanguage.simplifiedChinese)
-                            Text(verbatim: "English").tag(KeyboardLanguage.english)
-                        }
-                        Picker("Theme", selection: $settings.profile.theme) {
-                            Text("System").tag(KeyboardProfile.Theme.system)
-                            Text("Light").tag(KeyboardProfile.Theme.light)
-                            Text("Dark").tag(KeyboardProfile.Theme.dark)
-                        }
-                        Stepper("Candidates · \(settings.profile.candidateSize) pt",
-                                value: $settings.profile.candidateSize, in: 14...28)
-                        Text("你好    世界    hello").font(.system(size: CGFloat(settings.profile.candidateSize)))
-                    }
-                }
-                Section("Privacy") {
-                    Text("Full Access is not required. SI converts text on this device. Nearby text is used temporarily for ranking and next-word suggestions. Only saved settings and personal phrases are shared with the keyboard.")
+                } else if settings.error == nil {
+                    ProgressView().frame(maxWidth: .infinity)
                 }
             }
-            .navigationTitle("Keyboard Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            .frame(maxWidth: 640)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity)
         }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var punctuation: some View {

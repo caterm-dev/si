@@ -8,7 +8,7 @@ struct AppLearningSettingsPage: View {
     var body: some View {
         SettingsGroup("App Learning") {
             Toggle("Enable App Learning", isOn: $settings.enabled)
-            Text("Every 30 seconds, SI checks for recent activity and uses Accessibility to sample eligible foreground text, excluding buttons. All enabled apps share one local vocabulary and word-gram model for conversion and ranking.")
+            Text("Every 30 seconds, SI checks for recent activity and uses Accessibility to read eligible foreground windows. While SI runs, sampling can continue without a focused text field or with another input source selected. Enabled apps share a local Chinese vocabulary and word-gram model.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             if settings.enabled && !settings.permissionGranted {
@@ -25,7 +25,11 @@ struct AppLearningSettingsPage: View {
             } else if settings.enabled && settings.permissionGranted {
                 Text(settings.status).font(.callout).foregroundStyle(.secondary)
                 if settings.isSampling { ProgressView().controlSize(.small).accessibilityLabel("Reading app text") }
-                if let date = settings.lastSample { Text(date, style: .time).font(.caption).foregroundStyle(.secondary) }
+            }
+            if settings.enabled {
+                DisclosureGroup("Sampling details") {
+                    samplingDetails
+                }
             }
         }
         SettingsGroup("Applications") {
@@ -55,5 +59,30 @@ struct AppLearningSettingsPage: View {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
         }
+    }
+
+    private var samplingDetails: some View {
+        let stats = settings.diagnostics
+        return VStack(alignment: .leading, spacing: 6) {
+            LabeledContent("Last check", value: timestamp(stats.lastCheck))
+            LabeledContent("Last Chinese word update", value: timestamp(stats.lastLearning))
+            LabeledContent("Paragraphs in last read", value: stats.lastParagraphs?.formatted() ?? "—")
+            LabeledContent("Chinese words counted in last read", value: stats.lastMatchedWords?.formatted() ?? "—")
+            Divider()
+            LabeledContent("Total checks", value: stats.checks.formatted())
+            LabeledContent("Complete reads", value: stats.reads.formatted())
+            LabeledContent("Accessibility read failures", value: stats.readFailures.formatted())
+            LabeledContent("Excluded app checks", value: stats.exclusions.formatted())
+            LabeledContent("New text without eligible Chinese words", value: stats.noChinese.formatted())
+            Text("These statistics stay in memory and reset when you turn off App Learning, clear its data or quit SI.")
+                .foregroundStyle(.secondary)
+        }
+        .font(.callout)
+        .monospacedDigit()
+        .padding(.top, 6)
+    }
+
+    private func timestamp(_ date: Date?) -> String {
+        date?.formatted(.dateTime.month().day().hour().minute().second().locale(L10n.locale)) ?? "—"
     }
 }

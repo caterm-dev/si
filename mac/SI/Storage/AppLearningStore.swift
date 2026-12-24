@@ -60,18 +60,27 @@ public actor AppLearningStore {
         } catch { throw Failure.storage }
     }
 
+    public enum Observation: Sendable, Equatable {
+        case unchanged
+        case published(matchedWords: Int)
+    }
+
     public func observe(bundle: String, paragraphs: [String], expectedGeneration: UInt64? = nil) throws -> Bool {
+        try observeWithReport(bundle: bundle, paragraphs: paragraphs, expectedGeneration: expectedGeneration) != .unchanged
+    }
+
+    public func observeWithReport(bundle: String, paragraphs: [String], expectedGeneration: UInt64? = nil) throws -> Observation {
         guard expectedGeneration == nil || expectedGeneration == epoch else { throw Failure.storage }
-        guard paragraphs.reduce(0, { $0 + $1.utf8.count }) <= RustAppLearning.maximumSnapshotBytes else { return false }
+        guard paragraphs.reduce(0, { $0 + $1.utf8.count }) <= RustAppLearning.maximumSnapshotBytes else { return .unchanged }
         guard !bundle.isEmpty, !bundle.utf8.contains(0) else { throw Failure.storage }
         if session == nil {
-            if paragraphs.isEmpty { return false }
+            if paragraphs.isEmpty { return .unchanged }
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             guard try prepare(), let writer = RustAppLearning(directory: directory, bundle: identity) else { throw Failure.storage }
             session = writer
         }
-        guard let changed = session?.observe(source: bundle, paragraphs: paragraphs) else { throw Failure.storage }
-        return changed
+        guard let session, let changed = session.observe(source: bundle, paragraphs: paragraphs) else { throw Failure.storage }
+        return changed ? .published(matchedWords: session.lastMatchedWords) : .unchanged
     }
 
     public func profile() throws -> Profile? {

@@ -26,7 +26,12 @@ Repeat in another host. The package test
 `learningRefreshWaitsForDocumentAndDropsDetachedResults` covers the session
 side. Exercising a nil Objective-C identifier requires the iOS controller.
 
-Run SIInput. Type `nihao` followed immediately by Space, then `he`.
+Run SIInput with App Group entitlements. Verify that settings appear first
+and **Setup** opens the keyboard instructions. In **Appearance**, check the
+system, light and dark samples and the candidate preview at 14 and 28 pt.
+Check English and Simplified Chinese, larger text sizes and VoiceOver.
+Return to the home screen and open **Try keyboard**.
+Type `nihao` followed immediately by Space, then `he`.
 Check for 你好, both languages and a literal choice. Expand the list,
 verify both the English and literal choices display only `he` and check
 that VoiceOver distinguishes them. Check field changes with the
@@ -48,9 +53,11 @@ while suggestions load. Check that stale choices cannot be inserted.
 Disable **Next-word suggestions**, reopen the keyboard and verify that
 quick replies remain available. Check VoiceOver labels for both strips.
 
-Press and hold a character key. Check the key color and the enlarged
-character above it. Try Shift, numbers, symbols, emoji and the outermost
-keys in portrait and landscape. Drag off a key and release to cancel.
+Press and hold a letter before and after Shift. Check that the key keeps
+its normal colors and the enlarged letter appears above it. Numbers,
+symbols and emoji should still change color and show a preview. Switch
+back to ABC and check the outermost letters in portrait and landscape.
+Drag off a key and release to cancel.
 Tap adjacent keys rapidly and check that the newest preview stays visible
 and each tap enters one character. Verify that function keys highlight
 without a character preview, the search key returns to blue after release,
@@ -62,7 +69,8 @@ Move the caret between the syllables. Return should insert `nihoa`.
 Repeat and tap 你好 to insert the corrected text.
 
 Type `ganjue` and check that the strip and expanded grid each show 感觉
-only once, without a badge or number. Tap it and verify that 感觉 appears
+only once, without a badge or number. Check that the first candidate has
+the same background as the others. Tap 感觉 and verify that it appears
 with no remaining spelling. Repeat and select 感 to leave `jue` editable.
 
 Type `nihao` one letter at a time, then repeat rapidly. Check that spelling
@@ -98,7 +106,9 @@ including the Learning panel with Full Access off.
 
 With a fresh extension profile, check the initial Sentence Learning notice,
 VoiceOver, the default-on setting and independent default-off Personal
-Learning. Use synthetic lines in Notes and a second host. With no active
+Learning. Open the person icon in portrait and landscape. Check both
+switches and **Manage data**, cancel a deletion, return to the switches
+and close the panel. Use synthetic lines in Notes and a second host. With no active
 spelling, press Return after `SiGram quivora`. Check for an English
 `SiGram` candidate on a subsequent `sigram` composition, including after
 reopening the keyboard. Check Send and Search, multiline edits, pasted text,
@@ -1415,6 +1425,12 @@ runtime compatibility or an installed-memory improvement from the harness alone.
 
 
 ## App Learning
+
+Run `./scripts/test.sh --filter 'AppLearning|LocalizationTests'` and `cargo test --locked -p si-engine matched_words_count_only_new_chinese_occurrences`. Check foreground target identity, per-app rules, Chinese occurrence counts after paragraph deduplication, diagnostics resets and both interface languages.
+
+On December 23, 2026, the foreground sampling change passed all 42 focused App Learning and localization tests, the unsigned Debug build, both localization plist checks, Cargo formatting and locked workspace tests. An offscreen preview with synthetic statistics showed the expanded details in English/light and Simplified Chinese/dark at 510 points wide. The full Swift suite still failed. An isolated build of `d6af40e` reproduced the same SICoreTests and XianshiRankingTests assertion locations and counts. The new build was not installed. Live AX capture, input-source changes, keyboard navigation and VoiceOver remain unverified.
+
+With the installed build running and App Learning enabled, use a synthetic Chinese webpage with no editable field focused. Scroll during a 30-second interval, then repeat with new text after selecting a different input source while SI remains running. Check **Sampling details** for a complete read and a new learning time. Repeat in an eligible second app. Switch windows or foreground processes during a read and verify the stale result is discarded. Repeat with an excluded app, application-wide direct input and secure input. Confirm no words are added in those cases. Verify that a repeated snapshot, a blank window and new English-only paragraphs do not advance the learning time. Check that turning off learning, clearing data and quitting reset diagnostics. Test keyboard navigation, VoiceOver and both appearances with the details expanded.
 
 In both display languages, open **App Learning → Manage Applications…**. With global App Learning enabled and no saved exclusions, verify every app switch is on. Turn off an app before its first sample and another with saved data; verify no AX capture or app-model candidates occur there while ordinary conversion and global user vocabulary still work. Check another app continues sampling and unchanged snapshots are not counted again. Toggle during capture and decoder preparation; obsolete work must not activate a model. Re-enable to reuse retained data. Verify rules survive global off/on, restart and entry deletion and Clear All. With the global switch off or AX trust absent, configure rules and inspect/delete saved data. Check application search, Add Application, Refresh, keyboard navigation and VoiceOver switch labels in light/dark appearance. No installed host checks are implied by automated tests.
 

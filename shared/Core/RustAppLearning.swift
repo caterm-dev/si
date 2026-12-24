@@ -13,6 +13,8 @@ public final class RustAppLearning {
 
     deinit { si_app_learning_close(handle) }
 
+    public var lastMatchedWords: Int { Int(si_app_learning_last_matched_words(handle)) }
+
     public func forget(source: String) {
         si_app_learning_forget_source(handle, source)
     }

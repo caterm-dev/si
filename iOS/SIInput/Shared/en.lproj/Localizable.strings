@@ -19,9 +19,7 @@
 "Smart word spacing" = "Smart word spacing";
 "Punctuation" = "Punctuation";
 "Quick commands" = "Quick commands";
-"Smart spacing separates English words and Chinese–English boundaries. During composition, Space accepts the first result. Tap a suggestion or quick reply to insert it. Return inserts your original spelling. Reopen the system keyboard to refresh settings." = "Smart spacing separates English words and Chinese–English boundaries. During composition, Space accepts the first result. Tap a suggestion or quick reply to insert it. Return inserts your original spelling. Reopen the system keyboard to refresh settings.";
 "Personal phrases" = "Personal phrases";
-"Sentence Learning is on by default. Return can learn words and word sequences from the current line, including pasted text. Personal Learning is off by default. Tap the person icon on the system keyboard to change either setting or clear its data. Practice never learns." = "Sentence Learning is on by default. Return can learn words and word sequences from the current line, including pasted text. Personal Learning is off by default. Tap the person icon on the system keyboard to change either setting or clear its data. Practice never learns.";
 "Appearance" = "Appearance";
 "Display language" = "Display language";
 "Follow System" = "Follow System";
@@ -31,7 +29,6 @@
 "Dark" = "Dark";
 "Candidates · %lld pt" = "Candidates · %lld pt";
 "Privacy" = "Privacy";
-"Full Access is not required. SI converts text on this device. Nearby text is used temporarily for ranking and next-word suggestions. Only saved settings and personal phrases are shared with the keyboard." = "Full Access is not required. SI converts text on this device. Nearby text is used temporarily for ranking and next-word suggestions. Only saved settings and personal phrases are shared with the keyboard.";
 
 "During composition" = "During composition";
 "Smart Punctuation" = "Smart Punctuation";
@@ -108,7 +105,6 @@
 "Personal Learning" = "Personal Learning";
 "Could not load learned words. Learning is paused." = "Could not load learned words. Learning is paused.";
 "Changes could not be saved." = "Changes could not be saved.";
-"Learn confirmed words" = "Learn confirmed words";
 "Stores up to 5,000 word choices on this device. Turning this off keeps saved words but stops using and learning them." = "Stores up to 5,000 word choices on this device. Turning this off keeps saved words but stops using and learning them.";
 "Confirm Delete All" = "Confirm Delete All";
 "Cancel" = "Cancel";
@@ -150,3 +146,29 @@
 "Next-word suggestions" = "Next-word suggestions";
 "Next word" = "Next word";
 "Quick reply" = "Quick reply";
+
+"Setup" = "Setup";
+"Try keyboard" = "Try keyboard";
+"Customize" = "Customize";
+"Learning & privacy" = "Learning & privacy";
+"Reopen the keyboard to apply changes." = "Reopen the keyboard to apply changes.";
+"Candidate size" = "Candidate size";
+"Candidate preview" = "Candidate preview";
+"Learning settings" = "Learning settings";
+"Learn the current line on Return, including pasted text." = "Learn the current line on Return, including pasted text.";
+"Remember confirmed word choices." = "Remember confirmed word choices.";
+"Manage data" = "Manage data";
+"Back" = "Back";
+"Bilingual typing" = "Chinese + English";
+"Full Access is not required." = "Full Access is not required.";
+"Typing tips" = "Typing tips";
+"Press Space to accept the first candidate." = "Press Space to accept the first candidate.";
+"Press Return to insert the original spelling." = "Press Return to insert the original spelling.";
+"Tap a suggestion or quick reply to insert it." = "Tap a suggestion or quick reply to insert it.";
+"Smart spacing separates English words and adds a space between Chinese and English." = "Smart spacing separates English words and adds a space between Chinese and English.";
+"Tap the person icon on the SI keyboard to change learning settings or manage saved data." = "Tap the person icon on the SI keyboard to change learning settings or manage saved data.";
+"On by default. Return can teach SI words and word sequences from the current line, including pasted text." = "On by default. Return can teach SI words and word sequences from the current line, including pasted text.";
+"Off by default. SI can remember the words you choose to improve candidate ranking." = "Off by default. SI can remember the words you choose to improve candidate ranking.";
+"Practice never learns." = "Practice never learns.";
+"SI converts text on this device. Nearby text is used temporarily for ranking and next-word suggestions." = "SI converts text on this device. Nearby text is used temporarily for ranking and next-word suggestions.";
+"Only saved settings and personal phrases are shared with the keyboard." = "Only saved settings and personal phrases are shared with the keyboard.";

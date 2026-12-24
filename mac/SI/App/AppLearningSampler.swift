@@ -35,8 +35,14 @@ final class AppLearningSampler {
                 // Read only HID idle time; no event tap, event payload or monitoring permission.
                 guard let anyInput = CGEventType(rawValue: UInt32.max) else { return }
                 let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: anyInput)
-                if AppLearningActivityGate.shouldSample(idleSeconds: idle) {
-                    await sample(generation: generation)
+                settings.refreshPermission()
+                if settings.canSample {
+                    settings.beginCheck()
+                    if AppLearningActivityGate.shouldSample(idleSeconds: idle) {
+                        await sample(generation: generation)
+                    } else {
+                        settings.skipped(.idle)
+                    }
                 }
                 // Keep the scheduled cadence and skip missed ticks after slow captures or sleep.
                 let now = ContinuousClock.now
@@ -48,43 +54,46 @@ final class AppLearningSampler {
     }
 
     private func sample(generation: UInt64) async {
-        settings.refreshPermission()
-        let context = AppLearningContext.shared
-        guard !Task.isCancelled, context.hasClient,
-              let bundle = context.bundle, settings.canSample(in: bundle),
-              let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == bundle,
-              app.processIdentifier != ProcessInfo.processInfo.processIdentifier, !IsSecureEventInputEnabled(),
-              let window = AppLearningWindow.frontWindow(pid: app.processIdentifier) else { return }
-        let epoch = context.generation
-        let pid = app.processIdentifier
-        let launch = app.launchDate
+        guard !IsSecureEventInputEnabled() else { return settings.skipped(.secure) }
+        guard let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated,
+              let bundle = app.bundleIdentifier, !bundle.isEmpty else { return settings.skipped(.unavailable) }
+        guard settings.canSample(in: bundle) else { return settings.skipped(.excluded) }
+        guard let target = foregroundTarget(app) else { return settings.skipped(.unavailable) }
         let valid: @MainActor @Sendable () -> Bool = { [weak self] in
-            guard let self else { return false }
-            return !self.stopping && self.settings.canSample(in: bundle) && self.settings.generation == generation
-                && AXIsProcessTrusted() && !IsSecureEventInputEnabled()
-                && context.hasClient && context.generation == epoch && context.bundle == bundle
-                && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
-                && NSWorkspace.shared.frontmostApplication?.launchDate == launch
-                && AppLearningWindow.frontWindow(pid: pid)?.id == window.id
+            guard let self, !self.stopping, !Task.isCancelled, self.settings.generation == generation,
+                  self.settings.canSample(in: bundle), AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
+                  !app.isTerminated, let current = NSWorkspace.shared.frontmostApplication else { return false }
+            return self.foregroundTarget(current) == target
         }
         settings.sampling(true)
         defer { settings.sampling(false) }
         do {
             let storageGeneration = await settings.store.generation()
-            guard valid(), !Task.isCancelled else { return }
-            let snapshot = try await AppLearningCapture(pid: pid, validate: valid).capture()
-            guard valid(), !Task.isCancelled else { return }
-            let changed = try await settings.store.observe(bundle: bundle, paragraphs: snapshot.paragraphs,
-                                                           expectedGeneration: storageGeneration)
+            guard valid() else { throw AppLearningCapture.Failure.obsolete }
+            let snapshot = try await AppLearningCapture(pid: target.pid, validate: valid).capture()
+            guard valid() else { throw AppLearningCapture.Failure.obsolete }
+            let observation = try await settings.store.observeWithReport(bundle: target.bundle, paragraphs: snapshot.paragraphs,
+                                                                        expectedGeneration: storageGeneration)
             guard settings.generation == generation else { return }
-            await settings.sampled(changed: changed)
-        } catch is AppLearningCapture.Failure {
-            if settings.generation == generation { settings.skipped() }
+            await settings.sampled(observation, paragraphs: snapshot.paragraphs.count)
+        } catch let failure as AppLearningCapture.Failure {
+            guard !Task.isCancelled, settings.generation == generation else { return }
+            switch failure {
+            case .secure: settings.skipped(.secure)
+            case .obsolete: settings.skipped(.obsolete)
+            case .unavailable, .incomplete: settings.skipped(.readFailed)
+            }
         } catch is CancellationError {
             return
         } catch {
             if settings.generation == generation { settings.failed() }
         }
+    }
+
+    private func foregroundTarget(_ app: NSRunningApplication) -> AppLearningWindow.Target? {
+        let pid = app.processIdentifier
+        return AppLearningWindow.Target(bundle: app.bundleIdentifier, pid: pid, launch: app.launchDate,
+                                        window: AppLearningWindow.frontWindow(pid: pid))
     }
 
     func shutdown() async {

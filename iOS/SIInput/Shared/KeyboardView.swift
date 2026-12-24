@@ -1,6 +1,16 @@
 import UIKit
 import SICore
 
+private final class CharacterKey: UIButton {
+    var showsPressColor = true
+
+    // UIKit also dims filled buttons when highlighted, even with unchanged colors.
+    override var isHighlighted: Bool {
+        get { super.isHighlighted }
+        set { super.isHighlighted = showsPressColor && newValue }
+    }
+}
+
 /// Shared by the keyboard extension and the containing app's typing demo.
 @MainActor
 final class KeyboardView: UIView {
@@ -80,7 +90,7 @@ final class KeyboardView: UIView {
 
     private var page = Page.letters
     private var shifted = false
-    private var characterRows: [[UIButton]] = []
+    private var characterRows: [[CharacterKey]] = []
     private let preview = UILabel()
     private weak var previewKey: UIButton?
     private var previewDismissal: Task<Void, Never>?
@@ -110,7 +120,7 @@ final class KeyboardView: UIView {
         }
         for row in page.rows {
             let buttons = row.map { _ in
-                let button = UIButton(type: .custom)
+                let button = CharacterKey(type: .custom)
                 prepare(button, action: #selector(typeCharacter(_:)))
                 button.addTarget(self, action: #selector(showPreview(_:)), for: [.touchDown, .touchDragEnter])
                 button.addTarget(self, action: #selector(cancelPreview(_:)), for: [.touchDragExit, .touchCancel, .touchUpOutside])
@@ -285,6 +295,7 @@ final class KeyboardView: UIView {
     private func refreshKeys() {
         for (row, buttons) in zip(page.rows, characterRows) {
             for (letter, button) in zip(row, buttons) {
+                button.showsPressColor = page != .letters
                 button.configuration?.title = shifted ? letter.uppercased() : String(letter)
             }
         }

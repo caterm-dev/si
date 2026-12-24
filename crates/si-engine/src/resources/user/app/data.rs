@@ -349,6 +349,7 @@ impl AppDataSnapshot {
             directory: self.directory.clone(),
             bundle: self.bundle.clone(),
             previous: BTreeMap::new(),
+            last_matched_words: 0,
             revision: self.revision,
             config: AppLearningConfig::default(),
         };

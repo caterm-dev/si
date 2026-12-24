@@ -8,6 +8,59 @@ import SICore
 struct AppLearningSettingsTests {
     private final class Permission { var allowed = false }
 
+    @Test func samplingReportsOnlyNewChineseOccurrencesAndResetsWithConsent() async throws {
+        let suite = "si-sampling-details-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appending(path: suite)
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        let store = AppLearningStore(root: root)
+        let settings = AppLearningSettings(defaults: defaults, store: store, checkPermission: { true })
+        settings.enabled = true
+        func read(_ paragraphs: [String]) async throws {
+            settings.beginCheck()
+            let report = try await store.observeWithReport(bundle: "org.example.reader", paragraphs: paragraphs)
+            await settings.sampled(report, paragraphs: paragraphs.count)
+        }
+
+        try await read([])
+        #expect(settings.diagnostics.outcome == .empty)
+        try await read(["hello"])
+        #expect(settings.diagnostics.outcome == .noChinese)
+        #expect(settings.diagnostics.lastLearning == nil)
+        #expect(settings.diagnostics.lastMatchedWords == 0)
+        try await read(["hello", "甲 乙 甲"])
+        #expect(settings.diagnostics.outcome == .learned)
+        let learned = try #require(settings.diagnostics.lastLearning)
+        #expect(settings.diagnostics.lastMatchedWords == 3)
+        #expect(settings.diagnostics.lastParagraphs == 2)
+        try await read(["甲 乙 甲", "hello"])
+        #expect(settings.diagnostics.outcome == .unchanged)
+        try await read(["甲 乙 甲", "world"])
+        #expect(settings.diagnostics.outcome == .noChinese)
+        #expect(settings.diagnostics.noChinese == 2)
+        #expect(settings.diagnostics.lastLearning == learned)
+        for reason in [AppLearningDiagnostics.Outcome.idle, .excluded, .readFailed, .obsolete, .secure] {
+            settings.beginCheck()
+            settings.skipped(reason)
+            #expect(settings.diagnostics.outcome == reason)
+        }
+        #expect(settings.diagnostics.checks == 10)
+        #expect(settings.diagnostics.reads == 5)
+        #expect(settings.diagnostics.exclusions == 1)
+        #expect(settings.diagnostics.readFailures == 1)
+        #expect(settings.diagnostics.lastCheck != nil)
+        let reopened = AppLearningSettings(defaults: defaults, store: store, checkPermission: { true })
+        #expect(reopened.diagnostics.checks == 0)
+        settings.enabled = false
+        #expect(settings.diagnostics.checks == 0)
+        #expect(settings.diagnostics.lastLearning == nil)
+        settings.enabled = true
+        try await read(["甲"])
+        await settings.clear()
+        #expect(settings.diagnostics.lastCheck == nil)
+        #expect(settings.diagnostics.lastMatchedWords == nil)
+    }
+
     @Test func windowSamplingAlwaysExcludesSIApplicationIdentities() throws {
         let suite = "si-app-learning-self-exclusion-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -18,6 +71,7 @@ struct AppLearningSettingsTests {
                                            checkPermission: { true })
         settings.enabled = true
         #expect(settings.canSample)
+        #expect(!settings.canSample(in: "", languages: languages))
         #expect(settings.canSample(in: "org.example.browser", languages: languages))
         var identities = ["com.caterm.inputmethod.si", "com.caterm.si"]
         if let ownIdentity = Bundle.main.bundleIdentifier { identities.append(ownIdentity) }
@@ -278,7 +332,7 @@ struct AppLearningSettingsTests {
         #expect(settings.modelForInput(bundle: bundle, userModel: nil) == nil)
         secure.allowed = false
         _ = try await store.observe(bundle: bundle, paragraphs: ["乙"])
-        await settings.sampled(changed: true)
+        await settings.sampled(.published(matchedWords: 1), paragraphs: 1)
         _ = settings.modelForInput(bundle: bundle, userModel: nil)
         await settings.conversionLoad?.value
         let updated = try #require(settings.modelForInput(bundle: bundle, userModel: nil))

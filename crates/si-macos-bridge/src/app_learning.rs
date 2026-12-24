@@ -110,6 +110,13 @@ pub unsafe extern "C" fn si_app_learning_open(
 }
 
 /// # Safety
+/// Handle must be live and serialized with observation and close.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_app_learning_last_matched_words(handle: *const SIAppLearning) -> usize {
+    unsafe { handle.as_ref() }.map_or(0, |h| h.session.last_matched_words())
+}
+
+/// # Safety
 /// Handle must be null or uniquely owned with no outstanding calls.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn si_app_learning_close(handle: *mut SIAppLearning) {

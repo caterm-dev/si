@@ -41,6 +41,8 @@ void si_app_learning_close(SIAppLearning *handle);
 void si_app_learning_forget_source(SIAppLearning *handle, const char *source);
 int32_t si_app_learning_observe(SIAppLearning *handle, const char *source,
                               const uint8_t *text, size_t len, const size_t *ends, size_t count);
+/* Read immediately after a published observation. Counts occurrences before pruning. */
+size_t si_app_learning_last_matched_words(const SIAppLearning *handle);
 
 typedef struct SIUserPhrase {
     const uint8_t *spelling;

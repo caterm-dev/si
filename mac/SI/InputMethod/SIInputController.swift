@@ -183,7 +183,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             return false
         }
         guard event.type == .keyDown else { return false }
-        AppLearningContext.shared.update(client)
         keyEventGeneration &+= 1
         let keyGeneration = keyEventGeneration
         // Check before the passthrough guard so the shortcut can restore conversion too.
@@ -819,7 +818,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             dismissQuickCommand()
             modifierTap = ModifierTap()
             modifierTapClient = nil
-            if let client = client() { AppLearningContext.shared.update(client) }
             presentationRevision &+= 1
             candidateWorker.cancel()
             session.endWordEditing()
@@ -840,7 +838,6 @@ final class SIInputController: IMKInputController, @unchecked Sendable {
             dismissQuickCommand()
             modifierTap = ModifierTap()
             modifierTapClient = nil
-            AppLearningContext.shared.clear(client())
             ControlInputFocus.shared.unbind(client: client() as AnyObject?)
             presentationRevision &+= 1
             session.breakContext()

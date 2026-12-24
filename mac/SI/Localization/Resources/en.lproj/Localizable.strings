@@ -233,17 +233,53 @@
 
 "Enable App Learning" = "Enable App Learning";
 
-"Every 30 seconds, SI checks for recent activity and uses Accessibility to sample eligible foreground text, excluding buttons. All enabled apps share one local vocabulary and word-gram model for conversion and ranking." = "Every 30 seconds, SI checks for recent activity and uses Accessibility to sample eligible foreground text, excluding buttons. All enabled apps share one local vocabulary and word-gram model for conversion and ranking.";
+"Every 30 seconds, SI checks for recent activity and uses Accessibility to read eligible foreground windows. While SI runs, sampling can continue without a focused text field or with another input source selected. Enabled apps share a local Chinese vocabulary and word-gram model." = "Every 30 seconds, SI checks for recent activity and uses Accessibility to read eligible foreground windows. While SI runs, sampling can continue without a focused text field or with another input source selected. Enabled apps share a local Chinese vocabulary and word-gram model.";
 
 "Allow SI in macOS Accessibility settings, then refresh permission status here. No app text is read until permission is granted." = "Allow SI in macOS Accessibility settings, then refresh permission status here. No app text is read until permission is granted.";
 
-"Checking every 30 seconds for activity within the last 30 seconds." = "Checking every 30 seconds for activity within the last 30 seconds.";
+"Waiting for the next check." = "Waiting for the next check.";
 
-"App vocabulary and word grams saved." = "App vocabulary and word grams saved.";
+"No recent activity." = "No recent activity.";
 
-"Unchanged text was not counted again." = "Unchanged text was not counted again.";
+"No eligible foreground window was available." = "No eligible foreground window was available.";
 
-"No complete eligible AX snapshot was available. This sample was skipped." = "No complete eligible AX snapshot was available. This sample was skipped.";
+"The foreground app is excluded from learning." = "The foreground app is excluded from learning.";
+
+"Secure input prevented sampling." = "Secure input prevented sampling.";
+
+"The window or sampling conditions changed during the read." = "The window or sampling conditions changed during the read.";
+
+"SI could not read the complete window through Accessibility." = "SI could not read the complete window through Accessibility.";
+
+"No readable text was found." = "No readable text was found.";
+
+"No new paragraphs were found." = "No new paragraphs were found.";
+
+"No eligible Chinese words were found in the new text." = "No eligible Chinese words were found in the new text.";
+
+"Chinese word counts were updated." = "Chinese word counts were updated.";
+
+"Sampling details" = "Sampling details";
+
+"Last check" = "Last check";
+
+"Last Chinese word update" = "Last Chinese word update";
+
+"Paragraphs in last read" = "Paragraphs in last read";
+
+"Chinese words counted in last read" = "Chinese words counted in last read";
+
+"Total checks" = "Total checks";
+
+"Complete reads" = "Complete reads";
+
+"Accessibility read failures" = "Accessibility read failures";
+
+"Excluded app checks" = "Excluded app checks";
+
+"New text without eligible Chinese words" = "New text without eligible Chinese words";
+
+"These statistics stay in memory and reset when you turn off App Learning, clear its data or quit SI." = "These statistics stay in memory and reset when you turn off App Learning, clear its data or quit SI.";
 
 "App Learning is paused because data could not be opened or saved. Retry or clear its data." = "App Learning is paused because data could not be opened or saved. Retry or clear its data.";
 

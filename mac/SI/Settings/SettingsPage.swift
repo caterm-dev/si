@@ -78,7 +78,8 @@ enum SettingsPage: Hashable {
              "Accessibility", "Clear Remembered Input Areas…"] + PunctuationBehavior.allCases.map(\.displayName)
         case .phrases: ["Add Phrase…", "Edit", "Delete", "Delete All…", "Frequency", "user.silex"]
         case .learning: ["Manage Learning Data…", "Clear Personal Learning Data…"]
-        case .appLearning: ["Applications", "Manage Applications…", "Enable App Learning", "Accessibility", "Saved App Data", "Clear All App Learning Data…"]
+        case .appLearning: ["Applications", "Manage Applications…", "Enable App Learning", "Accessibility",
+                            "Sampling details", "Saved App Data", "Clear All App Learning Data…"]
         case .interface: ["Display language", "Follow System", "English", "Chinese (Simplified)",
                           "Appearance", "Color scheme", "System", "Dark", "Light",
                           "Candidate window", "Font", "Font size", "Custom candidate colors", "Background",

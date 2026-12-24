@@ -390,7 +390,7 @@ With input-area memory off, **tap and release Shift on its own** while SI is sel
 
 In a selected app, SI passes key events to the host without composition, candidates, punctuation conversion or automatic spacing. Space, Tab, Return, navigation and shortcuts belong to the host. If the rule takes effect during composition, SI inserts only the exact pending spelling once and rejects old candidate results. SI does not learn vocabulary while English mode is enabled; existing saved data remains until deleted. Turning English mode off restores ordinary conversion and the app's independently configured learning consent.
 
-Rules use the InputMethodKit client's application identity, not the foreground process. A browser rule applies to every tab and input field; an editor rule includes its embedded terminal. It cannot distinguish an address from a search in a combined address bar. Application-wide rules need no Accessibility or Input Monitoring permission, and SI remains the selected system input source.
+Conversion and input-field learning apply the rule to the InputMethodKit client. Independent App Learning sampling applies the same application-wide rule to the foreground app. A browser rule applies to every tab and input field; an editor rule includes its embedded terminal. It cannot distinguish an address from a search in a combined address bar. Application-wide rules need no Accessibility or Input Monitoring permission, and SI remains the selected system input source.
 
 **Automatically Remember English Mode** (**自动记忆**) is independently off by default under **Typing → English Mode**. With this switch on, the shortcut changes the current input state immediately, then makes one asynchronous attempt to save the choice for the focused area instead of changing the app rule. An unavailable or invalid identity ends that attempt without a write or retry. Switching does not wait for Accessibility permission or input-area recognition. Grant Accessibility through the explicit Settings action to allow remembering; returning to a recognized area restores its saved choice. Whole-app English mode rules take priority until changed. The shortcut can turn that app rule off immediately too, and removes the focused area’s English choice only after revalidating its identity.
 
@@ -420,7 +420,9 @@ App Learning automatically excludes SI's own Settings and data windows, includin
 
 Open **SI Settings → Personal Data → App Learning** and turn on **Enable App Learning**. This independent switch defaults to off. If Accessibility is missing, the page explains how to grant it and provides **Open Accessibility Settings…** and **Refresh Permission Status**. Permission checks never prompt while typing, and a system grant alone does not enable sampling.
 
-While enabled, SI checks the system HID input idle time once every 30 seconds. If mouse movement, scrolling or keyboard activity occurred within the preceding 30 seconds, it performs one asynchronous foreground-window AX read. Activity during the interval qualifies at the next check; there is no separate capture cooldown. An idle computer is not sampled. The first check runs 30 seconds after the sampler starts or restarts. Captures never overlap; delayed checks still use only the most recent 30 seconds, and missed ticks are skipped without catch-up captures. Sampling continues with Settings closed. Only aggregate idle time and transient scheduling timestamps are used; no input events, key identities or mouse positions are read or stored, and no Input Monitoring or global event tap is added. It requires a matching active InputMethodKit client, skips SI itself, secure input and application-wide direct input, and revalidates client, app, window and consent. A focused input area’s English/direct-input mode does not suppress window sampling, and changing that mode does not invalidate an otherwise current capture. Buttons, menus, toolbars, images, declared hidden content and secure fields are excluded. Accessible offscreen document text can still be included. For static-text nodes, SI reads `AXValue` first, then falls back to `AXTitle` and `AXDescription` when the value is missing or whitespace-only. Editable fields and other roles keep value-only extraction, so their names and placeholder labels are not used as fallback content. Unsupported, failed or truncated reads skip that sample. No screenshot, clipboard or network access is involved. **The same Enable App Learning switch also enables the current IMK client app’s saved vocabulary and word grams for conversion and statistical ranking.** Existing saved models can be used without Accessibility permission; that permission gates new sampling only.
+While enabled, SI checks the system HID input idle time once every 30 seconds. If mouse movement, scrolling or keyboard activity occurred within the preceding 30 seconds, it performs one asynchronous foreground-window AX read. Activity during the interval qualifies at the next check; there is no separate capture cooldown. An idle computer is not sampled. The first check runs 30 seconds after the sampler starts or restarts. Captures never overlap; delayed checks still use only the most recent 30 seconds, and missed ticks are skipped without catch-up captures. Sampling continues with Settings closed. Only aggregate idle time and transient scheduling timestamps are used; no input events, key identities or mouse positions are read or stored, and no Input Monitoring or global event tap is added. **While SI is running, sampling can continue with another input source selected or no text field focused.** SI identifies the foreground app directly, skips missing identities, SI itself, excluded apps, secure input and application-wide direct input, and rechecks the app, window, permission and consent before accepting a read. A focused input area’s English/direct-input mode does not suppress window sampling, and changing that mode does not invalidate an otherwise current capture. Buttons, menus, toolbars, images, declared hidden content and secure fields are excluded. Accessible offscreen document text can still be included. For static-text nodes, SI reads `AXValue` first, then falls back to `AXTitle` and `AXDescription` when the value is missing or whitespace-only. Editable fields and other roles keep value-only extraction, so their names and placeholder labels are not used as fallback content. Unsupported, failed or truncated reads skip that sample. No screenshot, clipboard or network access is involved. **The same Enable App Learning switch also enables the current IMK client app’s saved vocabulary and word grams for conversion and statistical ranking.** Existing saved models can be used without Accessibility permission; that permission gates new sampling only.
+
+Expand **Sampling details** to check the last check and learning times, paragraph and Chinese word counts from the last complete read, and totals for checks, complete reads, Accessibility failures, excluded apps and new text without eligible Chinese words. The word count includes repetitions in newly observed paragraphs. An empty read, duplicate text or an English-only update does not advance the last learning time. These statistics stay in memory until you turn off App Learning, clear its data or quit SI.
 
 All participating apps share one private model in `~/Library/Application Support/SI/AppLearning/shared/`. The files are `app.silex`, `app.sigram` and `meta-v1.txt`. On first access SI deletes the old per-app directories, even if sampling is off. The shared model starts empty and records no source app identities. It stays separate from the base dictionary, Sentence Learning and Personal Learning. Derived words can contain private names.
 
@@ -499,7 +501,9 @@ Large ranking model loads separately. If the index cannot open, the extension
 keeps literal input available and skips the memory-intensive dictionary
 rebuild. Practice can retry with the original snapshots. See the
 [iOS memory checks](docs/TESTING.md#ios-keyboard-memory).
-Try `nihao` and Space. Practice underlines the spelling in the text area.
+SIInput opens to keyboard settings. **Setup** explains how to add the
+keyboard. Select **Try keyboard**, type `nihao` and press Space. Practice
+underlines the spelling in the text area.
 The extension displays it on the space bar. Both views keep existing
 syllable spaces visible while conversion catches up. A spelling correction
 also preserves the typed letters. For example, the suggestion 你好 for
@@ -509,38 +513,42 @@ be tapped until the new results arrive. Space waits for the current spelling
 and accepts its first candidate. Swipe horizontally through the candidate
 strip or tap the down chevron for a full-height candidate grid. Scroll
 vertically to see more choices. Tap the up chevron to return to the keys.
-Candidate buttons show only the candidate text. A whole candidate hides
+Tap any candidate to select it. The strip and grid show only the candidate
+text, with no highlight on the first result. A whole candidate hides
 prefixes with the same text and language. VoiceOver announces the source
 and prefix length when applicable. Selecting a prefix leaves the remainder
 editable. Hold Space on the regular keyboard to move the caret or cancel
 the composition. Return inserts the original spelling, including when the key
 shows a search icon. Shift affects the next letter. **123**, **#+=** and
 the smiley key open numbers, symbols and a small emoji layout.
-Keys change color when pressed. A larger preview above each character
-key shows the letter, number, symbol or emoji under your finger.
+Letter keys keep their color when pressed. Other keys still change color.
+A larger preview shows the letter, number, symbol or emoji under your finger.
 
 With no spelling in progress, swipe the strip for quick replies such as
 好的, 收到, 谢谢 and OK. When the keyboard can suggest a continuation
 from text before the caret, it shows those choices instead. For example,
 select 我 for `wo`, then tap 想, 去 and 吃饭 to enter 我想去吃饭.
 Only a tap inserts a suggestion. Space still inserts a space when idle.
-**Settings → Typing → Next-word suggestions** is on by default.
+**Typing → Next-word suggestions** is on by default.
 Turning it off keeps quick replies available.
 
-Open SIInput once to initialize the shared settings. Use **Settings** for
-setup, correction, ranking, smart spacing, punctuation, quick commands,
-personal phrases and appearance. Personal phrases support the SI JSON
-import and export format. Reopen the system keyboard after edits.
+Open SIInput once to initialize the shared settings. **Typing** contains
+correction, ranking, suggestions and smart spacing. **Customize** groups
+appearance, personal phrases, punctuation, quick commands and learning
+information. Personal phrases support the SI JSON import and export format.
+The gear in practice opens the same controls without leaving practice.
+Reopen the system keyboard after edits.
 The person icon on the idle system keyboard opens
 [Learning](docs/PRIVACY.md#ios-keyboard). **Sentence Learning is on by
 default.** Before an idle Return, including Send or Search, SI learns from
 the available current line before the cursor. This can include pasted or
 edited text. A Return that submits a spelling skips learning. Turn off
-Sentence Learning or clear its local data in the keyboard panel.
+Sentence Learning in the keyboard panel or open **Manage data** to clear
+its local data or delete learned words.
 Personal Learning for confirmed choices remains independently off by
 default. Practice never learns. Neither feature requires Full Access.
 
-Under **Settings → Appearance → Display language**, choose **Follow System**
+Under **Appearance → Display language**, choose **Follow System**
 (default), **中文（简体）** or **English**. SIInput updates immediately.
 Reopen the keyboard to apply the saved language to the extension.
 Both input languages stay enabled and the candidate order stays the same.

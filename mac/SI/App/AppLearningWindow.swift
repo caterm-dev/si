@@ -3,6 +3,23 @@ import Foundation
 
 /// Window metadata for validating local App Learning captures; never captures images.
 enum AppLearningWindow {
+    /// Pin a capture to one foreground process and window, even without an input session.
+    struct Target: Equatable, Sendable {
+        let bundle: String
+        let pid: pid_t
+        let launch: Date?
+        let windowID: CGWindowID
+
+        init?(bundle: String?, pid: pid_t, launch: Date?, window: Window?) {
+            guard let bundle, !bundle.isEmpty, pid > 0, pid != ProcessInfo.processInfo.processIdentifier,
+                  let window, window.pid == pid, window.id != kCGNullWindowID else { return nil }
+            self.bundle = bundle
+            self.pid = pid
+            self.launch = launch
+            windowID = window.id
+        }
+    }
+
     struct Window: Equatable, Sendable {
         let id: CGWindowID
         let pid: pid_t

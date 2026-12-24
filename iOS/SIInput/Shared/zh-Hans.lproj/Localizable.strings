@@ -13,15 +13,13 @@
 "Tap Add New Keyboard and select SI Keyboard." = "轻点“添加新键盘”，选择 SI Keyboard。";
 "Hold the globe key in a text field and select SI Keyboard." = "在输入框中长按地球键，选择 SI Keyboard。";
 "Open App Settings" = "打开应用设置";
-"Typing" = "输入";
+"Typing" = "输入设置";
 "AI ranking" = "AI 排序";
 "Pinyin correction" = "拼音纠错";
 "Smart word spacing" = "智能空格";
 "Punctuation" = "标点符号";
 "Quick commands" = "快捷命令";
-"Smart spacing separates English words and Chinese–English boundaries. During composition, Space accepts the first result. Tap a suggestion or quick reply to insert it. Return inserts your original spelling. Reopen the system keyboard to refresh settings." = "智能空格会在英文单词之间和中英文交界处添加空格。输入拼音或英文时，按空格键选中首个候选，按回车键输入原始拼写。轻点联想词或常用短语即可插入。重新打开系统键盘后设置生效。";
 "Personal phrases" = "个人短语";
-"Sentence Learning is on by default. Return can learn words and word sequences from the current line, including pasted text. Personal Learning is off by default. Tap the person icon on the system keyboard to change either setting or clear its data. Practice never learns." = "整句学习默认开启。按回车时，会从当前行学习词语和搭配，包括粘贴的文字。个人学习默认关闭。轻点系统键盘上的人像图标，可分别更改设置或清除数据。练习键盘不会学习。";
 "Appearance" = "外观";
 "Display language" = "显示语言";
 "Follow System" = "跟随系统";
@@ -31,7 +29,6 @@
 "Dark" = "深色";
 "Candidates · %lld pt" = "候选字号 · %lld 磅";
 "Privacy" = "隐私";
-"Full Access is not required. SI converts text on this device. Nearby text is used temporarily for ranking and next-word suggestions. Only saved settings and personal phrases are shared with the keyboard." = "无需开启“允许完全访问”。SI 在本机转换文字，临时使用上下文为候选排序并提供联想词。只有保存的设置和个人短语会与键盘共享。";
 
 "During composition" = "输入过程中";
 "Smart Punctuation" = "智能标点";
@@ -108,7 +105,6 @@
 "Personal Learning" = "个人学习";
 "Could not load learned words. Learning is paused." = "无法加载已学词条，学习已暂停。";
 "Changes could not be saved." = "无法保存更改。";
-"Learn confirmed words" = "学习已确认的词语";
 "Stores up to 5,000 word choices on this device. Turning this off keeps saved words but stops using and learning them." = "在本机最多保存 5,000 条选词记录。关闭后保留已存词条，停止使用和学习。";
 "Confirm Delete All" = "确认全部删除";
 "Cancel" = "取消";
@@ -150,3 +146,29 @@
 "Next-word suggestions" = "联想输入";
 "Next word" = "联想词";
 "Quick reply" = "常用短语";
+
+"Setup" = "启用指南";
+"Try keyboard" = "试用键盘";
+"Customize" = "个性化";
+"Learning & privacy" = "学习与隐私";
+"Reopen the keyboard to apply changes." = "重新打开键盘后设置生效。";
+"Candidate size" = "候选字号";
+"Candidate preview" = "候选预览";
+"Learning settings" = "学习设置";
+"Learn the current line on Return, including pasted text." = "按回车时学习当前行，包括粘贴的文字。";
+"Remember confirmed word choices." = "记住你确认过的选词。";
+"Manage data" = "管理数据";
+"Back" = "返回";
+"Bilingual typing" = "中英混输";
+"Full Access is not required." = "无需开启“允许完全访问”。";
+"Typing tips" = "输入技巧";
+"Press Space to accept the first candidate." = "按空格键选中首个候选。";
+"Press Return to insert the original spelling." = "按回车键输入原始拼写。";
+"Tap a suggestion or quick reply to insert it." = "轻点联想词或常用短语即可插入。";
+"Smart spacing separates English words and adds a space between Chinese and English." = "智能空格会在英文单词之间和中英文交界处添加空格。";
+"Tap the person icon on the SI keyboard to change learning settings or manage saved data." = "轻点 SI 键盘上的人像图标，即可调整学习设置或管理数据。";
+"On by default. Return can teach SI words and word sequences from the current line, including pasted text." = "默认开启。按回车时，SI 会从当前行学习词语和搭配，包括粘贴的文字。";
+"Off by default. SI can remember the words you choose to improve candidate ranking." = "默认关闭。开启后，SI 会记住你的选词习惯，调整候选排序。";
+"Practice never learns." = "试用键盘不会学习。";
+"SI converts text on this device. Nearby text is used temporarily for ranking and next-word suggestions." = "SI 在本机转换文字，临时使用上下文为候选排序并提供联想词。";
+"Only saved settings and personal phrases are shared with the keyboard." = "只有保存的设置和个人短语会与键盘共享。";

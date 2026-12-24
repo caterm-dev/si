@@ -24,6 +24,7 @@ pub struct AppLearningSession {
     directory: PathBuf,
     bundle: String,
     previous: BTreeMap<String, Vec<String>>,
+    last_matched_words: usize,
     revision: u64,
     config: AppLearningConfig,
 }
@@ -92,6 +93,7 @@ impl AppLearningSession {
             directory,
             bundle,
             previous: BTreeMap::new(),
+            last_matched_words: 0,
             revision,
             config,
         };
@@ -108,6 +110,11 @@ impl AppLearningSession {
 
     pub fn max_snapshot_bytes(&self) -> usize {
         self.config.max_snapshot_bytes
+    }
+
+    /// Chinese word occurrences in newly ingested paragraphs, before capacity pruning.
+    pub fn last_matched_words(&self) -> usize {
+        self.last_matched_words
     }
 
     /// Compare exact paragraph occurrences with the previous snapshot, irrespective of order.
@@ -161,6 +168,7 @@ impl AppLearningSession {
         base_index: Option<&Segmenter<'_>>,
         text: &[&str],
     ) -> io::Result<bool> {
+        self.last_matched_words = 0;
         if text
             .iter()
             .try_fold(0usize, |total, p| total.checked_add(p.len()))
@@ -201,7 +209,7 @@ impl AppLearningSession {
         } else {
             read_state(&self.directory, &self.bundle, &self.binding)?
         };
-        ingest::observe_app_indexed(
+        let report = ingest::observe_app_indexed(
             &mut model,
             base,
             base_index,
@@ -209,6 +217,7 @@ impl AppLearningSession {
             self.config.max_order,
         )?;
         self.publish(&mut model, Some((source, text)))?;
+        self.last_matched_words = report.matched_words;
         Ok(true)
     }
 
@@ -556,6 +565,22 @@ mod tests {
             }
             state.grams.check_lexicon(&state.lexicon).unwrap();
         }
+    }
+
+    #[test]
+    fn matched_words_count_only_new_chinese_occurrences() {
+        let fixture = Fixture::new();
+        let mut session = fixture.session();
+        let base = base();
+        let text = ["甲 乙 甲", "hello"];
+        assert!(session.observe(&base, &text).unwrap());
+        assert_eq!(session.last_matched_words(), 3);
+        assert!(!session.observe(&base, &text).unwrap());
+        assert_eq!(session.last_matched_words(), 0);
+        assert!(session.observe(&base, &["甲 乙 甲", "world"]).unwrap());
+        assert_eq!(session.last_matched_words(), 0);
+        assert!(session.observe(&base, &["甲 乙 甲", "甲"]).unwrap());
+        assert_eq!(session.last_matched_words(), 1);
     }
 
     #[test]

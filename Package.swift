@@ -18,7 +18,7 @@ let package = Package(
         .target(name: "SIStorage", dependencies: ["SICore", "CSIRust"], path: "mac/SI/Storage"),
         .target(name: "SIAppLearning", dependencies: ["SICore"], path: "mac/SI/App",
                 exclude: ["AppDelegate.swift", "SIApplication.swift", "AppUpdater.swift",
-                          "AppLearningContext.swift", "AppLearningSampler.swift", "AXDataExport.swift"]),
+                          "AppLearningSampler.swift", "AXDataExport.swift"]),
         .target(name: "SIPresentation", dependencies: ["SICore", "SILocalization", "SIAppearance"], path: "mac/SI/InputMethod",
                 exclude: ["SIInputController.swift"]),
         .target(name: "SISettings", dependencies: ["SICore", "SIStorage", "SILocalization", "SIAppearance"], path: "mac/SI/Settings",

@@ -16,6 +16,7 @@ final class AppLearningSettings {
     var enabled: Bool {
         didSet {
             guard enabled != oldValue else { return }
+            if !enabled { diagnostics = AppLearningDiagnostics() }
             defaults.set(enabled, forKey: "appLearning.enabled")
             generation &+= 1
             invalidateConversion()
@@ -32,9 +33,8 @@ final class AppLearningSettings {
     var errorMessage: String? { errorMessageKey.map { L10n.text($0) } }
     private(set) var isClearing = false
     private(set) var isSampling = false
-    private(set) var lastSample: Date?
-    private var statusKey = "Checking every 30 seconds for activity within the last 30 seconds."
-    var status: String { L10n.text(statusKey) }
+    private(set) var diagnostics = AppLearningDiagnostics()
+    var status: String { L10n.text(diagnostics.outcome.message) }
     @ObservationIgnored let store: AppLearningStore
     @ObservationIgnored var onConfigurationChanged: (@MainActor () -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
@@ -75,7 +75,7 @@ final class AppLearningSettings {
 
     /// Window sampling follows application rules, independently of the focused control's input mode.
     func canSample(in application: String, languages: LanguageSettings = .shared) -> Bool {
-        canSample && isEnabled(in: application) && application != Bundle.main.bundleIdentifier
+        canSample && !application.isEmpty && isEnabled(in: application) && application != Bundle.main.bundleIdentifier
             && application != "com.caterm.inputmethod.si" && application != "com.caterm.si"
             && !languages.usesPassthrough(in: application)
     }
@@ -135,14 +135,18 @@ final class AppLearningSettings {
 
     func sampling(_ value: Bool) { isSampling = value }
 
-    func sampled(changed: Bool) async {
-        if changed { dataRevision &+= 1; invalidateConversion() }
-        lastSample = .now
-        statusKey = changed ? "App vocabulary and word grams saved." : "Unchanged text was not counted again."
-        await load()
-    }
+    func beginCheck() { diagnostics.beginCheck() }
 
-    func skipped() { statusKey = "No complete eligible AX snapshot was available. This sample was skipped." }
+    func skipped(_ reason: AppLearningDiagnostics.Outcome) { diagnostics.skip(reason) }
+
+    func sampled(_ observation: AppLearningStore.Observation, paragraphs: Int) async {
+        diagnostics.record(observation, paragraphs: paragraphs)
+        if case .published = observation {
+            dataRevision &+= 1
+            invalidateConversion()
+            await load()
+        }
+    }
 
     func failed() {
         invalidateConversion()
@@ -166,6 +170,7 @@ final class AppLearningSettings {
         defer { isClearing = false; dataRevision &+= 1 }
         do {
             try await store.clear()
+            diagnostics = AppLearningDiagnostics()
             errorMessageKey = nil
             profile = try await store.profile()
         } catch { failed() }
