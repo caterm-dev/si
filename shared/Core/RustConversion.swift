@@ -142,6 +142,11 @@ final class RustConversion: @unchecked Sendable {
         }
     }
 
+    var userSummary: SentenceLearningSummary {
+        let summary = si_engine_user_summary(engine)
+        return SentenceLearningSummary(words: summary.words, sequences: summary.sequences)
+    }
+
     var userEntries: [UserLexiconEntry] {
         var entries: [UserLexiconEntry] = []
         var row = SIUserEntryView()

@@ -90,7 +90,8 @@ final class KeyboardViewController: UIInputViewController {
         NSLayoutConstraint.activate([
             keyboard.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
             keyboard.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-            keyboard.topAnchor.constraint(equalTo: guide.topAnchor),
+            // The candidate strip supplies its own top spacing inside the keyboard surface.
+            keyboard.topAnchor.constraint(equalTo: view.topAnchor),
             keyboard.bottomAnchor.constraint(equalTo: guide.bottomAnchor)
         ])
         height = view.heightAnchor.constraint(equalToConstant: KeyboardView.height(compact: false))

@@ -141,11 +141,11 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
     private enum Page {
         case letters, numbers, symbols, emoji
 
-        var rows: [String] {
+        func rows(symbols: KeyboardSymbols) -> [String] {
             switch self {
             case .letters: ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
-            case .numbers: ["1234567890", "-/:;()$&@", ".,?!'\"_"]
-            case .symbols: ["[]{}#%^*+=", "\\|~<>`$&@", ".,?!'\"/"]
+            case .numbers: symbols.numberRows
+            case .symbols: symbols.symbolRows
             case .emoji: []
             }
         }
@@ -168,6 +168,7 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
             setNeedsLayout()
         }
     }
+    private var symbols = KeyboardSymbols.chinese
     private var shifted = false
     private var characterRows: [[UIButton]] = []
     private let preview = KeyPreview(accent: KeyboardView.pressedColor)
@@ -206,7 +207,7 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
             self.showStatus()
             CandidateEngine.prepareRankingModel(enabled: self.session.profile.ranking)
         }
-        for row in page.rows {
+        for row in page.rows(symbols: symbols) {
             let buttons = row.map { _ in
                 let button = UIButton(type: .custom)
                 prepare(button, action: #selector(typeCharacter(_:)), characterKey: true)
@@ -303,7 +304,7 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let barHeight = min(48, bounds.height * 0.21)
+        let barHeight = min(44, bounds.height * 0.21)
         let area = bounds.inset(by: UIEdgeInsets(top: barHeight, left: 3.5, bottom: 0, right: 3.5))
         let unit = area.width / 10
         let height = area.height / 4
@@ -351,7 +352,7 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
         let bottom = area.minY + 3 * height
         let small = 1.25 * unit
         mode.frame = CGRect(x: area.minX, y: bottom, width: small, height: height)
-        punctuationKey.frame = CGRect(x: mode.frame.maxX, y: bottom, width: small, height: height)
+        punctuationKey.frame = CGRect(x: mode.frame.maxX, y: bottom, width: unit, height: height)
         let left = punctuationKey.frame.maxX
         globe.frame = CGRect(x: left, y: bottom, width: small, height: height)
         enter.frame = CGRect(x: area.maxX - 2 * small, y: bottom, width: 2 * small, height: height)
@@ -442,7 +443,7 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
     }
 
     private func refreshKeys() {
-        for (row, buttons) in zip(page.rows, characterRows) {
+        for (row, buttons) in zip(page.rows(symbols: symbols), characterRows) {
             for (letter, button) in zip(row, buttons) {
                 button.configuration?.title = shifted ? letter.uppercased() : String(letter)
             }
@@ -450,8 +451,11 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
         globe.accessibilityLabel = strings.text("Next keyboard")
         delete.accessibilityLabel = strings.text("Delete")
         mode.configuration?.title = page == .letters ? "123" : "ABC"
-        emoji.configuration?.image = UIImage(systemName: "face.smiling")
-        emoji.accessibilityLabel = strings.text("Emoji")
+        let symbolPage = page == .numbers || page == .symbols
+        emoji.configuration?.image = symbolPage ? nil : UIImage(systemName: "face.smiling")
+        emoji.configuration?.title = symbolPage ? (symbols == .chinese ? "中" : "英") : nil
+        emoji.accessibilityLabel = strings.text(symbolPage ? "Switch symbol language" : "Emoji")
+        emoji.accessibilityValue = symbolPage ? strings.text(symbols == .chinese ? "Chinese symbols" : "English symbols") : nil
         refreshPunctuationKey()
         shift.isSelected = shifted
         shift.accessibilityLabel = strings.text(page == .letters ? "Shift" : (page == .numbers ? "More symbols" : "Numbers"))
@@ -460,16 +464,13 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
     }
 
     private func refreshPunctuationKey() {
-        let configuration = session.profile.punctuation
-        func glyph(_ symbol: PunctuationSymbol) -> String {
-            configuration.style(for: symbol.rawValue) == .chinese ? symbol.chinese : symbol.rawValue
-        }
-        punctuationKey.display(comma: glyph(.comma), period: glyph(.period))
+        let language: KeyboardSymbols = page == .letters ? .chinese : symbols
+        punctuationKey.display(comma: language.comma, period: language.period)
         punctuationKey.accessibilityLabel = strings.text("Comma")
         punctuationKey.accessibilityHint = strings.text("Tap for comma, slide up for period")
         punctuationKey.accessibilityCustomActions = [UIAccessibilityCustomAction(name: strings.text("Insert period")) { [weak punctuationKey] _ in
             guard let punctuationKey, !punctuationKey.isHidden, punctuationKey.isEnabled else { return false }
-            punctuationKey.insert?(".")
+            punctuationKey.insert?(punctuationKey.period)
             return true
         }]
     }
@@ -520,8 +521,13 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func toggleEmoji() {
-        page = .emoji
-        shifted = false
+        hidePreview()
+        if page == .numbers || page == .symbols {
+            symbols = symbols == .chinese ? .english : .chinese
+        } else {
+            page = .emoji
+            shifted = false
+        }
         refreshKeys()
     }
 

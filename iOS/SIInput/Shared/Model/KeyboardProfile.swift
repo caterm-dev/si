@@ -6,11 +6,6 @@ struct KeyboardProfile: Equatable, Sendable, Codable {
 
     var correction = true
     var ranking = true
-    var punctuationBehavior = PunctuationBehavior.smart.rawValue
-    static let defaultPunctuation = PunctuationConfiguration(
-        defaultStyle: .english, overrides: [.comma: .chinese, .period: .chinese])
-    var punctuation = KeyboardProfile.defaultPunctuation
-    var punctuationCandidates = false
     var smartSpacing = true
     // Absent in older snapshots.
     private var predictionEnabled: Bool?
@@ -31,10 +26,8 @@ struct KeyboardProfile: Equatable, Sendable, Codable {
     var commands = QuickCommandConfiguration()
     var phrases: [UserPhrase] = []
 
-    var behavior: PunctuationBehavior { PunctuationBehavior(rawValue: punctuationBehavior) ?? .smart }
-
     func validated() throws -> Self {
-        guard (14...28).contains(candidateSize), PunctuationBehavior(rawValue: punctuationBehavior) != nil else {
+        guard (14...28).contains(candidateSize) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         var checked = self

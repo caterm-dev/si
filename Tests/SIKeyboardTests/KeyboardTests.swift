@@ -530,12 +530,12 @@ struct KeyboardTests {
         #expect(output == "比如zhEge")
     }
 
-    @Test func keyboardKeepsItsOwnPunctuationDefaults() {
+    @Test func symbolsKeepTheirDisplayedBytes() {
         let keyboard = KeyboardSession()
         var text = ""
         keyboard.insert = { text += $0 }
-        for key in [",", ".", "!", "?", "/"] { keyboard.type(key) }
-        #expect(text == "，。!?/")
+        for key in ["，", "。", ",", ".", "!", "?", "/", "【", "】", "￥"] { keyboard.type(key) }
+        #expect(text == "，。,.!?/【】￥")
     }
 
     @Test func punctuationAndCancellation() async throws {
@@ -543,7 +543,7 @@ struct KeyboardTests {
         var text = ""
         keyboard.insert = { text += $0 }
         keyboard.type("nihao")
-        keyboard.type(",")
+        keyboard.type("，")
         try await settle(keyboard)
         #expect(text == "你好，")
         keyboard.type("nihao")
@@ -559,6 +559,38 @@ struct KeyboardTests {
         keyboard.type(" ")
         #expect(keyboard.input.buffer.isEmpty)
         #expect(text == "你好，Host.test")
+    }
+
+    @Test func symbolChoiceSurvivesDeferredConfirmationWithoutLearning() async throws {
+        for symbol in ["，", ",", "。", "！", "!", "【", "「"] {
+            let keyboard = KeyboardSession()
+            var text = ""
+            keyboard.insert = { text += $0 }
+            keyboard.didConfirm = { _ in Issue.record("Symbols must not train vocabulary") }
+            keyboard.type("nihao")
+            keyboard.type(symbol)
+            try await settle(keyboard)
+            #expect(text == "你好" + symbol)
+            #expect(keyboard.input.buffer.isEmpty)
+        }
+    }
+
+    @Test func retiredPunctuationSettingsAreIgnored() throws {
+        var profile = KeyboardProfile()
+        profile.theme = .dark
+        profile.smartSpacing = false
+        profile.displayLanguage = .english
+        var legacy = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(profile)) as? [String: Any])
+        legacy["punctuationBehavior"] = "retired-policy"
+        legacy["punctuationCandidates"] = true
+        legacy["punctuation"] = ["defaultStyle": "english", "overrides": [:]]
+        let data = try JSONSerialization.data(withJSONObject: legacy)
+        let restored = try JSONDecoder().decode(KeyboardProfile.self, from: data).validated()
+        #expect(restored == profile)
+        let saved = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(restored)) as? [String: Any])
+        #expect(saved["punctuation"] == nil)
+        #expect(saved["punctuationBehavior"] == nil)
+        #expect(saved["punctuationCandidates"] == nil)
     }
 
     @Test func keyboardTranslationsMatch() throws {
@@ -652,14 +684,11 @@ struct KeyboardTests {
         keyboard.didConfirm = { memory.recordVocabulary($0) }
         keyboard.insert = { text += $0 }
         keyboard.precedingText = { text }
-        var settings = KeyboardProfile()
-        settings.punctuationCandidates = true
+        let settings = KeyboardProfile()
         keyboard.apply(settings)
-        keyboard.type(",")
-        try await settle(keyboard)
-        let comma = try #require(keyboard.rows.firstIndex { $0.text == "，" })
-        keyboard.select(comma, revision: keyboard.revision)
+        keyboard.type("，")
         #expect(text == "，")
+        #expect(keyboard.rows.isEmpty)
         #expect(memory.vocabulary.isEmpty)
 
         keyboard.type("shi")
@@ -689,17 +718,17 @@ struct KeyboardTests {
         keyboard.insert = { text += $0 }
         var settings = KeyboardProfile()
         settings.commands.enabled = false
-        settings.punctuationBehavior = PunctuationBehavior.asTyped.rawValue
         keyboard.apply(settings)
         keyboard.type("uuid")
         #expect(keyboard.command == nil)
         keyboard.type("\n")
-        keyboard.type("nihao")
-        keyboard.type(",")
+        keyboard.type("host")
+        keyboard.type(".")
+        keyboard.type("test")
         try await settle(keyboard)
-        #expect(keyboard.input.buffer == "nihao,")
+        #expect(keyboard.input.buffer == "host.test")
         keyboard.type("\n")
-        #expect(text == "uuidnihao,")
+        #expect(text == "uuidhost.test")
         keyboard.apply(KeyboardProfile())
         keyboard.type("uuid")
         keyboard.runCommand(revision: keyboard.revision)

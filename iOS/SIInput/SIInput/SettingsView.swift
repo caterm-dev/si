@@ -69,9 +69,6 @@ struct SettingsView: View {
                                      detail: Text(settings.profile.phrases.count, format: .number)) {
                             PhraseList(phrases: $settings.profile.phrases)
                         }
-                        SettingsLink(title: "Punctuation", symbol: "quote.opening", color: .orange) {
-                            punctuation
-                        }
                         SettingsLink(title: "Quick commands", symbol: "bolt.fill", color: .pink) {
                             commands
                         }
@@ -90,41 +87,6 @@ struct SettingsView: View {
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var punctuation: some View {
-        Form {
-            Section {
-                Picker("During composition", selection: $settings.profile.punctuationBehavior) {
-                    ForEach(PunctuationBehavior.allCases) { behavior in
-                        let title = behavior == .smart ? "Smart Punctuation" : behavior.displayName
-                        Text(LocalizedStringKey(title)).tag(behavior.rawValue)
-                    }
-                }
-                .pickerStyle(.inline)
-            } footer: {
-                switch settings.profile.behavior {
-                case .smart: Text("Common marks confirm a whole Chinese or mixed result. Chinese endings use your punctuation styles.")
-                case .confirmCandidate: Text("Confirm a whole Chinese or mixed result and keep the mark unchanged.")
-                case .asTyped: Text("Keep symbols editable in the spelling, including URLs and code.")
-                }
-            }
-            Toggle("Punctuation candidates", isOn: $settings.profile.punctuationCandidates)
-            Section("Output") {
-                Picker("Default", selection: $settings.profile.punctuation.defaultStyle) {
-                    ForEach([PunctuationStyle.english, .chinese]) { Text(LocalizedStringKey($0.displayName)).tag($0) }
-                }
-                ForEach(PunctuationSymbol.allCases) { symbol in
-                    Picker(LocalizedStringKey(symbol.displayName), selection: $settings.profile.punctuation.overrides[symbol]) {
-                        Text("Default").tag(PunctuationStyle?.none)
-                        Text(symbol.rawValue).tag(PunctuationStyle.english)
-                        Text(symbol.chinese).tag(PunctuationStyle.chinese)
-                    }
-                }
-                Button("Restore Punctuation Styles") { settings.profile.punctuation = KeyboardProfile.defaultPunctuation }
-            }
-        }
-        .navigationTitle("Punctuation")
     }
 
     private var commands: some View {

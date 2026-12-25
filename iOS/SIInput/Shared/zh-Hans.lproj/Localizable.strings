@@ -96,6 +96,9 @@
 
 "Learning" = "学习";
 "Sentence Learning" = "整句学习";
+"%lld words · %lld phrases" = "%lld 个词条 · %lld 个短语";
+"Phrases count distinct sequences of 2–5 words. Repeated learning increases frequency, not these totals." = "短语按不同的 2–5 词组合计数。重复学习增加频次，不增加这里的总数。";
+"Loading totals…" = "正在加载总数…";
 "Sentence Learning is on · Manage" = "已开启整句学习 · 管理";
 "On Return, SI learns from the available line before the cursor, including pasted text. Only words and counts stay on this device. Turning this off keeps the data and stops using it." = "按回车时，SI 会学习光标前当前行的可用内容，包括粘贴的文字。本机仅保留词语和统计数据。关闭后保留数据，停止学习和使用。";
 "Clear Sentence Data" = "清除整句学习数据";
@@ -187,3 +190,7 @@
 "Remember frequently used emoji" = "记住常用表情";
 "Clear frequently used emoji" = "清除常用表情";
 "Choose variant" = "选择变体";
+
+"Switch symbol language" = "切换符号语言";
+"Chinese symbols" = "中文符号";
+"English symbols" = "英文符号";

@@ -96,6 +96,9 @@
 
 "Learning" = "Learning";
 "Sentence Learning" = "Sentence Learning";
+"%lld words · %lld phrases" = "%lld words · %lld phrases";
+"Phrases count distinct sequences of 2–5 words. Repeated learning increases frequency, not these totals." = "Phrases count distinct sequences of 2–5 words. Repeated learning increases frequency, not these totals.";
+"Loading totals…" = "Loading totals…";
 "Sentence Learning is on · Manage" = "Sentence Learning is on · Manage";
 "On Return, SI learns from the available line before the cursor, including pasted text. Only words and counts stay on this device. Turning this off keeps the data and stops using it." = "On Return, SI learns from the available line before the cursor, including pasted text. Only words and counts stay on this device. Turning this off keeps the data and stops using it.";
 "Clear Sentence Data" = "Clear Sentence Data";
@@ -187,3 +190,7 @@
 "Remember frequently used emoji" = "Remember frequently used emoji";
 "Clear frequently used emoji" = "Clear frequently used emoji";
 "Choose variant" = "Choose variant";
+
+"Switch symbol language" = "Switch symbol language";
+"Chinese symbols" = "Chinese symbols";
+"English symbols" = "English symbols";

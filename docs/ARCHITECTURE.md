@@ -6,6 +6,11 @@ SI exposes one macOS input source with Simplified Chinese and English always ena
 
 ## iOS keyboard
 
+SIKeyboard declares `NSExtensionAttributes.PrimaryLanguage` as `zh-Hans` in
+its extension Info.plist. This metadata identifies Simplified Chinese in
+the system keyboard list and globe menu, independently of the interface
+locale and the shared Chinese/English conversion configuration.
+
 The macOS target compiles `shared/Core` directly, preserving the existing
 module and visibility. Both iOS targets link the local Swift package's
 `SICore` product built from those same sources. All three targets use
@@ -39,6 +44,8 @@ local state without editing a potentially different selection. SI captures
 context for ranking and smart spacing before marking each new spelling
 or remainder, so the typed letters cannot affect their own spacing.
 The globe action belongs to UIKit.
+The extension pins the candidate strip to the input view's top edge while
+keeping the keyboard's sides and bottom within the safe area.
 
 The proxy can temporarily return a nil document identifier during keyboard
 attachment or dismissal. SIKeyboard reads it through a nullable Objective-C
@@ -122,11 +129,22 @@ after an upward movement of at least 18 points or a slide outside the key
 in any direction, committing only on release. There is no upper drag bound.
 The preview follows the selected mark. System cancellation, hiding the key,
 reset or detachment clears the pending choice.
-The main comma and smaller period reflect the existing per-key output styles.
-Both actions send the original ASCII key through `KeyboardSession.type`,
-preserving punctuation candidates, composition policies, deferred confirmation
-and English/code safeguards. VoiceOver activation enters comma and its custom
-action enters period. No new preference or input-language state is introduced.
+The main keyboard always shows and submits Chinese `，` and `。`. On the
+number and symbol pages, the emoji button becomes a symbol-language button.
+One view-local `KeyboardSymbols` value selects both pages' rows and their
+comma/period glyphs. Returning to letters restores Chinese punctuation and
+the emoji button without changing that symbol choice. It does not change
+conversion languages, candidate requests or saved settings. Changing glyphs
+cancels any in-flight punctuation gesture and hides an obsolete key preview.
+Both punctuation actions send their displayed glyphs through
+`KeyboardSession.type`. The session uses fixed candidate-confirming boundaries
+without punctuation replacement, preserving deferred confirmation and
+English/code, prefix and correction safeguards. Standalone marks insert directly;
+punctuation candidates remain disabled. VoiceOver activation enters the displayed
+comma and its custom action enters the displayed period. The language button
+announces its action and current Chinese/English symbol value.
+`KeyboardProfile` no longer stores punctuation behavior, styles or candidates;
+unknown legacy punctuation fields are ignored on read and omitted on save.
 
 SIInput opens directly to settings. Both the home screen and the sheet
 in **Try keyboard** bind to the same `KeyboardSettings` instance. Only the
@@ -150,6 +168,11 @@ that submits spelling never invokes the callback.
 observations alongside one in-flight batch of up to 128 KiB. The shared
 `SentenceLearningStore` actor ingests against the mapped base and loads an
 immutable Rust decoder without enumerating its entire vocabulary in Swift.
+The data-management panel reads distinct user word and two-to-five-word
+sequence totals directly from that immutable snapshot through the bridge,
+without copying vocabulary into Swift. Totals refresh after saved updates,
+remain visible while learning is disabled, and become zero after clear.
+Loading or failed reads never display a fabricated zero.
 The keyboard takes the current model at composition start and releases it
 when the spelling ends. An update cannot reorder an active composition.
 Disabling or clearing drops queued text and invalidates outstanding results.

@@ -502,7 +502,10 @@ keeps literal input available and skips the memory-intensive dictionary
 rebuild. Practice can retry with the original snapshots. See the
 [iOS memory checks](docs/TESTING.md#ios-keyboard-memory).
 SIInput opens to keyboard settings. **Setup** explains how to add the
-keyboard. Select **Try keyboard**, type `nihao` and press Space. Practice
+keyboard. SI declares Simplified Chinese (`zh-Hans`) as its primary keyboard
+language for the system's keyboard list and globe menu; Chinese and English
+conversion remain enabled together.
+Select **Try keyboard**, type `nihao` and press Space. Practice
 underlines the spelling in the text area. In other apps, SI shows the
 letters as you type in fields that support marked text. Choosing a
 candidate replaces the spelling. The space bar stays free of typed letters.
@@ -529,10 +532,16 @@ without selecting a candidate or adding a space.
 Return inserts the original spelling, including when the key
 shows a search icon. Shift affects the next letter. **123** and **#+=**
 open numbers and symbols.
-The punctuation key next to **123/ABC** enters a comma on tap and a period
-when you slide up and release. The smiley sits between Space and Return.
-The main comma and smaller period follow your
-per-key punctuation styles; the initial styles show `，` and `。`.
+On the main keyboard, the punctuation key next to **123** always shows `，`
+and `。`: tap for comma or slide up and release for period. The smiley sits
+between Space and Return. On the number and symbol pages, that smiley becomes
+**中/英**, switching both pages between Chinese and English symbols. The
+comma/period key follows that choice on these pages. Returning to letters
+restores the Chinese comma/period key and the smiley; the symbol choice is
+retained for the next visit to numbers or symbols within the same keyboard.
+This changes symbols only; Chinese and English conversion stay enabled together.
+Keys submit their displayed symbols without automatic punctuation replacement.
+iOS has no punctuation settings; older saved punctuation options are ignored.
 Sliding outside the key in any direction also selects period, including a long
 upward drag. VoiceOver offers an **Insert period** action.
 Press a letter, number or symbol to highlight the key in blue and see
@@ -558,8 +567,8 @@ Turning it off keeps quick replies available.
 
 Open SIInput once to initialize the shared settings. **Typing** contains
 correction, ranking, suggestions and smart spacing. **Customize** groups
-appearance, personal phrases, punctuation, quick commands and learning
-information. Personal phrases support the SI JSON import and export format.
+appearance, personal phrases, quick commands and learning information.
+Personal phrases support the SI JSON import and export format.
 The gear in practice opens the same controls without leaving practice.
 Reopen the system keyboard after edits.
 The person icon on the idle system keyboard opens
@@ -567,8 +576,10 @@ The person icon on the idle system keyboard opens
 default.** Before an idle Return, including Send or Search, SI learns from
 the available current line before the cursor. This can include pasted or
 edited text. A Return that submits a spelling skips learning. Turn off
-Sentence Learning in the keyboard panel or open **Manage data** to clear
-its local data or delete learned words.
+Sentence Learning in the keyboard panel or open **Manage data** to see
+saved word and phrase totals, clear its local data or delete Personal
+Learning words. Phrases count distinct sequences of two to five words;
+repeated observations increase frequency rather than these totals.
 Personal Learning for confirmed choices remains independently off by
 default. Practice never learns. Neither feature requires Full Access.
 

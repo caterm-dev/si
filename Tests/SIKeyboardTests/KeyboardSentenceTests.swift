@@ -57,6 +57,7 @@ struct KeyboardSentenceTests {
         let learning = KeyboardSentenceLearning(directory: directory)
         await learning.waitForPendingWork()
         #expect(learning.canRecord)
+        #expect(learning.summary == SentenceLearningSummary())
         learning.recordReturn(eligible: { false }) {
             Issue.record("An ineligible field was read")
             return "Skipvax"
@@ -116,6 +117,7 @@ struct KeyboardSentenceTests {
         let entries = try await store.load().entries
         #expect(entries.map(\.text).sorted() == ["SiGram", "quivora"])
         #expect(entries.allSatisfy { $0.count == 2 })
+        #expect(learning.summary == SentenceLearningSummary(words: 2, sequences: 1))
         keyboard.reset()
         keyboard.type("sigram")
         try await settle(keyboard)
@@ -128,6 +130,7 @@ struct KeyboardSentenceTests {
         let reopened = KeyboardSentenceLearning(directory: directory)
         await reopened.waitForPendingWork()
         #expect(!reopened.canRecord && reopened.model == nil)
+        #expect(reopened.summary == SentenceLearningSummary(words: 2, sequences: 1))
         reopened.recordReturn(eligible: { true }) {
             Issue.record("Read while disabled")
             return "Skipvax"
@@ -157,9 +160,11 @@ struct KeyboardSentenceTests {
         #expect(learning.model == nil && !learning.canRecord)
         await learning.waitForPendingWork()
         #expect(learning.canRecord && learning.model == nil)
+        #expect(learning.summary == SentenceLearningSummary())
         let reopened = KeyboardSentenceLearning(directory: directory)
         await reopened.waitForPendingWork()
         #expect(reopened.canRecord && reopened.model == nil)
+        #expect(reopened.summary == SentenceLearningSummary())
     }
 
     @Test func corruptPreferencePausesUntilExplicitRecovery() async throws {
@@ -172,6 +177,7 @@ struct KeyboardSentenceTests {
         let learning = KeyboardSentenceLearning(directory: directory)
         await learning.waitForPendingWork()
         #expect(!learning.canRecord && learning.error != nil)
+        #expect(learning.summary == nil)
         #expect(try Data(contentsOf: file) == Data("invalid".utf8))
         learning.setEnabled(true)
         await learning.waitForPendingWork()

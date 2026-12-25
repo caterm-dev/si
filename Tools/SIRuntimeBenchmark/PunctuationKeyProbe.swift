@@ -3,7 +3,7 @@ import UIKit
 
 /// Offscreen checks of the production tracking callbacks, layout and session wiring.
 @MainActor
-func checkPunctuationKey() {
+func checkPunctuationKey() async throws {
     let keyboard = KeyboardView(frame: CGRect(x: 0, y: 0, width: 393, height: 264))
     let key = keyboard.subviews.compactMap { $0 as? PunctuationKey }.first!
     var profile = KeyboardProfile()
@@ -55,29 +55,27 @@ func checkPunctuationKey() {
     key.finish(at: up)
     precondition(output == expected)
 
-    // The settings refresh cancels an in-flight choice and updates both glyphs.
-    key.begin(at: center)
-    profile.punctuation = PunctuationConfiguration(defaultStyle: .english)
-    keyboard.apply(profile)
-    key.finish(at: up)
-    precondition(output == expected && key.configuration?.title == ",")
-    let hint = key.subviews.compactMap { $0 as? UILabel }.first { $0.text == "." }
+    precondition(key.configuration?.title == "，")
+    let hint = key.subviews.compactMap { $0 as? UILabel }.first { $0.text == "。" }
     precondition(hint != nil)
     precondition(key.accessibilityActivate())
     let periodAction = key.accessibilityCustomActions!.first!
     precondition(periodAction.actionHandler!(periodAction))
-    expected += ",."
+    expected += "，。"
     precondition(output == expected)
 
-    // Use the existing editable-symbol policy during a composition.
-    profile.punctuationBehavior = PunctuationBehavior.asTyped.rawValue
-    keyboard.apply(profile)
+    // English/code symbols remain editable; the main key sends its Chinese glyph exactly.
     keyboard.session.type("host")
     key.begin(at: center)
     key.finish(at: up)
-    precondition(keyboard.session.input.buffer == "host.")
+    for _ in 0..<500 where keyboard.session.input.pendingCandidateRequest != nil {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    precondition(keyboard.session.input.pendingCandidateRequest == nil)
+    precondition(keyboard.session.input.buffer == "host。")
     keyboard.session.type("\n")
-    precondition(output == expected + "host.")
+    expected += "host。"
+    precondition(output == expected)
 
     for size in [CGSize(width: 320, height: 264), CGSize(width: 393, height: 264), CGSize(width: 844, height: 208)] {
         for globe in [false, true] {
@@ -101,13 +99,62 @@ func checkPunctuationKey() {
         }
     }
     // The command-line probe has no UIApplication action dispatcher.
-    keyboard.perform(NSSelectorFromString("toggleEmoji"))
-    keyboard.setNeedsLayout()
-    keyboard.layoutIfNeeded()
+    func action(_ selector: String) {
+        keyboard.perform(NSSelectorFromString(selector))
+        keyboard.setNeedsLayout()
+        keyboard.layoutIfNeeded()
+    }
+    func button(_ label: String) -> UIButton {
+        keyboard.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == label }!
+    }
+    func checkRows(_ rows: [String]) {
+        let characterKeys = keyboard.subviews.compactMap { $0 as? UIButton }.filter {
+            !$0.isHidden && $0.frame.minY < key.frame.minY &&
+                !["Shift", "Numbers", "More symbols", "Delete"].contains($0.accessibilityLabel ?? "")
+        }
+        precondition(characterKeys.compactMap { $0.configuration?.title } == rows.flatMap { $0.map(String.init) })
+        for character in characterKeys {
+            let title = character.configuration!.title!
+            keyboard.perform(NSSelectorFromString("typeCharacter:"), with: character)
+            expected += title
+            precondition(output == expected)
+        }
+    }
+    action("toggleMode")
+    let language = button("Switch symbol language")
+    precondition(language.configuration?.title == "中" && language.configuration?.image == nil)
+    checkRows(KeyboardSymbols.chinese.numberRows)
+    // Changing symbol language cancels an unfinished punctuation gesture.
+    key.begin(at: center)
+    action("toggleEmoji")
+    key.finish(at: up)
+    precondition(output == expected)
+    precondition(language.configuration?.title == "英" && language.accessibilityValue == "English symbols")
+    precondition(key.accessibilityActivate())
+    precondition(periodAction.actionHandler!(periodAction))
+    expected += ",."
+    precondition(output == expected)
+    checkRows(KeyboardSymbols.english.numberRows)
+    action("toggleShift")
+    checkRows(KeyboardSymbols.english.symbolRows)
+    action("toggleEmoji")
+    checkRows(KeyboardSymbols.chinese.symbolRows)
+    precondition(language.configuration?.title == "中")
+    action("toggleShift")
+    checkRows(KeyboardSymbols.chinese.numberRows)
+    action("toggleEmoji")
+    action("toggleMode")
+    precondition(key.configuration?.title == "，")
+    precondition(button("Emoji").configuration?.image != nil)
+    // Returning to numbers retains the keyboard-local symbol choice.
+    action("toggleMode")
+    checkRows(KeyboardSymbols.english.numberRows)
+    action("toggleMode")
+    action("toggleEmoji")
     precondition(key.isHidden && !key.accessibilityActivate())
     precondition(!periodAction.actionHandler!(periodAction))
     keyboard.reset()
     keyboard.layoutIfNeeded()
-    precondition(!key.isHidden)
-    print("Punctuation key: tap, upward drag, slide out in every direction, reversal, cancellation, styles, accessibility and bottom-row layout passed")
+    precondition(!key.isHidden && key.configuration?.title == "，")
+    print("Punctuation key: tracking, exact glyphs, accessibility, bottom-row layout and shared symbol language passed")
 }

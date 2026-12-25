@@ -478,6 +478,31 @@ pub struct SIUserEntryView {
     count: u64,
 }
 
+#[repr(C)]
+#[derive(Default)]
+pub struct SIUserSummary {
+    words: usize,
+    sequences: usize,
+}
+
+/// Distinct user vocabulary and two-to-five-word sequences, without enumeration or I/O.
+/// # Safety
+/// The engine must be null or live for the call. Concurrent queries are allowed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn si_engine_user_summary(engine: *const SIEngine) -> SIUserSummary {
+    let Some(engine) = (unsafe { engine.as_ref() }) else {
+        return SIUserSummary::default();
+    };
+    let resources = unsafe { engine.resources.0.as_ref() };
+    let Some(user) = &resources.user else {
+        return SIUserSummary::default();
+    };
+    SIUserSummary {
+        words: user.lexicon().len(),
+        sequences: user.grams().map_or(0, |grams| grams.sizes().iter().sum()),
+    }
+}
+
 /// # Safety
 /// Engine must be live and view writable. Returned byte slices borrow the engine.
 #[unsafe(no_mangle)]
@@ -1115,6 +1140,56 @@ mod context_tests {
     use si_engine::resources::{LexiconSource, build_lexicon, ingest_corpus};
     use std::io;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[test]
+    fn user_summary_counts_distinct_words_and_all_sequence_orders() -> io::Result<()> {
+        let directory =
+            std::env::temp_dir().join(format!("si-bridge-user-summary-{}", std::process::id()));
+        std::fs::create_dir(&directory)?;
+        let run = || -> io::Result<()> {
+            let source = directory.join("base.csv");
+            let lexicon = directory.join("base.silex");
+            std::fs::write(
+                &source,
+                "text,reading,weight\nalpha,alpha,10\nbravo,bravo,10\ncharlie,charlie,10\ndelta,delta,10\necho,echo,10\n",
+            )?;
+            build_lexicon(
+                &lexicon,
+                &[LexiconSource {
+                    index: si_engine::IndexId(1),
+                    path: source,
+                }],
+            )?;
+            let base = Arc::new(EngineResources::open(&lexicon, None)?);
+            let empty = SIEngine::new(Arc::clone(&base), None, None, Arc::default());
+            // SAFETY: empty remains live throughout these read-only calls; null is supported.
+            unsafe {
+                assert_eq!(si_engine_user_summary(&empty).words, 0);
+                assert_eq!(si_engine_user_summary(&empty).sequences, 0);
+                assert_eq!(si_engine_user_summary(ptr::null()).words, 0);
+            }
+            let store = UserModelStore::new(directory.join("model.si-user"));
+            for batch in ["first", "repeat"] {
+                store.ingest_with_order(
+                    base.lexicon(),
+                    batch,
+                    [Ok("alpha bravo charlie delta echo")],
+                    si_engine::resources::GramOrder::Fivegram,
+                )?;
+                let user = store.load()?.unwrap();
+                let engine = SIEngine::new(Arc::clone(&base), Some(user), None, Arc::default());
+                // SAFETY: engine owns the immutable user resources for the call.
+                let summary = unsafe { si_engine_user_summary(&engine) };
+                assert_eq!(summary.words, 5);
+                // Four bigrams, three trigrams, two fourgrams and one fivegram.
+                assert_eq!(summary.sequences, 10);
+            }
+            Ok(())
+        };
+        let result = run();
+        std::fs::remove_dir_all(directory)?;
+        result
+    }
 
     #[test]
     fn user_handles_share_base_and_survive_source_release_without_old_user_data() -> io::Result<()>

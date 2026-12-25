@@ -136,6 +136,13 @@ typedef struct SIUserEntryView {
     uint32_t index; /* UINT32_MAX means no reading. */
     uint64_t count;
 } SIUserEntryView;
+typedef struct SIUserSummary {
+    size_t words;
+    size_t sequences;
+} SIUserSummary;
+/* Distinct user words and 2–5-word sequences, not occurrence totals.
+   In-memory only; no vocabulary enumeration. NULL/no user model returns zeros. */
+SIUserSummary si_engine_user_summary(const SIEngine *engine);
 /* App-data snapshots open only existing profiles and outlive their source handle.
    Confine snapshots/pages to the storage worker. Strings use exact UTF-8 byte lengths. */
 typedef struct SIAppData SIAppData;

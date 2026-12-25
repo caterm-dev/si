@@ -79,7 +79,6 @@ final class KeyboardSession {
     private var suggestionContext: String?
     private var suggestionTask: Task<Void, Never>?
     var awaitingSuggestions: Bool { suggestionTask != nil }
-    private var punctuation = ChinesePunctuation()
     private var requestID: UUID?
     private var pendingKeys: [(text: String, isEmoji: Bool)] = []
     private var spacingContext: String?
@@ -96,13 +95,12 @@ final class KeyboardSession {
     }
 
     func apply(_ profile: KeyboardProfile, memory: ApplicationMemorySnapshot = .empty) {
-        // A display change must leave active requests, spelling and punctuation state intact.
+        // A display change must leave active requests and spelling intact.
         self.profile.displayLanguage = profile.displayLanguage
         guard profile != self.profile || memory != self.memory else { return }
         self.profile = profile
         self.memory = memory
         dictionary = (try? UserDictionary(entries: profile.phrases)) ?? UserDictionary()
-        punctuation = ChinesePunctuation()
         configure()
         rows = []
         refresh()
@@ -114,7 +112,7 @@ final class KeyboardSession {
         } ?? memory
         input.configure(languages: [.english, .simplifiedChinese], learning: memory.learning,
                         dictionary: dictionary, applicationMemory: snapshot,
-                        punctuationCandidatesEnabled: profile.punctuationCandidates,
+                        punctuationCandidatesEnabled: false,
                         pinyinCorrectionMode: profile.correction ? .conservative : .off,
                         rerankingEnabled: profile.ranking)
     }
@@ -125,7 +123,6 @@ final class KeyboardSession {
 
     func reset() {
         pendingKeys.removeAll()
-        punctuation = ChinesePunctuation()
         input.reset()
         refresh(predict: false)
     }
@@ -210,7 +207,7 @@ final class KeyboardSession {
             else if input.pendingCandidateRequest != nil { pendingKeys.append((key, false)); return }
             else { confirm(rows.first, first: true) }
         } else if input.buffer.isEmpty {
-            if key.first?.isLetter == true || (profile.punctuationCandidates && PunctuationCandidates.recognizes(key)) {
+            if key.first?.isLetter == true {
                 // Pin one immutable model through edits and prefix confirmations.
                 if let model = sentenceModel() {
                     activeModel = model
@@ -219,15 +216,15 @@ final class KeyboardSession {
                 startSpelling()
                 append(key)
             } else {
-                insert(punctuation.replacement(for: key, configuration: profile.punctuation) ?? key)
+                insert(key)
             }
         } else if key.first?.isLetter == true || key.first?.isNumber == true ||
-                    CompositionBoundary.keepsInComposition(text: key, behavior: profile.behavior) {
+                    CompositionBoundary.keepsInComposition(text: key, behavior: .confirmCandidate) {
             append(key)
         } else {
             if input.pendingCandidateRequest != nil { pendingKeys.append((key, false)); return }
             let boundary = CompositionBoundary.resolve(text: key, selected: rows.first, explicitlySelected: false,
-                behavior: profile.behavior, punctuation: &punctuation, configuration: profile.punctuation)
+                behavior: .confirmCandidate)
             if let choice = boundary.candidate {
                 protectPrivateOutput(choice)
                 insert(input.commitResult(choice, reason: .passthrough).text + (boundary.replacement ?? key))

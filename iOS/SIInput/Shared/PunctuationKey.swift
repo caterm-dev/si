@@ -3,7 +3,7 @@ import UIKit
 /// A comma on tap and a period on an upward drag or slide out, committed only on release.
 final class PunctuationKey: UIButton {
     private var comma = "，"
-    private var period = "。"
+    private(set) var period = "。"
     var insert: ((String) -> Void)?
     var preview: ((String?) -> Void)?
     private let hint = UILabel()
@@ -43,8 +43,8 @@ final class PunctuationKey: UIButton {
 
     private func selection(at point: CGPoint) -> String? {
         guard let origin else { return nil }
-        if point.y <= origin.y - 18 || !bounds.contains(point) { return "." }
-        return ","
+        if point.y <= origin.y - 18 || !bounds.contains(point) { return period }
+        return comma
     }
 
     func begin(at point: CGPoint) {
@@ -57,7 +57,7 @@ final class PunctuationKey: UIButton {
         isHighlighted = text != nil
         guard text != previewed else { return }
         previewed = text
-        preview?(text.map { $0 == "," ? comma : period })
+        preview?(text)
     }
 
     func finish(at point: CGPoint) {
@@ -100,7 +100,7 @@ final class PunctuationKey: UIButton {
 
     override func accessibilityActivate() -> Bool {
         guard isEnabled, !isHidden else { return false }
-        insert?(",")
+        insert?(comma)
         return true
     }
 }

@@ -10,6 +10,14 @@ struct LearningDataView: View {
     var body: some View {
         List {
             Section("Sentence Learning") {
+                if let summary = sentences.summary {
+                    Text("\(summary.words) words · \(summary.sequences) phrases")
+                        .font(.headline)
+                    Text("Phrases count distinct sequences of 2–5 words. Repeated learning increases frequency, not these totals.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else if sentences.busy {
+                    ProgressView("Loading totals…")
+                }
                 Text("On Return, SI learns from the available line before the cursor, including pasted text. Only words and counts stay on this device. Turning this off keeps the data and stops using it.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let error = sentences.error {

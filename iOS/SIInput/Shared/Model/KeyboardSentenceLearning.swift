@@ -38,6 +38,7 @@ final class KeyboardSentenceLearning {
     private(set) var enabled = false
     private(set) var busy = false
     private(set) var model: SentenceLearningModel?
+    private(set) var summary: SentenceLearningSummary?
     private(set) var error: String?
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var queued: [String] = []
@@ -66,6 +67,7 @@ final class KeyboardSentenceLearning {
         let previous = worker
         queued.removeAll()
         model = nil
+        summary = nil
         error = nil
         busy = true
         if case let .save(value) = action { enabled = value }
@@ -75,7 +77,9 @@ final class KeyboardSentenceLearning {
                 if case .clear = action { try await store.clear() }
                 if case let .save(value) = action { try await preferences.save(value) }
                 enabled = try await preferences.load()
-                if enabled { model = try await store.loadModel() }
+                let saved = try await store.loadModel()
+                summary = saved?.summary ?? SentenceLearningSummary()
+                model = enabled ? saved : nil
             } catch {
                 retryAction = action
                 switch action {
@@ -128,11 +132,13 @@ final class KeyboardSentenceLearning {
                     let updated = try await store.ingestModel(batch, batchID: UUID())
                     guard generation == current else { return }
                     model = updated
+                    summary = updated?.summary ?? SentenceLearningSummary()
                 } catch {
                     guard generation == current else { return }
                     // Drop uncommitted text. Retry reloads the last atomic snapshot.
                     queued.removeAll()
                     retryAction = .load
+                    summary = nil
                     self.error = "Could not save sentence data. Learning is paused."
                     break
                 }

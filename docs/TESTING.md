@@ -12,11 +12,20 @@ Follow the [iOS prerequisites](../README.md#ios-keyboard-preview). Run the
 adapter tests and build the app with its embedded extension.
 
 ```sh
-./scripts/test.sh --filter SIKeyboardTests
+bash scripts/prepare-rust-app.sh --fixtures .build/rust-app/test .build/rust-app/test/SIEngine
+env SI_ENGINE_RESOURCE_DIRECTORY="$PWD/.build/rust-app/test/SIEngine" \
+  swift test --scratch-path .build/swift -Xlinker "-L$PWD/.build/rust-app/test" \
+  --filter SIKeyboardTests
 xcodebuild -project iOS/SIInput/SIInput.xcodeproj -scheme SIInput \
   -configuration Debug -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath .build/ios-si CODE_SIGNING_ALLOWED=NO build
 ```
+
+Check the embedded `SIKeyboard.appex/Info.plist` has
+`NSExtension.NSExtensionAttributes.PrimaryLanguage` set to `zh-Hans`.
+After installing the updated app, verify SI is listed as Chinese rather
+than English in **Settings → General → Keyboard → Keyboards** and the
+system globe menu. Confirm both `nihao` and `hello` still convert.
 
 In Notes, switch from the system keyboard to SI on a fresh launch. Repeat
 after dismissing the keyboard, then switch fields with a candidate request
@@ -25,6 +34,11 @@ ready and no previous spelling or result is committed to the new field.
 Repeat in another host. The package test
 `learningRefreshWaitsForDocumentAndDropsDetachedResults` covers the session
 side. Exercising a nil Objective-C identifier requires the iOS controller.
+
+Compare the collapsed strip with the system keyboard in portrait and landscape.
+Check that no extra safe-area band appears above SI's 44-point candidate strip,
+that the top corners leave text and controls visible, and that the bottom system
+controls remain accessible. Repeat with expanded candidates and the emoji panel.
 
 In Notes and a single-line field, type `nihao` slowly. Check for `n`,
 `ni`, `nih`, `niha` and `nihao` at the insertion point. The space bar should
@@ -101,16 +115,23 @@ Press it, slide up and release for `。`, without an extra comma. Slide back
 down inside the key before release to enter comma. Slide out to the left,
 right, below or far above the key, including diagonally, and release for
 exactly one period. A field switch still cancels the pending choice.
-Change comma and period to English in Punctuation settings,
-reopen the keyboard and repeat for `,` and `.`. Check mixed per-key styles,
-letter/number/symbol pages, expanded candidates, Emoji, portrait and landscape,
+Verify that iOS Settings has no Punctuation page, including in practice.
+Open numbers: the smiley becomes **中**. Tap it for **英** and verify the
+number-page punctuation and comma/period key switch to English. Open **#+=**
+and check that special symbols use the same choice; toggle back to Chinese
+there and return to numbers to verify both pages agree. Keys must insert the
+exact displayed glyphs, including parentheses, brackets and currency symbols.
+Return to letters and check that `，`/`。` and the smiley return. Reopen numbers
+and check that its last symbol choice remains. Switch while holding a symbol
+or punctuation key: no old preview or pending punctuation choice may commit.
+Repeat with expanded candidates, Emoji, portrait and landscape,
 with and without the globe. Hold Space and verify that the punctuation key
 hides until caret movement ends. Check the live preview, both appearances,
 VoiceOver activation and its Insert period action. During composition,
 verify the existing confirmation policy and that `host.test` remains editable.
 The [offscreen probe](../Tools/SIRuntimeBenchmark/PunctuationKeyProbe.swift)
-checks selection, slide-out releases in every direction, cancellation, settings,
-session wiring and bottom-row layout;
+checks selection, slide-out releases in every direction, cancellation, symbol-language
+switching, exact glyphs, session wiring and bottom-row layout;
 physical touch routing and live VoiceOver still require these manual checks.
 
 On December 25, 2026, the Debug iOS simulator app/extension build and the
@@ -119,6 +140,17 @@ punctuation-key offscreen probe passed on the arm64 iPhone Duo simulator
 `keyboardTranslationsMatch` assertion fails because the English value for
 `Bilingual typing` is `Chinese + English`, including before this change.
 Physical touch delivery, extension hosts and live VoiceOver were not verified.
+
+The later December 25 symbol-language revision passed the unsigned Debug iOS
+simulator app/extension build and the updated offscreen punctuation probe on
+the same iPhone Duo simulator. The probe exercises every number/symbol key in
+both symbol languages, shared choice across pages, fixed Chinese main-keyboard
+punctuation, gesture cancellation, accessibility actions and bottom-row layout.
+The adapter suite passed 40 of 41 tests, including retired-setting decoding,
+exact symbol bytes and deferred delimiter confirmation without vocabulary
+learning. Its sole failure remains the existing `Bilingual typing` translation
+assertion described above. Real touch delivery, device hosts, live VoiceOver
+and native light/dark appearance remain unverified for this revision.
 
 Open Emoji in practice and the extension. Swipe between all nine categories,
 tap their icons, scroll the bottom row on narrow screens and verify the
@@ -179,6 +211,13 @@ VoiceOver, the default-on setting and independent default-off Personal
 Learning. Open the person icon in portrait and landscape. Check both
 switches and **Manage data**, cancel a deletion, return to the switches
 and close the panel. Use synthetic lines in Notes and a second host. With no active
+spelling, open **Manage data** and check word/phrase totals (zero for a fresh
+profile). Learn `SiGram quivora` once and check two words and one phrase;
+repeat the same sample and check the totals stay unchanged. Disable learning
+and reopen the keyboard: saved totals remain visible. Cancel clear and check
+they remain; confirm clear and check both totals become zero. Check the
+summary and loading/error states in both display languages, with VoiceOver
+and in portrait/landscape. Then continue with no active
 spelling, press Return after `SiGram quivora`. Check for an English
 `SiGram` candidate on a subsequent `sigram` composition, including after
 reopening the keyboard. Check Send and Search, multiline edits, pasted text,
@@ -188,7 +227,17 @@ Disable, reopen, re-enable and clear while updates are outstanding. Confirm
 no deleted entries return and Personal Learning is unaffected. Check that
 practice and ordinary keyboard switching never submit samples.
 
-In Settings change correction, ranking, punctuation, English spacing and
+On December 25, 2026, the learning-totals change passed seven focused
+`KeyboardSentenceTests`, the locked Rust workspace tests, Cargo formatting
+and the unsigned Debug iOS simulator app/extension build. The bridge fixture
+checks distinct words and all four sequence orders across repeated learning;
+keyboard fixtures check empty, saved, disabled/reopened, cleared and failed-load
+totals. The existing `keyboardTranslationsMatch` test still fails because the
+English value for `Bilingual typing` is `Chinese + English`. The new summary
+strings passed resource syntax and matching-placeholder checks. Device host
+typing, VoiceOver, portrait/landscape and native appearance remain unverified.
+
+In Settings change correction, ranking, English spacing and
 candidate size. Add a pinned phrase, export it, delete it and import it
 again. Check that invalid files leave all local entries intact.
 Reopen the keyboard in Notes and a second host with Full Access off. Check the same settings, delete the phrase
