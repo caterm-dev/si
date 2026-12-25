@@ -503,26 +503,50 @@ rebuild. Practice can retry with the original snapshots. See the
 [iOS memory checks](docs/TESTING.md#ios-keyboard-memory).
 SIInput opens to keyboard settings. **Setup** explains how to add the
 keyboard. Select **Try keyboard**, type `nihao` and press Space. Practice
-underlines the spelling in the text area.
-The extension displays it on the space bar. Both views keep existing
-syllable spaces visible while conversion catches up. A spelling correction
-also preserves the typed letters. For example, the suggestion 你好 for
-`nihoa` displays `ni hoa`. Return submits `nihoa` without the display space.
+underlines the spelling in the text area. In other apps, SI shows the
+letters as you type in fields that support marked text. Choosing a
+candidate replaces the spelling. The space bar stays free of typed letters.
+Practice keeps existing syllable spaces visible while conversion catches up.
+If SI suggests 你好 for `nihoa`, practice still shows the typed letters as
+`ni hoa`. Return submits `nihoa` without the display space.
 As you type, the previous candidates stay visible but cannot
 be tapped until the new results arrive. Space waits for the current spelling
 and accepts its first candidate. Swipe horizontally through the candidate
 strip or tap the down chevron for a full-height candidate grid. Scroll
 vertically to see more choices. Tap the up chevron to return to the keys.
+Both layouts reuse buttons as you scroll. Even for spellings with hundreds
+of Chinese characters to choose from, the original spelling remains at the end.
 Tap any candidate to select it. The strip and grid show only the candidate
 text, with no highlight on the first result. A whole candidate hides
 prefixes with the same text and language. VoiceOver announces the source
 and prefix length when applicable. Selecting a prefix leaves the remainder
-editable. Hold Space on the regular keyboard to move the caret or cancel
-the composition. Return inserts the original spelling, including when the key
-shows a search icon. Shift affects the next letter. **123**, **#+=** and
-the smiley key open numbers, symbols and a small emoji layout.
-Letter keys keep their color when pressed. Other keys still change color.
-A larger preview shows the letter, number, symbol or emoji under your finger.
+editable. Hold Space until the letters disappear, then keep sliding left or right
+to move the caret within the spelling. With no spelling in progress, the
+same gesture moves through the surrounding text. Slide up or down to move
+between newline-delimited lines in the text available from the host.
+Automatic visual wrapping is unavailable to the extension. Lift your finger to stop
+without selecting a candidate or adding a space.
+Return inserts the original spelling, including when the key
+shows a search icon. Shift affects the next letter. **123** and **#+=**
+open numbers and symbols.
+The punctuation key next to **123/ABC** enters a comma on tap and a period
+when you slide up and release. The smiley sits between Space and Return.
+The main comma and smaller period follow your
+per-key punctuation styles; the initial styles show `，` and `。`.
+Sliding outside the key in any direction also selects period, including a long
+upward drag. VoiceOver offers an **Insert period** action.
+Press a letter, number or symbol to highlight the key in blue and see
+the enlarged character above your finger. With Reduce Motion enabled,
+the preview appears without animation.
+
+Tap the smiley to browse emoji. Swipe horizontally or tap a category
+at the bottom. Hold a marked tile to choose a skin tone or two-person
+combination. Slide and release or tap a variant. Tap multiple emoji in
+sequence and use **ABC** to return to letters. During composition, emoji
+stay editable with the spelling. The panel uses the device font and the
+[Unicode Emoji 17.0 catalog](iOS/EMOJI.md). The system keyboard remembers
+up to 30 frequently used emoji by default. Open **…** on the idle emoji
+panel to clear them or turn this off. Practice always uses a fixed selection.
 
 With no spelling in progress, swipe the strip for quick replies such as
 好的, 收到, 谢谢 and OK. When the keyboard can suggest a continuation

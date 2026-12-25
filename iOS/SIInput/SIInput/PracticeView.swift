@@ -1,18 +1,22 @@
 import SwiftUI
 
 struct PracticeView: View {
-    @State private var text = ""
+    @State private var text = PracticeText()
     @State private var marked = KeyboardSpelling()
     @State private var showingSettings = false
     let settings: KeyboardSettings
     @State private var resetID = UUID()
     @Environment(\.verticalSizeClass) private var verticalSize
 
+    private var isEmpty: Bool {
+        text.before.isEmpty && text.after.isEmpty && marked == KeyboardSpelling()
+    }
+
     private var practiceText: Text {
         let leading = Text(marked.beforeCaret).underline(color: .blue)
         let trailing = Text(marked.afterCaret).underline(color: .blue)
         let caret = Text("▏").foregroundStyle(.blue)
-        return Text("\(text)\(leading)\(caret)\(trailing)")
+        return Text("\(text.before)\(leading)\(caret)\(trailing)\(text.after)")
     }
 
     var body: some View {
@@ -23,7 +27,7 @@ struct PracticeView: View {
                     .lineSpacing(5)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .topLeading) {
-                        if text.isEmpty && marked == KeyboardSpelling() {
+                        if isEmpty {
                             Text("Try typing here")
                                 .font(.title2)
                                 .foregroundStyle(.secondary)
@@ -32,8 +36,8 @@ struct PracticeView: View {
                     }
                     .padding(.horizontal, 22)
                     .padding(.vertical, verticalSize == .compact ? 4 : 22)
-                    .accessibilityLabel(text.isEmpty && marked == KeyboardSpelling()
-                        ? Text("Try typing here") : Text(verbatim: text + marked.beforeCaret + marked.afterCaret))
+                    .accessibilityLabel(isEmpty ? Text("Try typing here")
+                        : Text(verbatim: text.before + marked.beforeCaret + marked.afterCaret + text.after))
             }
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
@@ -45,7 +49,7 @@ struct PracticeView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Clear", systemImage: "xmark.circle.fill") {
-                    text = ""
+                    text = PracticeText()
                     marked = KeyboardSpelling()
                     resetID = UUID()
                 }

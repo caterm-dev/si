@@ -43,6 +43,8 @@
 "Chinese" = "中文";
 "English" = "英文";
 "Comma" = "逗号";
+"Tap for comma, slide up for period" = "点击输入逗号，向上滑动输入句号";
+"Insert period" = "输入句号";
 "Period" = "句号";
 "Slash / enumeration comma" = "斜杠 / 顿号";
 "Semicolon" = "分号";
@@ -172,3 +174,16 @@
 "Practice never learns." = "试用键盘不会学习。";
 "SI converts text on this device. Nearby text is used temporarily for ranking and next-word suggestions." = "SI 在本机转换文字，临时使用上下文为候选排序并提供联想词。";
 "Only saved settings and personal phrases are shared with the keyboard." = "只有保存的设置和个人短语会与键盘共享。";
+"Frequently used" = "常用表情";
+"Smileys & emotion" = "笑脸与情感";
+"People & body" = "人物与身体";
+"Animals & nature" = "动物与自然";
+"Food & drink" = "食物与饮料";
+"Travel & places" = "旅行与地点";
+"Activities" = "活动";
+"Objects" = "物品";
+"Flags" = "旗帜";
+"Emoji settings" = "表情设置";
+"Remember frequently used emoji" = "记住常用表情";
+"Clear frequently used emoji" = "清除常用表情";
+"Choose variant" = "选择变体";

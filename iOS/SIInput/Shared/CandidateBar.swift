@@ -2,20 +2,62 @@ import UIKit
 import SICore
 
 /// A pan that begins on a candidate must cancel that button's pending tap.
-private final class CandidateScrollView: UIScrollView {
+private final class CandidateScrollView: UICollectionView {
     override func touchesShouldCancel(in view: UIView) -> Bool {
         view is UIControl || super.touchesShouldCancel(in: view)
     }
 }
 
+private final class CandidateCell: UICollectionViewCell {
+    let button = UIButton(type: .system)
+    var select: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        button.frame = contentView.bounds
+        button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        button.titleLabel?.numberOfLines = 0
+        button.titleLabel?.lineBreakMode = .byCharWrapping
+        button.titleLabel?.textAlignment = .center
+        button.addAction(UIAction { [weak self] _ in self?.select?() }, for: .touchUpInside)
+        contentView.addSubview(button)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        button.cancelTracking(with: nil)
+        select = nil
+        backgroundConfiguration = nil
+    }
+}
+
 @MainActor
-final class CandidateBar: UIView {
+final class CandidateBar: UIView, UICollectionViewDataSource {
     private let status = UILabel()
-    private var dividers: [UIView] = []
     private let expand = UIButton(type: .system)
     private let separator = UIView()
-    private let scroll = CandidateScrollView()
-    private var buttons: [UIButton] = []
+    private let layout = CandidateLayout()
+    private lazy var scroll = CandidateScrollView(frame: .zero, collectionViewLayout: layout)
+
+    // Preserve the displayed revision while suggestions or a new spelling are pending.
+    private enum Item {
+        case notice(String)
+        case idle(String, Int)
+        case command(QuickCommand)
+        case candidate(InputCandidate, Int)
+
+        var title: String {
+            switch self {
+            case .notice(let text), .idle(let text, _): text
+            case .command(let command): "↳ " + command.rawValue
+            case .candidate(let row, _): row.text
+            }
+        }
+    }
+    private var items: [Item] = []
+    private var idleSource = ""
     var strings = KeyboardStrings(.system) {
         didSet {
             refreshLabels()
@@ -29,6 +71,7 @@ final class CandidateBar: UIView {
             guard oldValue != expanded else { return }
             expand.setImage(UIImage(systemName: expanded ? "chevron.up" : "chevron.down"), for: .normal)
             expand.accessibilityLabel = strings.text(expanded ? "Collapse candidates" : "Expand candidates")
+            layout.expanded = expanded
             resetScroll()
             setNeedsLayout()
             superview?.setNeedsLayout()
@@ -65,6 +108,10 @@ final class CandidateBar: UIView {
         }, for: .touchUpInside)
         separator.backgroundColor = .separator
         addSubview(separator)
+        scroll.backgroundColor = .clear
+        scroll.allowsSelection = false
+        scroll.register(CandidateCell.self, forCellWithReuseIdentifier: "candidate")
+        scroll.dataSource = self
         scroll.showsHorizontalScrollIndicator = false
         scroll.contentInsetAdjustmentBehavior = .never
         // UIKit's automatic edge blur can cover the entire single-row strip.
@@ -104,71 +151,6 @@ final class CandidateBar: UIView {
         let scrollWidth = expand.isHidden ? right : separator.frame.minX
         scroll.frame = CGRect(x: 0, y: 0, width: max(0, scrollWidth), height: bounds.height)
         scroll.showsVerticalScrollIndicator = expanded
-        guard scroll.bounds.width > 0 else { return }
-        if expanded { layoutGrid() }
-        else { layoutStrip() }
-    }
-
-    private func layoutStrip() {
-        dividers.forEach { $0.isHidden = true }
-        var x: CGFloat = 7
-        for button in buttons {
-            button.layoutMargins = .zero
-            button.titleLabel?.numberOfLines = 1
-            let width = max(44, ceil(button.intrinsicContentSize.width) + (expand.isHidden ? 6 : 10))
-            button.frame = CGRect(x: x, y: 0, width: width, height: scroll.bounds.height)
-            x += width + (expand.isHidden ? 5 : 9)
-        }
-        scroll.contentSize = CGSize(width: x, height: scroll.bounds.height)
-    }
-
-    private func layoutGrid() {
-        let width = scroll.bounds.width
-        // Six cells on a typical portrait phone. Longer choices span adjacent cells.
-        let columns = max(1, Int((width / 59).rounded()))
-        let cell = width / CGFloat(columns)
-        var column = 0
-        var row = 0
-        var y: CGFloat = 3
-        var rowHeight: CGFloat = 45
-        for button in buttons {
-            button.layoutMargins = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
-            let label = button.titleLabel
-            label?.numberOfLines = 1
-            let natural = ceil(button.intrinsicContentSize.width) + 16
-            let span = min(columns, max(1, Int(ceil(natural / cell))))
-            if column + span > columns {
-                y += rowHeight
-                placeDivider(row, at: y, width: width)
-                row += 1
-                column = 0
-                rowHeight = 45
-            }
-            if natural > width {
-                label?.numberOfLines = 0
-                label?.lineBreakMode = .byCharWrapping
-                let limit = CGSize(width: max(1, width - 12), height: .greatestFiniteMagnitude)
-                rowHeight = max(rowHeight, ceil(label?.sizeThatFits(limit).height ?? 0) + 12)
-            }
-            button.frame = CGRect(x: CGFloat(column) * cell, y: y,
-                                  width: CGFloat(span) * cell, height: rowHeight)
-            column += span
-        }
-        for divider in dividers.dropFirst(row) { divider.isHidden = true }
-        scroll.contentSize = CGSize(width: width, height: y + rowHeight)
-    }
-
-    private func placeDivider(_ index: Int, at y: CGFloat, width: CGFloat) {
-        if index == dividers.count {
-            let divider = UIView()
-            divider.backgroundColor = .separator
-            divider.isUserInteractionEnabled = false
-            scroll.addSubview(divider)
-            dividers.append(divider)
-        }
-        let divider = dividers[index]
-        divider.isHidden = false
-        divider.frame = CGRect(x: 0, y: y, width: width, height: 1 / max(1, traitCollection.displayScale))
     }
 
     func update() {
@@ -196,63 +178,59 @@ final class CandidateBar: UIView {
             displayedBuffer = input.buffer
             resetScroll()
         }
-        buttons.forEach { $0.removeFromSuperview() }
-        buttons.removeAll(keepingCapacity: true)
+        items.removeAll(keepingCapacity: true)
         if idle {
             if showsLearningNotice {
-                let title = strings.text("Sentence Learning is on · Manage")
-                let notice = candidate(title, label: title, showsBackground: true)
-                notice.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
-                notice.addAction(UIAction { [weak self] _ in
-                    self?.learning.sendActions(for: .touchUpInside)
-                }, for: .touchUpInside)
+                items.append(.notice(strings.text("Sentence Learning is on · Manage")))
             }
-            let source = strings.text(session.suggestions.isEmpty ? "Quick reply" : "Next word")
-            for (index, text) in session.idleItems.enumerated() {
-                let button = candidate(text, label: "\(text), \(source)")
-                button.addAction(UIAction { [weak session] _ in
-                    session?.selectIdleItem(index, revision: revision)
-                }, for: .touchUpInside)
-            }
-            return
+            idleSource = strings.text(session.suggestions.isEmpty ? "Quick reply" : "Next word")
+            for (index, text) in session.idleItems.enumerated() { items.append(.idle(text, index)) }
+        } else {
+            if let command = session.command { items.append(.command(command)) }
+            for (index, row) in session.rows.enumerated() { items.append(.candidate(row, index)) }
         }
-        if let command = session.command {
-            let button = candidate("↳ " + command.rawValue, label: strings.format("Generate %@", command.rawValue))
-            button.addAction(UIAction { [weak session] _ in
-                session?.runCommand(revision: revision)
-            }, for: .touchUpInside)
-        }
-        for (index, row) in session.rows.enumerated() {
-            let button = candidate(row.text, label: "\(row.text), \(strings.description(for: row))")
-            button.addAction(UIAction { [weak session] _ in
-                session?.select(index, revision: revision)
-            }, for: .touchUpInside)
-        }
+        layout.configure(titles: items.map(\.title), font: .systemFont(ofSize: CGFloat(session.profile.candidateSize)),
+                         idle: idle, notice: idle && showsLearningNotice)
+        scroll.reloadData()
     }
 
-    private func candidate(_ title: String, label: String, showsBackground: Bool = false) -> UIButton {
-        let button = UIButton(type: .system)
-        button.setTitle(title, for: .normal)
-        button.accessibilityLabel = label
-        button.titleLabel?.font = UIFont.systemFont(ofSize: CGFloat(session.profile.candidateSize))
-        if showsBackground {
-            button.insetsLayoutMarginsFromSafeArea = false
-            let highlight = UIView()
-            highlight.backgroundColor = KeyboardView.keyColor.withAlphaComponent(0.75)
-            highlight.layer.cornerRadius = 10
-            highlight.layer.cornerCurve = .continuous
-            highlight.isUserInteractionEnabled = false
-            highlight.translatesAutoresizingMaskIntoConstraints = false
-            button.insertSubview(highlight, at: 0)
-            NSLayoutConstraint.activate([
-                highlight.leadingAnchor.constraint(equalTo: button.layoutMarginsGuide.leadingAnchor),
-                highlight.trailingAnchor.constraint(equalTo: button.layoutMarginsGuide.trailingAnchor),
-                highlight.topAnchor.constraint(equalTo: button.topAnchor, constant: 4),
-                highlight.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -4)
-            ])
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        items.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "candidate", for: indexPath) as! CandidateCell
+        let item = items[indexPath.item]
+        let revision = renderedRevision
+        let button = cell.button
+        button.setTitle(item.title, for: .normal)
+        button.titleLabel?.font = layout.font
+        switch item {
+        case .notice(let title):
+            button.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
+            button.accessibilityLabel = title
+            var background = UIBackgroundConfiguration.clear()
+            background.backgroundColor = KeyboardView.keyColor.withAlphaComponent(0.75)
+            background.backgroundInsets = .init(top: 4, leading: 0, bottom: 4, trailing: 0)
+            background.cornerRadius = 10
+            cell.backgroundConfiguration = background
+            cell.select = { [weak self] in self?.learning.sendActions(for: .touchUpInside) }
+        case .idle(let text, let index):
+            button.accessibilityLabel = "\(text), \(idleSource)"
+            cell.select = { [weak session] in
+                if let revision { session?.selectIdleItem(index, revision: revision) }
+            }
+        case .command(let command):
+            button.accessibilityLabel = strings.format("Generate %@", command.rawValue)
+            cell.select = { [weak session] in
+                if let revision { session?.runCommand(revision: revision) }
+            }
+        case .candidate(let row, let index):
+            button.accessibilityLabel = "\(row.text), \(strings.description(for: row))"
+            cell.select = { [weak session] in
+                if let revision { session?.select(index, revision: revision) }
+            }
         }
-        buttons.append(button)
-        scroll.addSubview(button)
-        return button
+        return cell
     }
 }

@@ -43,6 +43,8 @@
 "Chinese" = "Chinese";
 "English" = "English";
 "Comma" = "Comma";
+"Tap for comma, slide up for period" = "Tap for comma, slide up for period";
+"Insert period" = "Insert period";
 "Period" = "Period";
 "Slash / enumeration comma" = "Slash / enumeration comma";
 "Semicolon" = "Semicolon";
@@ -172,3 +174,16 @@
 "Practice never learns." = "Practice never learns.";
 "SI converts text on this device. Nearby text is used temporarily for ranking and next-word suggestions." = "SI converts text on this device. Nearby text is used temporarily for ranking and next-word suggestions.";
 "Only saved settings and personal phrases are shared with the keyboard." = "Only saved settings and personal phrases are shared with the keyboard.";
+"Frequently used" = "Frequently used";
+"Smileys & emotion" = "Smileys & emotion";
+"People & body" = "People & body";
+"Animals & nature" = "Animals & nature";
+"Food & drink" = "Food & drink";
+"Travel & places" = "Travel & places";
+"Activities" = "Activities";
+"Objects" = "Objects";
+"Flags" = "Flags";
+"Emoji settings" = "Emoji settings";
+"Remember frequently used emoji" = "Remember frequently used emoji";
+"Clear frequently used emoji" = "Clear frequently used emoji";
+"Choose variant" = "Choose variant";

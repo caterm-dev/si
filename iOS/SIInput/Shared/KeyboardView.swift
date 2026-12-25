@@ -1,19 +1,72 @@
 import UIKit
 import SICore
 
-private final class CharacterKey: UIButton {
-    var showsPressColor = true
+private final class KeyPreview: UIView {
+    private let label = UILabel()
+    private let pointer = UIView()
 
-    // UIKit also dims filled buttons when highlighted, even with unchanged colors.
-    override var isHighlighted: Bool {
-        get { super.isHighlighted }
-        set { super.isHighlighted = showsPressColor && newValue }
+    init(accent: UIColor) {
+        super.init(frame: .zero)
+        isHidden = true
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+        layer.shadowOpacity = 0.24
+        layer.shadowRadius = 4
+        layer.shadowOffset = CGSize(width: 0, height: 2)
+
+        let fill = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(white: 0.23, alpha: 1) : .white
+        }
+        pointer.backgroundColor = fill
+        pointer.bounds.size = CGSize(width: 12, height: 12)
+        pointer.layer.cornerRadius = 3
+        pointer.transform = CGAffineTransform(rotationAngle: .pi / 4)
+        addSubview(pointer)
+        label.backgroundColor = fill
+        label.textColor = accent
+        label.textAlignment = .center
+        label.layer.cornerRadius = 14
+        label.layer.cornerCurve = .continuous
+        label.clipsToBounds = true
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func position(above key: UIButton, in keyboard: CGRect) {
+        let width = min(72, max(54, key.bounds.width + 16))
+        let height = max(0, min(48, key.bounds.height + 2, key.frame.minY - 5))
+        let x = min(max(8, key.center.x - width / 2), keyboard.width - width - 8)
+        frame = CGRect(x: x, y: key.frame.minY - height - 2, width: width, height: height)
+        label.frame = bounds
+        label.font = .systemFont(ofSize: min(34, height * 0.75), weight: .medium)
+        // At the edges the bubble shifts inward, but its tip still marks the key.
+        pointer.center = CGPoint(x: key.center.x - x, y: height - 2)
+    }
+
+    func show(_ title: String?) {
+        label.text = title
+        isHidden = false
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        let lift = CABasicAnimation(keyPath: "transform")
+        lift.fromValue = CATransform3DMakeAffineTransform(
+            CGAffineTransform(translationX: 0, y: 5).scaledBy(x: 0.85, y: 0.85)
+        )
+        lift.duration = 0.075
+        lift.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(lift, forKey: "lift")
+    }
+
+    func hide() {
+        layer.removeAnimation(forKey: "lift")
+        isHidden = true
+        label.text = nil
     }
 }
 
 /// Shared by the keyboard extension and the containing app's typing demo.
 @MainActor
-final class KeyboardView: UIView {
+final class KeyboardView: UIView, UIGestureRecognizerDelegate {
     static let background = UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(white: 0.13, alpha: 1)
             : UIColor(red: 0.88, green: 0.884, blue: 0.912, alpha: 1)
@@ -30,6 +83,9 @@ final class KeyboardView: UIView {
 
     let session = KeyboardSession()
     var displaySpelling: ((KeyboardSpelling) -> Void)?
+    var emojiUsage: () -> EmojiUsage? = { nil }
+    var saveEmojiUsage: (EmojiUsage) -> Void = { _ in }
+    private var emojiPanel: EmojiPanel?
     lazy var bar = CandidateBar(session: session)
     private var repeatTask: Task<Void, Never>?
     private var repeated = false
@@ -53,9 +109,11 @@ final class KeyboardView: UIView {
         }
         let languageChanged = session.profile.displayLanguage != profile.displayLanguage
         session.apply(profile, memory: memory)
+        refreshPunctuationKey()
         if languageChanged {
             strings = KeyboardStrings(profile.displayLanguage)
             bar.strings = strings
+            emojiPanel?.strings = strings
             showStatus()
             refreshReturnKey()
             refreshKeys()
@@ -66,6 +124,11 @@ final class KeyboardView: UIView {
 
     func reset() {
         hidePreview()
+        spaceHold.isEnabled = false
+        spaceHold.isEnabled = true
+        space.cancelTracking(with: nil)
+        punctuationKey.cancelTracking(with: nil)
+        endSpaceDrag()
         repeatTask?.cancel()
         session.reset()
         shifted = false
@@ -83,22 +146,47 @@ final class KeyboardView: UIView {
             case .letters: ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
             case .numbers: ["1234567890", "-/:;()$&@", ".,?!'\"_"]
             case .symbols: ["[]{}#%^*+=", "\\|~<>`$&@", ".,?!'\"/"]
-            case .emoji: ["😀😂🥰😊😎🥹😅🤣🙂😉", "😭🤔😮😴🥳😇🤗😋🙃", "👍🙏👏❤️🔥🎉✨"]
+            case .emoji: []
             }
         }
     }
 
-    private var page = Page.letters
+    private var page = Page.letters {
+        didSet {
+            guard page != oldValue else { return }
+            emojiPanel?.removeFromSuperview()
+            emojiPanel = nil
+            if page == .emoji {
+                let panel = EmojiPanel(strings: strings, usage: emojiUsage(), save: saveEmojiUsage) { [weak self] text in
+                    guard let self, self.page == .emoji, self.session.validDocument() else { return false }
+                    self.session.type(text, isEmoji: true)
+                    return true
+                }
+                insertSubview(panel, belowSubview: delete)
+                emojiPanel = panel
+            }
+            setNeedsLayout()
+        }
+    }
     private var shifted = false
-    private var characterRows: [[CharacterKey]] = []
-    private let preview = UILabel()
-    private weak var previewKey: UIButton?
+    private var characterRows: [[UIButton]] = []
+    private let preview = KeyPreview(accent: KeyboardView.pressedColor)
+    private weak var previewKey: UIButton? {
+        didSet {
+            oldValue?.setNeedsUpdateConfiguration()
+            previewKey?.setNeedsUpdateConfiguration()
+        }
+    }
     private var previewDismissal: Task<Void, Never>?
     private let shift = UIButton(type: .custom)
     private let delete = UIButton(type: .custom)
     private let mode = UIButton(type: .custom)
     private let emoji = UIButton(type: .custom)
     private let space = UIButton(type: .custom)
+    private let punctuationKey = PunctuationKey()
+    private let spaceHold = UILongPressGestureRecognizer()
+    private var spaceDrag: SpaceDrag?
+    var isMovingCaret: Bool { spaceDrag != nil }
     private let enter = UIButton(type: .custom)
     private let watermark = UILabel()
 
@@ -120,8 +208,8 @@ final class KeyboardView: UIView {
         }
         for row in page.rows {
             let buttons = row.map { _ in
-                let button = CharacterKey(type: .custom)
-                prepare(button, action: #selector(typeCharacter(_:)))
+                let button = UIButton(type: .custom)
+                prepare(button, action: #selector(typeCharacter(_:)), characterKey: true)
                 button.addTarget(self, action: #selector(showPreview(_:)), for: [.touchDown, .touchDragEnter])
                 button.addTarget(self, action: #selector(cancelPreview(_:)), for: [.touchDragExit, .touchCancel, .touchUpOutside])
                 return button
@@ -135,6 +223,25 @@ final class KeyboardView: UIView {
         prepare(mode, action: #selector(toggleMode))
         prepare(emoji, action: #selector(toggleEmoji))
         prepare(space, action: #selector(insertSpace))
+        prepare(punctuationKey, action: nil)
+        punctuationKey.configuration?.contentInsets.top = 9
+        punctuationKey.insert = { [weak session] text in session?.type(text) }
+        punctuationKey.preview = { [weak self] text in
+            guard let self else { return }
+            guard let text else {
+                if self.previewKey === self.punctuationKey { self.hidePreview() }
+                return
+            }
+            self.previewDismissal?.cancel()
+            self.previewKey = self.punctuationKey
+            self.preview.position(above: self.punctuationKey, in: self.bounds)
+            self.preview.show(text)
+        }
+        spaceHold.minimumPressDuration = 0.35
+        spaceHold.cancelsTouchesInView = true
+        spaceHold.addTarget(self, action: #selector(dragSpace(_:)))
+        spaceHold.delegate = self
+        addGestureRecognizer(spaceHold)
         prepare(enter, action: #selector(insertReturn))
         prepare(globe, action: nil)
         globe.isHidden = true
@@ -145,18 +252,6 @@ final class KeyboardView: UIView {
         watermark.textColor = .tertiaryLabel
         watermark.isAccessibilityElement = false
         space.addSubview(watermark)
-        preview.isHidden = true
-        preview.isUserInteractionEnabled = false
-        preview.isAccessibilityElement = false
-        preview.textAlignment = .center
-        preview.font = .systemFont(ofSize: 34, weight: .medium)
-        preview.textColor = .black
-        preview.backgroundColor = .white
-        preview.layer.borderWidth = 1
-        preview.layer.borderColor = UIColor.black.withAlphaComponent(0.18).cgColor
-        preview.layer.cornerRadius = 13
-        preview.layer.cornerCurve = .continuous
-        preview.clipsToBounds = true
         addSubview(preview)
         refreshReturnKey()
         refreshKeys()
@@ -165,7 +260,7 @@ final class KeyboardView: UIView {
 
     required init?(coder: NSCoder) { nil }
 
-    private func prepare(_ key: UIButton, action: Selector?) {
+    private func prepare(_ key: UIButton, action: Selector?, characterKey: Bool = false) {
         key.accessibilityTraits.insert(.keyboardKey)
         key.titleLabel?.adjustsFontSizeToFitWidth = true
         key.titleLabel?.minimumScaleFactor = 0.7
@@ -179,16 +274,18 @@ final class KeyboardView: UIView {
         config.baseBackgroundColor = Self.keyColor
         config.baseForegroundColor = .label
         config.preferredSymbolConfigurationForImage = .init(pointSize: 19, weight: .regular)
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { [weak self, weak key] attributes in
             var result = attributes
-            result.font = UIFont.systemFont(ofSize: fontSize)
+            result.font = UIFont.systemFont(ofSize: characterKey && self?.page == .letters ? 26 : fontSize)
+            // Keep the glyph at full contrast while UIKit dims the pressed background.
+            if key?.isHighlighted == true { result.foregroundColor = .systemBackground }
             return result
         }
         key.configuration = config
         key.configurationUpdateHandler = { [weak self] button in
             guard let self, var config = button.configuration else { return }
             let actionKey = button === self.enter && self.returnKeyType != .default
-            if button.isHighlighted {
+            if button.isHighlighted || button === self.previewKey {
                 config.baseBackgroundColor = actionKey ? .label : Self.pressedColor
                 config.baseForegroundColor = .systemBackground
             } else {
@@ -211,12 +308,20 @@ final class KeyboardView: UIView {
         let unit = area.width / 10
         let height = area.height / 4
         let expanded = bar.expanded
+        let showingEmoji = emojiPanel != nil
+        bar.isHidden = showingEmoji && session.input.buffer.isEmpty
+        emojiPanel?.isHidden = expanded
         bar.frame = expanded ? bounds : CGRect(x: 0, y: 0, width: bounds.width, height: barHeight)
-        for key in [shift, delete, mode, emoji, space, enter] { key.isHidden = expanded }
+        for key in [shift, emoji, space, enter, punctuationKey] {
+            key.isHidden = expanded || showingEmoji
+            if key.isHidden, let punctuation = key as? PunctuationKey { punctuation.cancelTracking(with: nil) }
+        }
+        delete.isHidden = expanded
+        mode.isHidden = expanded
         for (index, buttons) in characterRows.enumerated() {
             let start = area.midX - CGFloat(buttons.count) * unit / 2
             for (column, button) in buttons.enumerated() {
-                button.isHidden = expanded
+                button.isHidden = expanded || showingEmoji
                 button.frame = CGRect(x: start + CGFloat(column) * unit, y: area.minY + CGFloat(index) * height,
                                       width: unit, height: height)
             }
@@ -227,6 +332,18 @@ final class KeyboardView: UIView {
             globe.frame = CGRect(x: bounds.maxX - 44, y: bounds.maxY - 44, width: 44, height: 44)
             return
         }
+        if let emojiPanel {
+            let top = bar.isHidden ? 0 : barHeight
+            emojiPanel.composing = !bar.isHidden
+            emojiPanel.hasGlobe = !globe.isHidden
+            emojiPanel.frame = CGRect(x: 0, y: top, width: bounds.width, height: bounds.height - top)
+            let key = EmojiPanel.keyWidth
+            let bottom = EmojiPanel.bottomHeight
+            mode.frame = CGRect(x: 0, y: bounds.height - bottom, width: key, height: bottom)
+            globe.frame = mode.frame.offsetBy(dx: key, dy: 0)
+            delete.frame = mode.frame.offsetBy(dx: bounds.width - key, dy: 0)
+            return
+        }
         let third = area.minY + 2 * height
         let side = unit * 1.30
         shift.frame = CGRect(x: area.minX, y: third, width: side, height: height)
@@ -234,46 +351,78 @@ final class KeyboardView: UIView {
         let bottom = area.minY + 3 * height
         let small = 1.25 * unit
         mode.frame = CGRect(x: area.minX, y: bottom, width: small, height: height)
-        emoji.frame = CGRect(x: mode.frame.maxX, y: bottom, width: small, height: height)
-        let left = emoji.frame.maxX
+        punctuationKey.frame = CGRect(x: mode.frame.maxX, y: bottom, width: small, height: height)
+        let left = punctuationKey.frame.maxX
         globe.frame = CGRect(x: left, y: bottom, width: small, height: height)
         enter.frame = CGRect(x: area.maxX - 2 * small, y: bottom, width: 2 * small, height: height)
+        emoji.frame = CGRect(x: enter.frame.minX - unit, y: bottom, width: unit, height: height)
         let start = globe.isHidden ? left : globe.frame.maxX
-        space.frame = CGRect(x: start, y: bottom, width: enter.frame.minX - start, height: height)
+        space.frame = CGRect(x: start, y: bottom, width: emoji.frame.minX - start, height: height)
         watermark.frame = CGRect(x: space.bounds.width - 23, y: height - 24, width: 18, height: 16)
-        if let previewKey { positionPreview(above: previewKey) }
+        if let previewKey { preview.position(above: previewKey, in: bounds) }
     }
 
     private func updateComposition() {
         bar.update()
-        let input = session.input
-        let spelling = input.buffer
-        let marked = session.spelling
-        displaySpelling?(marked)
-        let caret = marked.afterCaret.isEmpty ? "" : "│"
-        space.configuration?.title = displaySpelling == nil ? marked.beforeCaret + caret + marked.afterCaret : nil
-        space.titleLabel?.lineBreakMode = .byTruncatingHead
-        watermark.isHidden = displaySpelling == nil && !spelling.isEmpty
+        if emojiPanel != nil { setNeedsLayout() }
+        let spelling = session.input.buffer
+        displaySpelling?(session.spelling)
         space.accessibilityLabel = spelling.isEmpty ? strings.text("Space")
             : strings.format("Accept first candidate, %@", spelling)
         enter.accessibilityHint = spelling.isEmpty ? nil : strings.text("Insert original spelling")
-        space.menu = spelling.isEmpty ? nil : editingMenu()
+        space.accessibilityCustomActions = caretActions()
     }
 
-    private func editingMenu() -> UIMenu {
-        let moveLeft = UIAction(title: strings.text("Move left"), image: UIImage(systemName: "chevron.left"),
-                                attributes: session.input.cursor == 0 ? .disabled : []) { [weak session] _ in
-            session?.move(by: -1)
+    private func caretActions() -> [UIAccessibilityCustomAction] {
+        var actions = [UIAccessibilityCustomAction]()
+        for (title, offset) in [("Move left", -1), ("Move right", 1)] {
+            actions.append(UIAccessibilityCustomAction(name: strings.text(title)) { [weak session] _ in
+                guard let session else { return false }
+                session.move(by: offset)
+                return true
+            })
         }
-        let moveRight = UIAction(title: strings.text("Move right"), image: UIImage(systemName: "chevron.right"),
-                                 attributes: session.input.cursor == session.input.buffer.count ? .disabled : []) { [weak session] _ in
-            session?.move(by: 1)
+        if !session.input.buffer.isEmpty {
+            actions.append(UIAccessibilityCustomAction(name: strings.text("Cancel composition")) { [weak session] _ in
+                guard let session, !session.input.buffer.isEmpty else { return false }
+                session.cancelComposition()
+                return true
+            })
         }
-        let cancel = UIAction(title: strings.text("Cancel composition"), image: UIImage(systemName: "xmark")) { [weak session] _ in
-            session?.reset()
-            session?.refreshSuggestions()
+        return actions
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !space.isHidden && space.frame.contains(touch.location(in: self))
+    }
+
+    private func displayCaretMovement(_ active: Bool) {
+        hidePreview()
+        for key in characterRows.flatMap({ $0 }) + [shift, delete, mode, emoji, enter, punctuationKey] {
+            key.alpha = active ? 0 : 1
         }
-        return UIMenu(children: [moveLeft, moveRight, cancel])
+        bar.alpha = active ? 0 : 1
+        space.configuration?.image = active ? UIImage(systemName: "arrow.up.and.down.and.arrow.left.and.right") : nil
+    }
+
+    @objc private func dragSpace(_ gesture: UILongPressGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            spaceDrag = SpaceDrag(start: gesture.location(in: self))
+            displayCaretMovement(true)
+        case .changed:
+            guard let movement = spaceDrag?.steps(to: gesture.location(in: self)) else { return }
+            session.move(by: movement.characters)
+            session.moveVertically(by: movement.lines)
+        default:
+            endSpaceDrag()
+        }
+    }
+
+    private func endSpaceDrag() {
+        spaceDrag = nil
+        displayCaretMovement(false)
+        session.refreshSuggestions()
     }
 
     private func refreshReturnKey() {
@@ -295,42 +444,47 @@ final class KeyboardView: UIView {
     private func refreshKeys() {
         for (row, buttons) in zip(page.rows, characterRows) {
             for (letter, button) in zip(row, buttons) {
-                button.showsPressColor = page != .letters
                 button.configuration?.title = shifted ? letter.uppercased() : String(letter)
             }
         }
         globe.accessibilityLabel = strings.text("Next keyboard")
         delete.accessibilityLabel = strings.text("Delete")
         mode.configuration?.title = page == .letters ? "123" : "ABC"
-        emoji.configuration?.image = page == .emoji ? nil : UIImage(systemName: "face.smiling")
-        emoji.configuration?.title = page == .emoji ? "#+=" : nil
-        emoji.accessibilityLabel = strings.text(page == .emoji ? "More symbols" : "Emoji")
+        emoji.configuration?.image = UIImage(systemName: "face.smiling")
+        emoji.accessibilityLabel = strings.text("Emoji")
+        refreshPunctuationKey()
         shift.isSelected = shifted
         shift.accessibilityLabel = strings.text(page == .letters ? "Shift" : (page == .numbers ? "More symbols" : "Numbers"))
         shift.configuration?.image = page == .letters ? UIImage(systemName: shifted ? "shift.fill" : "shift") : nil
         shift.configuration?.title = page == .letters ? nil : (page == .numbers ? "#+=" : "123")
     }
 
-    private func positionPreview(above key: UIButton) {
-        let width = min(72, max(54, key.bounds.width + 16))
-        let height = min(48, key.bounds.height + 2)
-        let x = min(max(10, key.center.x - width / 2), bounds.width - width - 10)
-        preview.frame = CGRect(x: x, y: max(3, key.frame.minY - height), width: width, height: height)
+    private func refreshPunctuationKey() {
+        let configuration = session.profile.punctuation
+        func glyph(_ symbol: PunctuationSymbol) -> String {
+            configuration.style(for: symbol.rawValue) == .chinese ? symbol.chinese : symbol.rawValue
+        }
+        punctuationKey.display(comma: glyph(.comma), period: glyph(.period))
+        punctuationKey.accessibilityLabel = strings.text("Comma")
+        punctuationKey.accessibilityHint = strings.text("Tap for comma, slide up for period")
+        punctuationKey.accessibilityCustomActions = [UIAccessibilityCustomAction(name: strings.text("Insert period")) { [weak punctuationKey] _ in
+            guard let punctuationKey, !punctuationKey.isHidden, punctuationKey.isEnabled else { return false }
+            punctuationKey.insert?(".")
+            return true
+        }]
     }
 
     @objc private func showPreview(_ key: UIButton) {
         previewDismissal?.cancel()
         previewKey = key
-        preview.text = key.configuration?.title
-        positionPreview(above: key)
-        preview.isHidden = false
+        preview.position(above: key, in: bounds)
+        preview.show(key.configuration?.title)
     }
 
     @objc private func hidePreview() {
         previewDismissal?.cancel()
         previewKey = nil
-        preview.isHidden = true
-        preview.text = nil
+        preview.hide()
     }
 
     @objc private func cancelPreview(_ key: UIButton) {
@@ -366,7 +520,7 @@ final class KeyboardView: UIView {
     }
 
     @objc private func toggleEmoji() {
-        page = page == .emoji ? .symbols : .emoji
+        page = .emoji
         shifted = false
         refreshKeys()
     }

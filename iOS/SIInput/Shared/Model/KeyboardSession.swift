@@ -1,10 +1,58 @@
 import Foundation
 import SICore
 
+/// Keep partial steps between touch updates, including when reversing direction.
+struct SpaceDrag {
+    private var anchor: CGPoint
+
+    init(start: CGPoint) { anchor = start }
+
+    mutating func steps(to point: CGPoint) -> (characters: Int, lines: Int) {
+        let characters = Int((point.x - anchor.x) / 10)
+        let lines = Int((point.y - anchor.y) / 28)
+        anchor.x += CGFloat(characters) * 10
+        anchor.y += CGFloat(lines) * 28
+        return (characters, lines)
+    }
+}
+
+/// The document proxy exposes text, but does not expose visual line geometry.
+enum CaretLines {
+    static func offset(before: String, after: String, lines: Int) -> Int {
+        let text = Array(before + after)
+        let origin = before.count
+        var cursor = origin
+        let column = before.reversed().prefix(while: { !$0.isNewline }).count
+        for _ in 0..<min(abs(lines), text.count + 1) {
+            var start = cursor
+            while start > 0 && !text[start - 1].isNewline { start -= 1 }
+            if lines < 0 {
+                guard start > 0 else { break }
+                let end = start - 1
+                start = end
+                while start > 0 && !text[start - 1].isNewline { start -= 1 }
+                cursor = start + min(column, end - start)
+            } else {
+                var end = cursor
+                while end < text.count && !text[end].isNewline { end += 1 }
+                guard end < text.count else { break }
+                start = end + 1
+                end = start
+                while end < text.count && !text[end].isNewline { end += 1 }
+                cursor = start + min(column, end - start)
+            }
+        }
+        return cursor - origin
+    }
+}
+
 /// One instance per keyboard. No proxy or UIKit object leaves the main actor.
 @MainActor
 final class KeyboardSession {
     var insert: (String) -> Void = { _ in }
+    var setMarkedText: (String, NSRange) -> Void = { _, _ in }
+    var moveDocumentCaret: (Int) -> Void = { _ in }
+    var followingText: () -> String? = { nil }
     var erase: () -> Void = {}
     var precedingText: () -> String? = { nil }
     var didChange: () -> Void = {}
@@ -33,7 +81,8 @@ final class KeyboardSession {
     var awaitingSuggestions: Bool { suggestionTask != nil }
     private var punctuation = ChinesePunctuation()
     private var requestID: UUID?
-    private var pendingKeys: [String] = []
+    private var pendingKeys: [(text: String, isEmoji: Bool)] = []
+    private var spacingContext: String?
     private var memory = ApplicationMemorySnapshot.empty
     private var activeModel: SentenceLearningModel?
     private var dictionary = UserDictionary()
@@ -81,23 +130,74 @@ final class KeyboardSession {
         refresh(predict: false)
     }
 
+    // A host reset can already refer to another selection or document.
+    // Only an explicit cancellation should remove text from the field.
+    func cancelComposition() {
+        if !input.buffer.isEmpty, validDocument() {
+            setMarkedText("", NSRange(location: 0, length: 0))
+        }
+        reset()
+        refreshSuggestions()
+    }
+
+    private func startSpelling() {
+        let context = precedingText()
+        // After marking, the proxy can include the spelling before the caret.
+        spacingContext = context?.last.map(String.init)
+        input.setPrecedingText(context)
+    }
+
+    private func updateMarkedText() {
+        setMarkedText(input.buffer, NSRange(location: input.cursorUTF16Offset, length: 0))
+    }
+
+    private func append(_ key: String) {
+        input.append(key)
+        updateMarkedText()
+    }
+
     func move(by offset: Int) {
-        guard pendingKeys.isEmpty else { return }
+        guard pendingKeys.isEmpty, offset != 0 else { return }
+        guard validDocument() else { reset(); return }
+        if input.buffer.isEmpty {
+            moveDocumentCaret(offset)
+            refreshSuggestions()
+            return
+        }
+        let previous = input.cursor
         input.moveCursor(by: offset)
+        guard input.cursor != previous else { return }
+        updateMarkedText()
         updateDisplay()
+    }
+
+    func moveVertically(by lines: Int) {
+        guard lines != 0, pendingKeys.isEmpty else { return }
+        guard validDocument() else { reset(); return }
+        // An active spelling stays confined to its own source characters.
+        guard input.buffer.isEmpty, let before = precedingText(), let after = followingText() else { return }
+        move(by: CaretLines.offset(before: before, after: after, lines: lines))
     }
 
     func backspace() {
         guard validDocument() else { reset(); return }
         if !pendingKeys.isEmpty { pendingKeys.removeLast(); return }
         if input.buffer.isEmpty { erase(); refreshSuggestions() }
-        else { input.deleteBackward(); refresh() }
+        else {
+            input.deleteBackward()
+            updateMarkedText()
+            refresh()
+        }
     }
 
-    func type(_ key: String) {
+    func type(_ key: String, isEmoji: Bool = false) {
         guard validDocument() else { reset(); return }
-        if !pendingKeys.isEmpty { pendingKeys.append(key); return }
-        if key == "\n" {
+        if !pendingKeys.isEmpty { pendingKeys.append((key, isEmoji)); return }
+        if isEmoji {
+            // Some emoji (such as ℹ️) also satisfy Character.isLetter.
+            if input.buffer.isEmpty { insert(key) }
+            else { append(key) }
+        } else if key == "\n" {
             if input.buffer.isEmpty {
                 willReturn()
                 guard validDocument() else { reset(); return }
@@ -107,7 +207,7 @@ final class KeyboardSession {
             }
         } else if key == " " {
             if input.buffer.isEmpty { insert(key) }
-            else if input.pendingCandidateRequest != nil { pendingKeys.append(key); return }
+            else if input.pendingCandidateRequest != nil { pendingKeys.append((key, false)); return }
             else { confirm(rows.first, first: true) }
         } else if input.buffer.isEmpty {
             if key.first?.isLetter == true || (profile.punctuationCandidates && PunctuationCandidates.recognizes(key)) {
@@ -116,22 +216,22 @@ final class KeyboardSession {
                     activeModel = model
                     configure()
                 }
-                input.setPrecedingText(precedingText())
-                input.append(key)
+                startSpelling()
+                append(key)
             } else {
                 insert(punctuation.replacement(for: key, configuration: profile.punctuation) ?? key)
             }
         } else if key.first?.isLetter == true || key.first?.isNumber == true ||
                     CompositionBoundary.keepsInComposition(text: key, behavior: profile.behavior) {
-            input.append(key)
+            append(key)
         } else {
-            if input.pendingCandidateRequest != nil { pendingKeys.append(key); return }
+            if input.pendingCandidateRequest != nil { pendingKeys.append((key, false)); return }
             let boundary = CompositionBoundary.resolve(text: key, selected: rows.first, explicitlySelected: false,
                 behavior: profile.behavior, punctuation: &punctuation, configuration: profile.punctuation)
             if let choice = boundary.candidate {
                 protectPrivateOutput(choice)
                 insert(input.commitResult(choice, reason: .passthrough).text + (boundary.replacement ?? key))
-            } else { input.append(key) }
+            } else { append(key) }
         }
         refresh()
     }
@@ -228,9 +328,12 @@ final class KeyboardSession {
         protectPrivateOutput(commit.candidate)
         rows = [] // A prefix remainder starts a new candidate list.
         let prefix = profile.smartSpacing && candidate?.isLiteral == false
-            ? CandidateSpacing(commit: commit, before: precedingText()).prefix : ""
+            ? CandidateSpacing(commit: commit, before: spacingContext).prefix : ""
         insert(prefix + commit.text)
-        if !commit.remainingInput.isEmpty { input.setPrecedingText(precedingText()) }
+        if !commit.remainingInput.isEmpty, validDocument() {
+            startSpelling()
+            updateMarkedText()
+        }
         if commit.canLearn { didConfirm(commit) }
     }
 
@@ -253,6 +356,7 @@ final class KeyboardSession {
     }
 
     private func refresh(predict: Bool = true) {
+        if input.buffer.isEmpty { spacingContext = nil }
         if input.buffer.isEmpty, activeModel != nil {
             activeModel = nil
             configure()
@@ -286,7 +390,7 @@ final class KeyboardSession {
             // Resolve a fast Space or punctuation press against the right revision, then replay in order.
             let keys = pendingKeys
             pendingKeys.removeAll()
-            for key in keys { type(key) }
+            for key in keys { type(key.text, isEmoji: key.isEmoji) }
         }
     }
 }

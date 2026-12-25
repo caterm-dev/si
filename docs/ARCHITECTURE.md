@@ -25,13 +25,20 @@ nonblocking locks. The mapped resources, spelling, caret, pending requests,
 candidate revision, personal data and learning settings stay intact.
 
 The iOS targets share `KeyboardView`, `CandidateBar` and a view-local
-`KeyboardSession`. Composition stays in the keyboard until confirmation.
+`KeyboardSession`. The session owns the spelling and caret until confirmation.
 The adapter schedules cancellable requests off the main actor, queues
 confirmation keys behind unresolved work and rejects stale taps, results
 and document identifiers. Prefix confirmation keeps the remaining source
 editable. The app writes practice output to transient SwiftUI state.
-The extension writes through UITextDocumentProxy and uses the available
-preceding context for local ranking. The globe action belongs to UIKit.
+The extension sends the raw spelling and UTF-16 caret to
+`UITextDocumentProxy.setMarkedText` on edits in nonsecure fields. Candidate
+updates alone do not write to the field. UIKit insertion replaces the
+marked range. After a prefix, SI marks only the remainder. Deleting the
+last letter or cancelling explicitly clears the mark. Host resets discard
+local state without editing a potentially different selection. SI captures
+context for ranking and smart spacing before marking each new spelling
+or remainder, so the typed letters cannot affect their own spacing.
+The globe action belongs to UIKit.
 
 The proxy can temporarily return a nil document identifier during keyboard
 attachment or dismissal. SIKeyboard reads it through a nullable Objective-C
@@ -54,16 +61,20 @@ smart spacing preference and refresh suggestions from the updated field.
 
 The strip and grid style all conversion candidates alike. Space still
 confirms the first result. The collapsed strip reserves a fixed trailing
-expansion button.
-Its scroll view can cancel button tracking when a tap turns into a drag.
+expansion button. A single `UICollectionView` reuses candidate buttons in
+both layouts. `CandidateLayout` keeps the full list's geometry, using the
+minimum cell size for individual ideographs and measuring longer titles.
+Only requested cells bind a button to the original session index, revision
+and accessibility label. A drag cancels button tracking, and reuse clears
+the old action.
 Caret and status changes preserve the current buttons. During ordinary edits
 the strip and grid keep the last completed buttons without touch or VoiceOver
 actions. The pending literal stays out of the list. The latest completed
-request replaces the buttons and restores interaction. Prefix confirmation
+request refreshes the list and restores interaction. Prefix confirmation
 clears the old list before converting the remainder. A new spelling resets
 the scroll position when its results arrive, as does switching layouts.
-The extension echoes the spelling on the space bar. Practice underlines it
-beside the committed text. Both use whole-candidate boundaries for display
+Practice underlines the spelling at the insertion point in the committed
+text. It uses whole-candidate boundaries for display
 spacing without modifying the buffer. A whole spelling correction can supply
 these display boundaries even though it requires explicit selection.
 During conversion, `KeyboardSpelling`
@@ -72,16 +83,50 @@ the change in source character count. Fresh results replace the boundaries.
 The expanded grid fills the keyboard
 and lays out candidates in order across one or more cells. The collapse
 chevron and any required globe key stay outside the scrolling area.
-Holding Space on the regular keyboard exposes the editing controls.
+Holding Space cancels the button tap, hides character keys and starts
+continuous caret movement across the keyboard until release or cancellation.
+The recognizer belongs to the keyboard view and starts only on Space.
+The key shows arrows during the drag and never displays the spelling.
+Same-document selection notifications during a drag do not reset the keyboard.
+Document changes and dismissal still cancel it. Vertical steps use the available
+before/after text to move between newline-delimited lines. The proxy has no
+visual line geometry, so automatic wrapping cannot be followed.
+Each step moves within the marked spelling when one exists. Otherwise
+the extension moves the document caret through the validated proxy and
+practice shifts characters across its insertion point. VoiceOver actions
+allow single steps and cancellation of a spelling.
 The host return key type determines the action icon.
 
-Letter keys keep their normal colors while pressed. Other keys use
-the UIKit highlight state to change their colors. Character
-keys share one noninteractive preview label per keyboard. It shows the
-key title on touch down and stays visible for 80 ms after a successful
-tap. The next press replaces it immediately. Cancellation, leaving the
-key, expansion and keyboard reset clear the preview. Input still occurs
-on touch up inside the key.
+The shared `EmojiPanel` uses a horizontal collection view with reusable
+cells. On first open, `EmojiCatalog` reads the [bundled data](../iOS/EMOJI.md)
+and checks complete sequences with Core Text off the main actor. The
+keyboard initially displays a built-in selection. The extension keeps
+bounded [frequent choices](PRIVACY.md#ios-keyboard) in its own preferences
+and serializes saves. The visible grid stays stable during repeated taps.
+Panel selections retain their emoji identity through deferred confirmation
+so even letter-like symbols insert literally. The Pinyin lexicon and
+candidate ranking are independent of the panel.
+
+Letter, number and symbol keys share one noninteractive `KeyPreview` per
+keyboard. On touch down, the key highlights and the preview shows its title.
+The preview moves inward at the edges while its tip stays over the key.
+Reduce Motion skips the lift animation. Both the highlight and preview stay
+visible for 80 ms after a successful tap. The next press replaces them
+immediately. Cancellation, leaving the key, expansion and keyboard reset
+clear the preview. Input still occurs on touch up inside the key.
+
+One `PunctuationKey` sits after the mode key and before the optional globe
+and Space on the letter, number and symbol pages. The emoji button sits
+between Space and Return. Punctuation uses button tracking to select comma on tap or period
+after an upward movement of at least 18 points or a slide outside the key
+in any direction, committing only on release. There is no upper drag bound.
+The preview follows the selected mark. System cancellation, hiding the key,
+reset or detachment clears the pending choice.
+The main comma and smaller period reflect the existing per-key output styles.
+Both actions send the original ASCII key through `KeyboardSession.type`,
+preserving punctuation candidates, composition policies, deferred confirmation
+and English/code safeguards. VoiceOver activation enters comma and its custom
+action enters period. No new preference or input-language state is introduced.
 
 SIInput opens directly to settings. Both the home screen and the sheet
 in **Try keyboard** bind to the same `KeyboardSettings` instance. Only the

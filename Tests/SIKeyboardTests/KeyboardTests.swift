@@ -167,6 +167,156 @@ struct KeyboardTests {
         try #require(session.input.pendingCandidateRequest == nil)
     }
 
+    @Test func inlineSpellingTracksEditsAndCommitsOnce() async throws {
+        let keyboard = KeyboardSession()
+        var marks: [String] = []
+        var committed = ""
+        var marked = ""
+        keyboard.precedingText = { committed + marked }
+        keyboard.setMarkedText = { text, selection in
+            marks.append(text)
+            marked = text
+            #expect(selection == NSRange(location: text.utf16.count, length: 0))
+        }
+        keyboard.insert = { text in
+            committed += text
+            marked = ""
+        }
+        for letter in "nihao" { keyboard.type(String(letter)) }
+        #expect(marks == ["n", "ni", "nih", "niha", "nihao"])
+        #expect(committed.isEmpty)
+        keyboard.type(" ")
+        try await settle(keyboard)
+        #expect(committed == "你好")
+        #expect(marked.isEmpty && marks.count == 5)
+
+        keyboard.type("biruzhege")
+        try await settle(keyboard)
+        let prefix = try #require(keyboard.rows.firstIndex { $0.text == "比如" && $0.isPartial })
+        keyboard.select(prefix, revision: keyboard.revision)
+        #expect(committed == "你好比如")
+        #expect(marked == "zhege")
+        keyboard.backspace()
+        #expect(marked == "zheg")
+        keyboard.type("\n")
+        #expect(committed == "你好比如zheg")
+        #expect(marked.isEmpty)
+    }
+
+    @Test func spaceDragAccumulatesMotionAndReverses() {
+        var drag = SpaceDrag(start: CGPoint(x: 100, y: 200))
+        #expect(drag.steps(to: CGPoint(x: 96, y: 200)).characters == 0)
+        #expect(drag.steps(to: CGPoint(x: 91, y: 200)).characters == 0)
+        #expect(drag.steps(to: CGPoint(x: 88, y: 200)).characters == -1)
+        #expect(drag.steps(to: CGPoint(x: 60, y: 200)).characters == -3)
+        #expect(drag.steps(to: CGPoint(x: 64, y: 200)).characters == 0)
+        #expect(drag.steps(to: CGPoint(x: 81, y: 200)).characters == 2)
+    }
+
+    @Test func spaceDragContinuesAcrossBothAxesUntilRelease() {
+        var drag = SpaceDrag(start: CGPoint(x: 100, y: 200))
+        let first = drag.steps(to: CGPoint(x: 70, y: 170))
+        #expect(first.characters == -3 && first.lines == -1)
+        let second = drag.steps(to: CGPoint(x: 40, y: 140))
+        #expect(second.characters == -3 && second.lines == -1)
+        let reverse = drag.steps(to: CGPoint(x: 100, y: 200))
+        #expect(reverse.characters == 6 && reverse.lines == 2)
+    }
+
+    @Test func verticalCaretMovesPreserveTextAndStayInCurrentDocument() {
+        let keyboard = KeyboardSession()
+        var before = "abcd\nx\n你好👍🏽end"
+        var after = "!\nlast line"
+        keyboard.precedingText = { before }
+        keyboard.followingText = { after }
+        keyboard.moveDocumentCaret = { offset in
+            if offset < 0 {
+                let moved = before.suffix(-offset)
+                after = moved + after
+                before.removeLast(moved.count)
+            } else {
+                let moved = after.prefix(offset)
+                before += moved
+                after.removeFirst(moved.count)
+            }
+        }
+        let original = before + after
+        keyboard.moveVertically(by: -1)
+        #expect(before == "abcd\nx")
+        keyboard.moveVertically(by: -1)
+        #expect(before == "a")
+        keyboard.moveVertically(by: 2)
+        #expect(before == "abcd\nx\n你")
+        #expect(before + after == original)
+        keyboard.validDocument = { false }
+        keyboard.moveVertically(by: 1)
+        #expect(before == "abcd\nx\n你")
+    }
+
+    @Test func spaceDragStaysInsideSpellingAndRespectsQueuedConfirmation() async throws {
+        let keyboard = KeyboardSession()
+        var moves: [Int] = []
+        var output = ""
+        keyboard.moveDocumentCaret = { moves.append($0) }
+        keyboard.insert = { output += $0 }
+        keyboard.type("nihao")
+        keyboard.move(by: -20)
+        #expect(keyboard.input.cursor == 0)
+        keyboard.move(by: 2)
+        #expect(keyboard.input.cursor == 2)
+        keyboard.move(by: 20)
+        #expect(keyboard.input.cursor == 5)
+        #expect(moves.isEmpty && output.isEmpty)
+        keyboard.type(" ")
+        keyboard.move(by: -1)
+        #expect(keyboard.input.cursor == 5)
+        try await settle(keyboard)
+        #expect(output == "你好" && moves.isEmpty)
+        keyboard.move(by: -2)
+        keyboard.move(by: 1)
+        keyboard.validDocument = { false }
+        keyboard.move(by: 1)
+        #expect(moves == [-2, 1])
+        #expect(output == "你好")
+    }
+
+    @Test func inlineCaretCancellationAndDocumentChanges() {
+        let keyboard = KeyboardSession()
+        var marked = ""
+        var caret = 0
+        var writes = 0
+        keyboard.setMarkedText = { text, selection in
+            marked = text
+            caret = selection.location
+            writes += 1
+        }
+        keyboard.insert = { _ in Issue.record("Unexpected insertion") }
+        keyboard.erase = { Issue.record("Unexpected deletion") }
+        keyboard.type("a\u{301}b")
+        #expect(caret == 3)
+        keyboard.move(by: -1)
+        #expect(caret == 2)
+        keyboard.backspace()
+        #expect(marked == "b" && caret == 0)
+        keyboard.move(by: 1)
+        keyboard.backspace()
+        #expect(marked.isEmpty && caret == 0)
+
+        keyboard.type("ni")
+        keyboard.cancelComposition()
+        #expect(marked.isEmpty && keyboard.input.buffer.isEmpty)
+        keyboard.type("hao")
+        let previous = writes
+        keyboard.reset() // External selection change
+        #expect(writes == previous)
+        keyboard.type("shi")
+        keyboard.validDocument = { false }
+        keyboard.move(by: -1)
+        keyboard.cancelComposition()
+        #expect(writes == previous + 1)
+        #expect(keyboard.input.buffer.isEmpty)
+    }
+
     @Test func editsKeepCompletedRowsUntilConversionFinishes() async throws {
         let keyboard = KeyboardSession()
         var output = ""

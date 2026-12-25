@@ -10,6 +10,19 @@ Delete individual phrases or all phrases in SIInput. JSON exports contain
 personal text and remain at your chosen destination until you delete them.
 The keyboard keeps raw composition and nearby proxy context in memory only.
 It does not archive submitted lines or generated quick command values.
+During vertical caret dragging, it uses available text before and after
+the caret to find newline boundaries. That text remains transient and
+does not independently trigger learning.
+
+**Remember frequently used emoji** is on by default in the extension.
+For panel choices in nonsecure fields, private keyboard preferences keep
+up to 30 emoji families, their selected variants and counts capped at 32.
+Frequency determines the order, with recency breaking ties. A new family
+evicts the least recently used one at capacity. This data contains no
+timestamps, host text or app identifiers. In the idle emoji panel, tap
+**…** to clear these choices or turn off the feature, which also clears
+them. Practice never reads or updates the list. This preference is
+independent of Personal Learning and Sentence Learning.
 
 Next-word suggestions are on by default. When idle, SI uses up to 256
 characters of available text before the caret for local suggestions.

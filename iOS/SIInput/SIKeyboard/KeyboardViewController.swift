@@ -7,6 +7,7 @@ final class KeyboardViewController: UIInputViewController {
     private let keyboard = KeyboardView()
     private let learning = PersonalLearning.shared
     private let sentences = KeyboardSentenceLearning.shared
+    private let emojiPreferences = EmojiPreferences.shared
     // Keep only transient identifiers. Switching between protected fields must not re-enable either.
     private var excludedDocuments = Set<UUID>()
     private var panel: UIHostingController<LearningPanel>?
@@ -23,25 +24,42 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.session.validDocument = { [weak self] in
             self?.hasCurrentDocument == true
         }
+        keyboard.emojiUsage = { [weak self] in
+            guard let self, self.hasCurrentDocument, self.textDocumentProxy.isSecureTextEntry != true else { return nil }
+            return self.emojiPreferences.usage
+        }
+        keyboard.saveEmojiUsage = { [weak self] usage in
+            guard let self, self.hasCurrentDocument, self.textDocumentProxy.isSecureTextEntry != true else { return }
+            self.emojiPreferences.save(usage)
+        }
         keyboard.session.precedingText = { [weak self] in
             guard let self, self.textDocumentProxy.isSecureTextEntry != true else { return nil }
             return self.textDocumentProxy.documentContextBeforeInput
+        }
+        keyboard.session.followingText = { [weak self] in
+            guard let self, self.hasCurrentDocument, self.textDocumentProxy.isSecureTextEntry != true else { return nil }
+            return self.textDocumentProxy.documentContextAfterInput
         }
         keyboard.session.allowsSuggestions = { [weak self] in
             guard let self, self.profileReady, self.textDocumentProxy.isSecureTextEntry != true else { return false }
             return self.textDocumentProxy.selectedText?.isEmpty != false
         }
         keyboard.session.insert = { [weak self] text in
-            guard let self else { return }
-            self.writing = true
-            self.textDocumentProxy.insertText(text)
-            self.writing = false
+            // UIKit replaces the active marked range on insertion.
+            self?.write { $0.insertText(text) }
+        }
+        keyboard.session.setMarkedText = { [weak self] text, selection in
+            self?.write { proxy in
+                guard proxy.isSecureTextEntry != true else { return }
+                proxy.setMarkedText(text, selectedRange: selection)
+                if text.isEmpty { proxy.unmarkText() }
+            }
         }
         keyboard.session.erase = { [weak self] in
-            guard let self else { return }
-            self.writing = true
-            self.textDocumentProxy.deleteBackward()
-            self.writing = false
+            self?.write { $0.deleteBackward() }
+        }
+        keyboard.session.moveDocumentCaret = { [weak self] offset in
+            self?.write { $0.adjustTextPosition(byCharacterOffset: offset) }
         }
         keyboard.session.didConfirm = { [weak self] commit in
             guard let self, self.keyboard.session.validDocument(), self.textDocumentProxy.isSecureTextEntry != true else { return }
@@ -130,6 +148,13 @@ final class KeyboardViewController: UIInputViewController {
         return document == SIKeyboardDocumentID(self)
     }
 
+    private func write(_ edit: (any UITextDocumentProxy) -> Void) {
+        guard hasCurrentDocument else { return }
+        writing = true
+        defer { writing = false }
+        edit(textDocumentProxy)
+    }
+
     private var currentMemory: ApplicationMemorySnapshot {
         guard hasCurrentDocument, textDocumentProxy.isSecureTextEntry != true else { return .empty }
         return learning.snapshot
@@ -182,11 +207,11 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard current != nil else { return }
         keyboard.returnKeyType = textDocumentProxy.returnKeyType ?? .default
-        if !writing { keyboard.session.refreshSuggestions() }
+        if !writing && !keyboard.isMovingCaret { keyboard.session.refreshSuggestions() }
     }
 
     override func textWillChange(_ textInput: UITextInput?) {
-        if !writing { keyboard.reset() }
+        if !writing && !(keyboard.isMovingCaret && hasCurrentDocument) { keyboard.reset() }
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -194,7 +219,9 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     override func selectionWillChange(_ textInput: UITextInput?) {
-        if !writing { keyboard.reset() }
+        // Proxy selection notifications can arrive after the synchronous write.
+        // Keep this touch alive while it still belongs to the same document.
+        if !writing && !(keyboard.isMovingCaret && hasCurrentDocument) { keyboard.reset() }
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {

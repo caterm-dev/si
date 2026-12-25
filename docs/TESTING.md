@@ -12,7 +12,7 @@ Follow the [iOS prerequisites](../README.md#ios-keyboard-preview). Run the
 adapter tests and build the app with its embedded extension.
 
 ```sh
-./scripts/test.sh --filter 'KeyboardTests|KeyboardSentenceTests'
+./scripts/test.sh --filter SIKeyboardTests
 xcodebuild -project iOS/SIInput/SIInput.xcodeproj -scheme SIInput \
   -configuration Debug -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath .build/ios-si CODE_SIGNING_ALLOWED=NO build
@@ -26,6 +26,36 @@ Repeat in another host. The package test
 `learningRefreshWaitsForDocumentAndDropsDetachedResults` covers the session
 side. Exercising a nil Objective-C identifier requires the iOS controller.
 
+In Notes and a single-line field, type `nihao` slowly. Check for `n`,
+`ni`, `nih`, `niha` and `nihao` at the insertion point. The space bar should
+show no spelling. Press Space and verify just 你好 with no leading
+space in an empty field. Repeat with Return to get exactly `nihao`.
+Type `biruzhege`, tap 比如 and verify only `zhege` remains marked. Hold
+Space and slide to edit the remainder, then cancel with the VoiceOver
+action on Space. Check that 比如 remains.
+Delete a new spelling down to empty and verify the preceding
+text stays intact. Repeat with rapid typing and a field change.
+
+In both practice and a host field, hold Space until arrows appear and
+character keys disappear without a menu. Release without moving, then repeat and drag left and right in
+one continuous press, crossing the former letter rows. Repeat several
+movements and reversals without releasing. Check that the caret stops at both
+ends of a spelling. With multiline committed text, slide up and down through
+newline boundaries. Check that letters return only on release or cancellation.
+Automatic visual wrapping is not supported by the proxy.
+Release and verify no space or candidate was inserted. Tap Space to confirm,
+then hold and drag through committed text. Type at the new position and
+check that the suffix survives. Test a field switch during a hold and
+verify that the gesture cannot move the caret in the new field.
+
+On December 24, 2026, five focused caret/session tests and the Debug iOS
+simulator app/extension build passed. A temporary offscreen UIKit probe
+invoked repeated horizontal and vertical gesture callbacks with UITextField
+and UITextView. It checked hidden keys, reversals, cancellation, release
+and restoration, plus practice text preservation. This did not exercise
+physical touch delivery or delayed callbacks from an actual extension host.
+Those checks and VoiceOver remain manual.
+
 Run SIInput with App Group entitlements. Verify that settings appear first
 and **Setup** opens the keyboard instructions. In **Appearance**, check the
 system, light and dark samples and the candidate preview at 14 and 28 pt.
@@ -36,7 +66,7 @@ Check for 你好, both languages and a literal choice. Expand the list,
 verify both the English and literal choices display only `he` and check
 that VoiceOver distinguishes them. Check field changes with the
 list expanded. Select 比如 from `biruzhege`, collapse the list and hold
-Space to move the caret. Edit the remainder with Delete and press Return
+Space and slide to move the caret. Edit the remainder with Delete and press Return
 to submit the spelling. Check Clear, cancellation, quick commands, long
 delete, rotation, both appearances, VoiceOver and switching keyboards.
 
@@ -53,18 +83,58 @@ while suggestions load. Check that stale choices cannot be inserted.
 Disable **Next-word suggestions**, reopen the keyboard and verify that
 quick replies remain available. Check VoiceOver labels for both strips.
 
-Press and hold a letter before and after Shift. Check that the key keeps
-its normal colors and the enlarged letter appears above it. Numbers,
-symbols and emoji should still change color and show a preview. Switch
-back to ABC and check the outermost letters in portrait and landscape.
-Drag off a key and release to cancel.
+In practice and in the extension, hold a letter before and after Shift.
+Check that the key turns blue and a matching enlarged letter rises above
+it in the correct case. With Reduce Motion enabled, check that the preview
+appears without moving. Try numbers and symbols, then return to ABC.
+Check that the entire preview fits above Q and P in portrait and landscape
+and that its tip points to the pressed key. Drag off a key and release.
+Both the preview and highlight should clear without inserting a character.
 Tap adjacent keys rapidly and check that the newest preview stays visible
 and each tap enters one character. Verify that function keys highlight
 without a character preview, the search key returns to blue after release,
 and VoiceOver only focuses the original key. Repeat in both appearances.
 
+In practice and the extension, tap the punctuation key next to 123/ABC for `，`.
+Check that the smiley sits between Space and Return and still opens Emoji.
+Press it, slide up and release for `。`, without an extra comma. Slide back
+down inside the key before release to enter comma. Slide out to the left,
+right, below or far above the key, including diagonally, and release for
+exactly one period. A field switch still cancels the pending choice.
+Change comma and period to English in Punctuation settings,
+reopen the keyboard and repeat for `,` and `.`. Check mixed per-key styles,
+letter/number/symbol pages, expanded candidates, Emoji, portrait and landscape,
+with and without the globe. Hold Space and verify that the punctuation key
+hides until caret movement ends. Check the live preview, both appearances,
+VoiceOver activation and its Insert period action. During composition,
+verify the existing confirmation policy and that `host.test` remains editable.
+The [offscreen probe](../Tools/SIRuntimeBenchmark/PunctuationKeyProbe.swift)
+checks selection, slide-out releases in every direction, cancellation, settings,
+session wiring and bottom-row layout;
+physical touch routing and live VoiceOver still require these manual checks.
+
+On December 25, 2026, the Debug iOS simulator app/extension build and the
+punctuation-key offscreen probe passed on the arm64 iPhone Duo simulator
+(iOS 27.1, Xcode 27.1). The adapter suite passed 38 of 39 tests; the existing
+`keyboardTranslationsMatch` assertion fails because the English value for
+`Bilingual typing` is `Chinese + English`, including before this change.
+Physical touch delivery, extension hosts and live VoiceOver were not verified.
+
+Open Emoji in practice and the extension. Swipe between all nine categories,
+tap their icons, scroll the bottom row on narrow screens and verify the
+active title follows the grid. Check that emoji and category icons stay
+sharp at every edge while scrolling. Drag from a tile without inserting it.
+Hold 👍 and slide to a tone. Hold 🤝, lift and tap a mixed-tone pair.
+Check VoiceOver's Choose variant action, dismissal, repeat taps, deletion,
+ABC and the globe. Check light and dark appearances and rotate with the
+picker open. Check that an active spelling remains editable after an emoji.
+In the extension, reopen the panel to verify frequent choices and tones.
+Clear them via **…**, disable remembering, then reopen after more taps.
+Verify that practice still has its defaults. The [UIKit probe](../Tools/SIRuntimeBenchmark/EmojiPanelProbe.swift)
+checks the catalog, category jumps, cell reuse and variant insertion offscreen.
+
 With Pinyin correction enabled, type `nihoa` and check that the suggestion
-你好 leaves `ni hoa` visible in practice and on the extension's space bar.
+你好 leaves `ni hoa` visible in practice and `nihoa` in the host field.
 Move the caret between the syllables. Return should insert `nihoa`.
 Repeat and tap 你好 to insert the corrected text.
 
@@ -75,9 +145,9 @@ with no remaining spelling. Repeat and select 感 to leave `jue` editable.
 
 Type `nihao` one letter at a time, then repeat rapidly. Check that spelling
 updates immediately and the strip never flashes a temporary Pinyin-only
-list. Once `ni hao` appears, type `ma`. Check that the space after `ni`
-stays visible until the display updates to `ni hao ma`, both in practice
-and on the extension's space bar. Repeat with backspace and a mid-word
+list. In practice, once `ni hao` appears, type `ma`. Check that the space
+after `ni` stays visible until the display updates to `ni hao ma`.
+Repeat with backspace and a mid-word
 edit. Return must insert only the typed characters.
 Try tapping a previous result during conversion. It must not commit.
 Delete a letter and immediately expand the grid. Check that only the
@@ -92,7 +162,7 @@ after scrolling and check for a single commit. Repeat with a vertical
 drag in the expanded grid. Type `shi` and check that the grid fills the
 keyboard, with aligned single characters, row separators and a fixed
 collapse chevron. Verify that long phrases span cells without clipping.
-Collapse and hold Space to cancel. Check that changing the spelling resets the
+Collapse and delete the spelling. Check that changing the spelling resets the
 strip to the first candidate. Test the emoji key and return to letters
 with ABC. Check that a search field shows the blue magnifying glass and
 that switching to a regular text field restores the Return key.
@@ -149,7 +219,13 @@ the first 46 queries byte for byte. Each process then runs 920 timed
 queries. A separate Swift probe exercises app and extension bundle loading
 with valid, missing and incompatible indexes. It covers bilingual ambiguity,
 literal commits, correction, prefix confirmation after cache trimming and
-next-word suggestions. These probes exclude keyboard UI and hosting costs.
+next-word suggestions. These timings exclude keyboard UI and hosting costs.
+
+The same script runs a separate [offscreen UIKit check](../Tools/SIRuntimeBenchmark/CandidateBarProbe.swift).
+It exercises a large candidate list, scrolls the strip and grid to the
+original spelling, taps it and checks that a pending edit blocks stale taps.
+Repeat with `jintiantianqihenhao` on a device. Verify that scrolling to both
+ends keeps the choices in order and VoiceOver reads the newly visible choices.
 
 On December 23, 2026, the arm64 iPhone 17 simulator (iOS 27.0, Xcode 27.1)
 used a v4 index of 214,456,064 bytes per target. Three fresh processes per
