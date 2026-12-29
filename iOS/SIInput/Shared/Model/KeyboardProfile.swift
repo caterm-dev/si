@@ -3,6 +3,18 @@ import SICore
 
 struct KeyboardProfile: Equatable, Sendable, Codable {
     enum Theme: String, Codable, CaseIterable { case system, light, dark }
+    enum KeyHaptics: String, CaseIterable, Sendable {
+        case off, light, medium, strong
+
+        var title: String {
+            switch self {
+            case .off: "Off"
+            case .light: "Light vibration"
+            case .medium: "Medium vibration"
+            case .strong: "Strong vibration"
+            }
+        }
+    }
 
     var correction = true
     var ranking = true
@@ -14,6 +26,19 @@ struct KeyboardProfile: Equatable, Sendable, Codable {
         set { predictionEnabled = newValue }
     }
     var theme = Theme.system
+
+    private var keyboardLayoutID: String?
+    var keyboardLayout: KeyboardLayout {
+        get { keyboardLayoutID.flatMap(KeyboardLayout.init(rawValue:)) ?? .standard }
+        set { keyboardLayoutID = newValue == .standard ? nil : newValue.rawValue }
+    }
+
+    // Missing or unknown values keep feedback off for older snapshots.
+    private var keyHapticsID: String?
+    var keyHaptics: KeyHaptics {
+        get { keyHapticsID.flatMap(KeyHaptics.init(rawValue:)) ?? .off }
+        set { keyHapticsID = newValue == .off ? nil : newValue.rawValue }
+    }
 
     // Older snapshots omit the preference. Unknown identifiers also follow iOS.
     private var displayLanguageID: String?
@@ -31,7 +56,9 @@ struct KeyboardProfile: Equatable, Sendable, Codable {
             throw CocoaError(.fileReadCorruptFile)
         }
         var checked = self
+        checked.keyHaptics = keyHaptics
         checked.displayLanguage = displayLanguage
+        checked.keyboardLayout = keyboardLayout
         checked.phrases = try UserDictionary(entries: phrases).entries
         return checked
     }

@@ -107,7 +107,7 @@ func checkPunctuationKey() async throws {
     func button(_ label: String) -> UIButton {
         keyboard.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == label }!
     }
-    func checkRows(_ rows: [String]) {
+    func checkRows(_ rows: [String], symbolPage: Bool = false) {
         let characterKeys = keyboard.subviews.compactMap { $0 as? UIButton }.filter {
             !$0.isHidden && $0.frame.minY < key.frame.minY &&
                 !["Shift", "Numbers", "More symbols", "Delete"].contains($0.accessibilityLabel ?? "")
@@ -118,6 +118,15 @@ func checkPunctuationKey() async throws {
             keyboard.perform(NSSelectorFromString("typeCharacter:"), with: character)
             expected += title
             precondition(output == expected)
+            if title.first!.isPunctuation {
+                precondition(button("Emoji").configuration?.image != nil)
+                precondition(key.configuration?.title == "，")
+                precondition(characterKeys.first?.configuration?.title == "q")
+                action("toggleMode")
+                if symbolPage { action("toggleShift") }
+            } else {
+                precondition(button("Switch symbol language").configuration?.title != nil)
+            }
         }
     }
     action("toggleMode")
@@ -131,14 +140,18 @@ func checkPunctuationKey() async throws {
     precondition(output == expected)
     precondition(language.configuration?.title == "英" && language.accessibilityValue == "English symbols")
     precondition(key.accessibilityActivate())
+    precondition(key.configuration?.title == "，" && button("Emoji").configuration?.image != nil)
+    action("toggleMode")
     precondition(periodAction.actionHandler!(periodAction))
     expected += ",."
     precondition(output == expected)
+    precondition(key.configuration?.title == "，" && button("Emoji").configuration?.image != nil)
+    action("toggleMode")
     checkRows(KeyboardSymbols.english.numberRows)
     action("toggleShift")
-    checkRows(KeyboardSymbols.english.symbolRows)
+    checkRows(KeyboardSymbols.english.symbolRows, symbolPage: true)
     action("toggleEmoji")
-    checkRows(KeyboardSymbols.chinese.symbolRows)
+    checkRows(KeyboardSymbols.chinese.symbolRows, symbolPage: true)
     precondition(language.configuration?.title == "中")
     action("toggleShift")
     checkRows(KeyboardSymbols.chinese.numberRows)
@@ -149,6 +162,24 @@ func checkPunctuationKey() async throws {
     // Returning to numbers retains the keyboard-local symbol choice.
     action("toggleMode")
     checkRows(KeyboardSymbols.english.numberRows)
+    // A punctuation gesture returns immediately even while conversion is pending.
+    keyboard.session.type("nihao")
+    key.begin(at: center)
+    key.finish(at: center)
+    precondition(button("Emoji").configuration?.image != nil)
+    let q = keyboard.subviews.compactMap { $0 as? UIButton }.first { $0.configuration?.title == "q" }!
+    keyboard.perform(NSSelectorFromString("typeCharacter:"), with: q)
+    for _ in 0..<500 where keyboard.session.input.pendingCandidateRequest != nil {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    precondition(keyboard.session.input.pendingCandidateRequest == nil)
+    precondition(keyboard.session.input.buffer == "q")
+    keyboard.session.type("\n")
+    expected += "你好,q"
+    precondition(output == expected)
+    // Reopening retains English symbols after the automatic return.
+    action("toggleMode")
+    precondition(language.configuration?.title == "英")
     action("toggleMode")
     action("toggleEmoji")
     precondition(key.isHidden && !key.accessibilityActivate())
@@ -156,5 +187,5 @@ func checkPunctuationKey() async throws {
     keyboard.reset()
     keyboard.layoutIfNeeded()
     precondition(!key.isHidden && key.configuration?.title == "，")
-    print("Punctuation key: tracking, exact glyphs, accessibility, bottom-row layout and shared symbol language passed")
+    print("Punctuation key: tracking, exact glyphs, accessibility, layout, symbol language and automatic return to letters passed")
 }

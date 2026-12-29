@@ -7,6 +7,24 @@ public struct CandidateEngine: Sendable {
         await Task.detached(priority: .userInitiated) { RustConversion.shared != nil }.value
     }
 
+    /// Opt-in grouped-key query. At most three ASCII alternatives per key.
+    /// Cancellation reaches the Rust worker; no user/host data is consulted.
+    @concurrent public static func groupedCandidates(for groups: [String], includesPrefixes: Bool = false) async -> [GroupedInputCandidate] {
+        guard !groups.isEmpty, groups.count <= 64,
+              groups.allSatisfy({ (1...3).contains($0.utf8.count) && $0.utf8.allSatisfy { (97...122).contains($0 | 32) } }),
+              !Task.isCancelled, let conversion = RustConversion.loaded else { return [] }
+        let masks = groups.map { $0.utf8.reduce(UInt32(0)) { $0 | (UInt32(1) << UInt32(($1 | 32) - 97)) } }
+        let uppercase = groups.enumerated().reduce(UInt64(0)) { bits, item in
+            item.element.utf8.first.map { (65...90).contains($0) } == true ? bits | (UInt64(1) << item.offset) : bits
+        }
+        let work = CandidateWork(cache: CandidateGenerationCache())
+        return await withTaskCancellationHandler {
+            guard !Task.isCancelled else { return [] }
+            let rows = conversion.groupedCandidates(masks: masks, uppercase: uppercase, prefixes: includesPrefixes, work: work)
+            return Task.isCancelled ? [] : rows
+        } onCancel: { work.cancel() }
+    }
+
     /// Tap-only continuations of committed text, separate from composition results.
     @concurrent public static func nextWords(after text: String) async -> [String] {
         guard !text.isEmpty, !Task.isCancelled, let conversion = RustConversion.shared,

@@ -15,7 +15,7 @@ struct KeyboardGuide: View {
             } header: {
                 Text("Enable SI Keyboard")
             } footer: {
-                Text("Full Access is not required.")
+                Text("Typing and learning do not require Full Access. Key vibration in other apps does.")
             }
             Section {
                 Label("Press Space to accept the first candidate.", systemImage: "space")

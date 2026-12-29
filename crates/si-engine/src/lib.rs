@@ -14,8 +14,8 @@ pub use text_boundaries::last_fragment as model_context_fragment;
 pub use conversion::{
     Candidate, CandidateEngine, CandidateLanguage, CandidatePool, CandidatePoolInspector,
     ConversionBoundary, ConversionCache, ConversionOptions, ConversionPreferences, ConversionWork,
-    Correction, CorrectionKind, CorrectionSensitivity, EnabledLanguages, PathPreference,
-    PersonalPhrase, PoolEntry, PoolOptions, PoolToken, PrecedingTextCache, SmallReranker,
-    TokenPreference,
+    Correction, CorrectionKind, CorrectionSensitivity, EnabledLanguages, GroupedCandidate,
+    PathPreference, PersonalPhrase, PoolEntry, PoolOptions, PoolToken, PrecedingTextCache,
+    SmallReranker, TokenPreference,
 };
 pub use si_lexicon::IndexId;

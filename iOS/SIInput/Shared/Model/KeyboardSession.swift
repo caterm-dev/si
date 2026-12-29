@@ -65,8 +65,10 @@ final class KeyboardSession {
 
     private(set) var profile = KeyboardProfile()
     private(set) var input: InputSession
-    private(set) var spelling = KeyboardSpelling()
-    private(set) var rows: [InputCandidate] = []
+    private var ordinarySpelling = KeyboardSpelling()
+    var spelling: KeyboardSpelling { layout == .grouped ? grouped.spelling : ordinarySpelling }
+    private var ordinaryRows: [InputCandidate] = []
+    var rows: [InputCandidate] { layout == .grouped ? grouped.rows : ordinaryRows }
     private(set) var revision = 0
     static let quickReplies = [
         "好的", "收到", "谢谢", "没问题", "OK", "👍",
@@ -85,9 +87,47 @@ final class KeyboardSession {
     private var memory = ApplicationMemorySnapshot.empty
     private var activeModel: SentenceLearningModel?
     private var dictionary = UserDictionary()
+    private var compositionLayout: KeyboardLayout?
+    var layout: KeyboardLayout { compositionLayout ?? profile.keyboardLayout }
+    var buffer: String { layout == .grouped ? grouped.buffer : input.buffer }
+    private lazy var grouped: GroupedKeyboardSession = {
+        let model = GroupedKeyboardSession()
+        model.insert = { [weak self] in self?.insert($0) }
+        model.erase = { [weak self] in self?.erase() }
+        model.mark = { [weak self] in self?.setMarkedText($0, $1) }
+        model.moveDocument = { [weak self] in self?.moveDocumentCaret($0) }
+        model.valid = { [weak self] in self?.validDocument() == true }
+        model.preceding = { [weak self] in self?.precedingText() }
+        model.profile = { [weak self] in self?.profile ?? KeyboardProfile() }
+        model.willCompose = { [weak self] in self?.compositionLayout = .grouped }
+        model.willReturn = { [weak self] in self?.willReturn() }
+        model.excludeFromLearning = { [weak self] in self?.excludeFromSentenceLearning() }
+        model.didChange = { [weak self] in self?.groupedChanged() }
+        return model
+    }()
 
-    private(set) var command: QuickCommand?
-    var showingPreviousRows: Bool { input.pendingCandidateRequest != nil && !rows.isEmpty }
+    private func groupedChanged() {
+        if grouped.buffer.isEmpty {
+            compositionLayout = nil
+            ordinaryRows = []
+            ordinarySpelling = KeyboardSpelling()
+            ordinaryCommand = nil
+        }
+        clearSuggestions()
+        revision &+= 1
+        if buffer.isEmpty, let context = currentContext() { requestSuggestions(for: context) }
+        didChange()
+    }
+
+    func typeGroup(_ letters: String) {
+        guard layout == .grouped else { type(letters); return }
+        grouped.typeGroup(letters)
+    }
+
+    private var ordinaryCommand: QuickCommand?
+    var command: QuickCommand? { layout == .grouped ? grouped.command : ordinaryCommand }
+    var awaitingCandidates: Bool { layout == .grouped ? grouped.pending : input.pendingCandidateRequest != nil }
+    var showingPreviousRows: Bool { awaitingCandidates && !rows.isEmpty }
 
     init(engine: CandidateEngine = CandidateEngine()) {
         input = InputSession(engine: engine, candidateGeneration: .deferred)
@@ -95,15 +135,17 @@ final class KeyboardSession {
     }
 
     func apply(_ profile: KeyboardProfile, memory: ApplicationMemorySnapshot = .empty) {
-        // A display change must leave active requests and spelling intact.
+        // Presentation and feedback changes leave active requests and spelling intact.
         self.profile.displayLanguage = profile.displayLanguage
+        self.profile.keyHaptics = profile.keyHaptics
         guard profile != self.profile || memory != self.memory else { return }
         self.profile = profile
         self.memory = memory
         dictionary = (try? UserDictionary(entries: profile.phrases)) ?? UserDictionary()
         configure()
-        rows = []
-        refresh()
+        ordinaryRows = []
+        if layout == .grouped { groupedChanged() }
+        else { refresh() }
     }
 
     private func configure() {
@@ -124,12 +166,15 @@ final class KeyboardSession {
     func reset() {
         pendingKeys.removeAll()
         input.reset()
+        grouped.reset(notify: false)
+        compositionLayout = nil
         refresh(predict: false)
     }
 
     // A host reset can already refer to another selection or document.
     // Only an explicit cancellation should remove text from the field.
     func cancelComposition() {
+        if layout == .grouped { grouped.cancel(); refreshSuggestions(); return }
         if !input.buffer.isEmpty, validDocument() {
             setMarkedText("", NSRange(location: 0, length: 0))
         }
@@ -138,6 +183,7 @@ final class KeyboardSession {
     }
 
     private func startSpelling() {
+        compositionLayout = .standard
         let context = precedingText()
         // After marking, the proxy can include the spelling before the caret.
         spacingContext = context?.last.map(String.init)
@@ -154,6 +200,7 @@ final class KeyboardSession {
     }
 
     func move(by offset: Int) {
+        if layout == .grouped { grouped.move(by: offset); return }
         guard pendingKeys.isEmpty, offset != 0 else { return }
         guard validDocument() else { reset(); return }
         if input.buffer.isEmpty {
@@ -172,11 +219,12 @@ final class KeyboardSession {
         guard lines != 0, pendingKeys.isEmpty else { return }
         guard validDocument() else { reset(); return }
         // An active spelling stays confined to its own source characters.
-        guard input.buffer.isEmpty, let before = precedingText(), let after = followingText() else { return }
+        guard buffer.isEmpty, let before = precedingText(), let after = followingText() else { return }
         move(by: CaretLines.offset(before: before, after: after, lines: lines))
     }
 
     func backspace() {
+        if layout == .grouped { grouped.backspace(); return }
         guard validDocument() else { reset(); return }
         if !pendingKeys.isEmpty { pendingKeys.removeLast(); return }
         if input.buffer.isEmpty { erase(); refreshSuggestions() }
@@ -188,6 +236,7 @@ final class KeyboardSession {
     }
 
     func type(_ key: String, isEmoji: Bool = false) {
+        if layout == .grouped { grouped.type(key, emoji: isEmoji); return }
         guard validDocument() else { reset(); return }
         if !pendingKeys.isEmpty { pendingKeys.append((key, isEmoji)); return }
         if isEmoji {
@@ -234,6 +283,11 @@ final class KeyboardSession {
     }
 
     func select(_ index: Int, revision: Int) {
+        if layout == .grouped {
+            guard revision == self.revision else { return }
+            grouped.select(index)
+            return
+        }
         guard revision == self.revision, input.pendingCandidateRequest == nil,
               pendingKeys.isEmpty, rows.indices.contains(index) else { return }
         guard validDocument() else { reset(); return }
@@ -242,6 +296,11 @@ final class KeyboardSession {
     }
 
     func runCommand(revision: Int) {
+        if layout == .grouped {
+            guard revision == self.revision else { return }
+            grouped.runCommand()
+            return
+        }
         guard revision == self.revision, pendingKeys.isEmpty, let command else { return }
         guard validDocument() else { reset(); return }
         input.reset()
@@ -265,7 +324,7 @@ final class KeyboardSession {
 
     /// Host edits, selection changes and keyboard activation can all change the preceding word.
     func refreshSuggestions() {
-        guard input.buffer.isEmpty, pendingKeys.isEmpty else { return }
+        guard buffer.isEmpty, pendingKeys.isEmpty else { return }
         let context = currentContext()
         if let context, let suggestionContext,
            context.utf8.elementsEqual(suggestionContext.utf8) { return }
@@ -282,7 +341,7 @@ final class KeyboardSession {
         suggestionTask = Task { [weak self] in
             let words = await CandidateEngine.nextWords(after: context)
             guard let self, !Task.isCancelled, self.revision == requestedRevision,
-                  self.input.buffer.isEmpty else { return }
+                  self.buffer.isEmpty else { return }
             guard self.currentContext()?.utf8.elementsEqual(context.utf8) == true else {
                 self.refreshSuggestions()
                 return
@@ -296,7 +355,7 @@ final class KeyboardSession {
     }
 
     func selectIdleItem(_ index: Int, revision: Int) {
-        guard revision == self.revision, input.buffer.isEmpty, pendingKeys.isEmpty, !awaitingSuggestions,
+        guard revision == self.revision, buffer.isEmpty, pendingKeys.isEmpty, !awaitingSuggestions,
               idleItems.indices.contains(index) else { return }
         guard validDocument() else { reset(); return }
         if !suggestions.isEmpty {
@@ -323,7 +382,7 @@ final class KeyboardSession {
             ? .defaultAcceptance : .explicitSelection
         let commit = input.commitResult(candidate, reason: reason)
         protectPrivateOutput(commit.candidate)
-        rows = [] // A prefix remainder starts a new candidate list.
+        ordinaryRows = [] // A prefix remainder starts a new candidate list.
         let prefix = profile.smartSpacing && candidate?.isLiteral == false
             ? CandidateSpacing(commit: commit, before: spacingContext).prefix : ""
         insert(prefix + commit.text)
@@ -348,11 +407,12 @@ final class KeyboardSession {
     }
 
     private func updateDisplay() {
-        spelling = KeyboardSpelling(input: input, rows: rows, pendingFrom: showingPreviousRows ? spelling : nil)
+        ordinarySpelling = KeyboardSpelling(input: input, rows: rows, pendingFrom: showingPreviousRows ? ordinarySpelling : nil)
         didChange()
     }
 
     private func refresh(predict: Bool = true) {
+        if input.buffer.isEmpty { compositionLayout = nil }
         if input.buffer.isEmpty { spacingContext = nil }
         if input.buffer.isEmpty, activeModel != nil {
             activeModel = nil
@@ -363,11 +423,11 @@ final class KeyboardSession {
         // temporary literal is for exact submission, not a candidate update.
         let nextCommand = profile.commands.command(for: input.buffer)
         if input.pendingCandidateRequest == nil {
-            rows = candidateRows()
+            ordinaryRows = candidateRows()
         } else if command != nil || nextCommand != nil {
-            rows = []
+            ordinaryRows = []
         }
-        command = nextCommand
+        ordinaryCommand = nextCommand
         if !showingPreviousRows { revision &+= 1 }
         if predict, input.buffer.isEmpty, pendingKeys.isEmpty, let context = currentContext() {
             requestSuggestions(for: context)

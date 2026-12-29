@@ -2,6 +2,7 @@
 mod app_index_tests;
 mod cache;
 mod context;
+mod grouped;
 mod input;
 mod lookup;
 pub(crate) use lookup::RuntimeLookup;
@@ -24,6 +25,7 @@ use self::scoring::Scoring;
 use crate::resources::{EngineConfig, EngineResources, PinyinCorrectionConfig};
 use crate::text_boundaries::last_fragment;
 pub use context::PrecedingTextCache;
+pub use grouped::GroupedCandidate;
 pub use pool::{CandidatePool, CandidatePoolInspector, PoolEntry, PoolOptions, PoolToken};
 pub use reranking::SmallReranker;
 pub use work::{ConversionCache, ConversionWork};

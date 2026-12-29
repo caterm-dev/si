@@ -615,6 +615,57 @@ struct KeyboardTests {
         }
     }
 
+    @Test func keyHapticsCompatibility() throws {
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        var profile = KeyboardProfile()
+        profile.theme = .dark
+        var snapshot = try #require(JSONSerialization.jsonObject(with: encoder.encode(profile)) as? [String: Any])
+        snapshot.removeValue(forKey: "keyHapticsID")
+        let legacy = try JSONSerialization.data(withJSONObject: snapshot)
+        #expect(try decoder.decode(KeyboardProfile.self, from: legacy).keyHaptics == .off)
+        for strength in KeyboardProfile.KeyHaptics.allCases {
+            profile.keyHaptics = strength
+            #expect(try decoder.decode(KeyboardProfile.self, from: encoder.encode(profile)).validated() == profile)
+        }
+        snapshot["keyHapticsID"] = "unknown"
+        let unknown = try JSONSerialization.data(withJSONObject: snapshot)
+        let restored = try decoder.decode(KeyboardProfile.self, from: unknown).validated()
+        #expect(restored.keyHaptics == .off)
+        #expect(restored.theme == .dark)
+        #expect(restored == (try decoder.decode(KeyboardProfile.self, from: legacy).validated()))
+    }
+
+    @Test func keyHapticsPreserveCompositionAndPendingResults() async throws {
+        let keyboard = KeyboardSession()
+        var output = ""
+        keyboard.insert = { output += $0 }
+        keyboard.type("he")
+        let pendingRevision = keyboard.revision
+        var profile = keyboard.profile
+        for strength in KeyboardProfile.KeyHaptics.allCases {
+            profile.keyHaptics = strength
+            keyboard.apply(profile)
+            #expect(keyboard.profile.keyHaptics == strength)
+            #expect(keyboard.revision == pendingRevision)
+            #expect(keyboard.input.pendingCandidateRequest != nil)
+            #expect(keyboard.input.buffer == "he")
+        }
+        try await settle(keyboard)
+        keyboard.move(by: -1)
+        let revision = keyboard.revision
+        let candidates = keyboard.rows.map(\.id)
+        for strength in KeyboardProfile.KeyHaptics.allCases {
+            profile.keyHaptics = strength
+            keyboard.apply(profile)
+            #expect(keyboard.revision == revision)
+            #expect(keyboard.input.cursor == 1)
+            #expect(keyboard.rows.map(\.id) == candidates)
+        }
+        keyboard.type("\n")
+        #expect(output == "he")
+    }
+
     @Test func displayLanguageCompatibility() throws {
         var profile = KeyboardProfile()
         profile.theme = .dark
@@ -660,6 +711,7 @@ struct KeyboardTests {
         var profile = try await store.read(createIfMissing: true)
         #expect(try await KeyboardProfileStore(directory: directory).read() == profile)
         profile.displayLanguage = .english
+        profile.keyHaptics = .strong
         profile.ranking = false
         profile.phrases = [try UserPhrase(input: "zs", text: "测试用词", language: .simplifiedChinese, isPinned: true)]
         try await store.write(profile, revision: 2)

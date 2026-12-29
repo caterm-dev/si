@@ -17,6 +17,18 @@
 "AI ranking" = "AI ranking";
 "Pinyin correction" = "Pinyin correction";
 "Smart word spacing" = "Smart word spacing";
+"Key vibration" = "Key vibration";
+"Allow Full Access for vibration" = "Allow Full Access for vibration";
+"Not now" = "Not now";
+"In SI's app settings, open Keyboards and enable Allow Full Access. Only the active SI keyboard can check this permission. If it is already enabled, return to typing. SI keeps input on this device." = "In SI's app settings, open Keyboards and enable Allow Full Access. Only the active SI keyboard can check this permission. If it is already enabled, return to typing. SI keeps input on this device.";
+"Unable to open Settings" = "Unable to open Settings";
+"Open Settings → General → Keyboard → Keyboards → SI Keyboard and enable Allow Full Access." = "Open Settings → General → Keyboard → Keyboards → SI Keyboard and enable Allow Full Access.";
+"In other apps, key vibration requires Allow Full Access in Settings → General → Keyboard → Keyboards → SI Keyboard. SI processes input on this device." = "In other apps, key vibration requires Allow Full Access in Settings → General → Keyboard → Keyboards → SI Keyboard. SI processes input on this device.";
+"Typing and learning do not require Full Access. Key vibration in other apps does." = "Typing and learning do not require Full Access. Key vibration in other apps does.";
+"Off" = "Off";
+"Light vibration" = "Light vibration";
+"Medium vibration" = "Medium vibration";
+"Strong vibration" = "Strong vibration";
 "Punctuation" = "Punctuation";
 "Quick commands" = "Quick commands";
 "Personal phrases" = "Personal phrases";
@@ -194,3 +206,22 @@
 "Switch symbol language" = "Switch symbol language";
 "Chinese symbols" = "Chinese symbols";
 "English symbols" = "English symbols";
+
+"Layout lab" = "Layout lab";
+"Standard QWERTY" = "Standard QWERTY";
+"Next phrase" = "Next phrase";
+"Reset" = "Reset";
+"Finish trial" = "Finish trial";
+"Start timed trial" = "Start timed trial";
+"Time: %@ s" = "Time: %@ s";
+"Backspaces: %lld" = "Backspaces: %lld";
+"Remaining edits: %lld" = "Remaining edits: %lld";
+"Letter-key presses/min: %@" = "Letter-key presses/min: %@";
+
+"Grouped QWERTY" = "Grouped QWERTY";
+"Keyboard layout" = "Keyboard layout";
+"Experimental: grouped keys share their letters. Hold for an exact letter. AI ranking and personal dictionaries are not yet used for grouped candidates." = "Experimental: grouped keys share their letters. Hold for an exact letter. AI ranking and personal dictionaries are not yet used for grouped candidates.";
+"Practice with the real SI keyboard. This layout choice also applies to the keyboard in other apps when it next opens." = "Practice with the real SI keyboard. This layout choice also applies to the keyboard in other apps when it next opens.";
+"Confirm candidates into the field before finishing. Errors compare the committed text with the target sentence." = "Confirm candidates into the field before finishing. Errors compare the committed text with the target sentence.";
+"Letters: %@" = "Letters: %@";
+"Tap to match every letter; hold to choose one letter" = "Tap to match every letter; hold to choose one letter";

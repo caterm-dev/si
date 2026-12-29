@@ -22,6 +22,28 @@ typedef struct SICandidates SICandidates;
 typedef struct SIPrecedingTextCache SIPrecedingTextCache;
 typedef struct SIConversionCache SIConversionCache;
 typedef struct SIConversionWork SIConversionWork;
+/* Grouped-key queries. One a..z bit mask per key (bits 0..25), at most 64 keys.
+   Uppercase uses one bit per source key. Prefix consumed_keys are key counts;
+   they are neither source byte offsets nor UTF-16 ranges.
+   Both languages are queried. Results own UTF-8 buffers until freed; copy views
+   before freeing. Work may be cancelled concurrently but must outlive the call. */
+typedef struct SIGroupedCandidates SIGroupedCandidates;
+typedef struct SIGroupedCandidateView {
+    const uint8_t *text;
+    size_t text_bytes;
+    const uint8_t *spelling;
+    size_t spelling_bytes;
+    uint8_t language;
+    size_t consumed_keys;
+    double score_bits;
+    size_t lexical_tokens;
+} SIGroupedCandidateView;
+SIGroupedCandidates *si_engine_grouped_candidates(const SIEngine *engine, const uint32_t *keys,
+                                                 size_t count, uint64_t uppercase, bool prefixes,
+                                                 const SIConversionWork *work);
+size_t si_grouped_candidates_count(const SIGroupedCandidates *results);
+bool si_grouped_candidates_get(const SIGroupedCandidates *results, size_t index, SIGroupedCandidateView *output);
+void si_grouped_candidates_free(SIGroupedCandidates *results);
 /* One bounded transient cache per client, and a separate work handle per request.
    Work retains the cache. Cancel may run concurrently; free only after all calls. */
 SIConversionCache *si_conversion_cache_new(void);

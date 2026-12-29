@@ -21,9 +21,13 @@ struct DemoKeyboard: UIViewRepresentable {
     @Binding var text: PracticeText
     @Binding var marked: KeyboardSpelling
     let profile: KeyboardProfile
+    var recordGroup: ((String) -> Void)? = nil
+    var recordDelete: (() -> Void)? = nil
 
     func makeUIView(context: Context) -> KeyboardView {
         let keyboard = KeyboardView()
+        keyboard.didTypeLetterGroup = recordGroup
+        keyboard.didEraseKey = recordDelete
         keyboard.displaySpelling = { spelling in
             if marked != spelling { marked = spelling }
         }
@@ -36,11 +40,15 @@ struct DemoKeyboard: UIViewRepresentable {
     }
 
     func updateUIView(_ keyboard: KeyboardView, context: Context) {
+        keyboard.didTypeLetterGroup = recordGroup
+        keyboard.didEraseKey = recordDelete
         keyboard.apply(profile)
     }
 
     static func dismantleUIView(_ keyboard: KeyboardView, coordinator: ()) {
         keyboard.displaySpelling = nil
+        keyboard.didTypeLetterGroup = nil
+        keyboard.didEraseKey = nil
         keyboard.reset()
     }
 }

@@ -55,7 +55,7 @@ shared=iOS/SIInput/Shared
 dest="$work/valid/SIKeyboard.appex"
 cp "$extension/Emoji.txt" "$dest/"
 xcrun --sdk iphonesimulator swiftc -swift-version 6 -O -parse-as-library "${flags[@]}" -I "$products" \
-    "$shared"/Model/{KeyboardLanguage,KeyboardProfile,KeyboardSymbols,KeyboardSession,KeyboardSpelling,EmojiCatalog}.swift \
-    "$shared"/{KeyboardView,PunctuationKey,CandidateBar,CandidateLayout,KeyboardStrings,EmojiPanel}.swift \
-    "$tools/CandidateBarProbe.swift" "$tools/EmojiPanelProbe.swift" "$tools/PunctuationKeyProbe.swift" "$products/SICore.o" -o "$dest/SIKeyboard"
+    "$shared"/Model/{KeyboardLanguage,KeyboardLayout,KeyboardProfile,KeyboardSymbols,KeyboardSession,KeyboardSpelling,GroupedComposition,GroupedKeyboardSession,EmojiCatalog}.swift \
+    "$shared"/{KeyboardView,GroupedKeyCaps,PunctuationKey,CandidateBar,CandidateLayout,KeyboardStrings,EmojiPanel}.swift \
+    "$tools/CandidateBarProbe.swift" "$tools/KeyboardLayoutProbe.swift" "$tools/EmojiPanelProbe.swift" "$tools/PunctuationKeyProbe.swift" "$products/SICore.o" -o "$dest/SIKeyboard"
 xcrun simctl spawn "$device" "$dest/SIKeyboard"

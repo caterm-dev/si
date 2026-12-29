@@ -12,6 +12,9 @@ use si_engine::{
 use si_gram::GramBuilder;
 use si_lexicon::{IndexId, Lexicon, WordId};
 
+#[path = "conversion/grouped.rs"]
+mod grouped;
+
 const ZH: IndexId = IndexId(0);
 const EN: IndexId = IndexId(1);
 const BILINGUAL: EnabledLanguages = EnabledLanguages {

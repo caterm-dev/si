@@ -7,6 +7,7 @@ struct CandidateBarProbe {
     static func main() async throws {
         let ready = await CandidateEngine.prepareResources()
         precondition(ready)
+        _ = try await checkKeyboardLayouts()
         try await checkPunctuationKey()
         try await checkEmojiPanel()
         let keyboard = KeyboardView(frame: CGRect(x: 0, y: 0, width: 393, height: 264))

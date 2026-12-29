@@ -9,6 +9,12 @@ struct KeyboardSpelling: Equatable {
 
     init() {}
 
+    init(beforeCaret: String, afterCaret: String) {
+        self.beforeCaret = beforeCaret
+        self.afterCaret = afterCaret
+        sourceCount = beforeCaret.count + afterCaret.count
+    }
+
     init(input: InputSession, rows: [InputCandidate], pendingFrom previousSpelling: Self? = nil) {
         let count = input.buffer.count
         sourceCount = count

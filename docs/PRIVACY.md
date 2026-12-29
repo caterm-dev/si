@@ -4,7 +4,15 @@ SI processes ordinary input locally, with no analytics or raw-keystroke logging.
 
 ## iOS keyboard
 
-Full Access is off. SIInput saves settings and up to 1,000 explicit personal
+Full Access is optional. SIKeyboard declares `RequestsOpenAccess` so users
+can enable it for key vibration in other apps. iOS also grants network and
+shared-container write capabilities with this permission; SI does not use
+it to send input off the device or change learning consent. Ordinary typing,
+suggestions and learning work without it. Practice vibration does not need
+keyboard Full Access. The user controls this permission in system Settings.
+See [Apple's open-access documentation](https://developer.apple.com/documentation/uikit/configuring-open-access-for-a-custom-keyboard).
+
+SIInput saves settings and up to 1,000 explicit personal
 phrases to the shared app group. The keyboard reads them when it appears.
 Delete individual phrases or all phrases in SIInput. JSON exports contain
 personal text and remain at your chosen destination until you delete them.
@@ -13,6 +21,15 @@ It does not archive submitted lines or generated quick command values.
 During vertical caret dragging, it uses available text before and after
 the caret to find newline boundaries. That text remains transient and
 does not independently trigger learning.
+
+The Standard/Grouped keyboard layout preference is saved in the same App Group
+snapshot and read when the keyboard opens, without Full Access. Ambiguous groups,
+such as `[qw]`, remain transient composition state. Grouped candidate selections
+do not train guessed spellings or read Personal Learning/phrase records. Submitting
+the literal source or unknown text excludes that document from later Sentence
+Learning using the existing field exclusion. Choosing a layout changes no consent.
+Layout Lab uses the real keyboard with transient practice text and aggregate
+timing/Delete counts only; it saves no key-event sequence or touch coordinates.
 
 **Remember frequently used emoji** is on by default in the extension.
 For panel choices in nonsecure fields, private keyboard preferences keep

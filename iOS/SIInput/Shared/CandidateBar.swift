@@ -78,6 +78,7 @@ final class CandidateBar: UIView, UICollectionViewDataSource {
         }
     }
     let learning = UIButton(type: .system)
+    var keyFeedback: (() -> Void)?
     var showsLearningNotice = false {
         didSet {
             guard oldValue != showsLearningNotice else { return }
@@ -154,8 +155,8 @@ final class CandidateBar: UIView, UICollectionViewDataSource {
     }
 
     func update() {
-        let input = session.input
-        let idle = input.buffer.isEmpty
+        let buffer = session.buffer
+        let idle = buffer.isEmpty
         if idle { expanded = false }
         status.isHidden = !idle || message == nil
         status.text = message
@@ -174,8 +175,8 @@ final class CandidateBar: UIView, UICollectionViewDataSource {
         let revision = session.revision
         guard renderedRevision != revision else { return }
         renderedRevision = revision
-        if idle || displayedBuffer != input.buffer {
-            displayedBuffer = input.buffer
+        if idle || displayedBuffer != buffer {
+            displayedBuffer = buffer
             resetScroll()
         }
         items.removeAll(keepingCapacity: true)
@@ -230,6 +231,14 @@ final class CandidateBar: UIView, UICollectionViewDataSource {
             cell.select = { [weak session] in
                 if let revision { session?.select(index, revision: revision) }
             }
+        }
+        let select = cell.select
+        cell.select = { [weak self] in
+            if let self, self.session.validDocument(), revision == self.session.revision,
+               !self.session.showingPreviousRows, !self.session.awaitingSuggestions {
+                self.keyFeedback?()
+            }
+            select?()
         }
         return cell
     }

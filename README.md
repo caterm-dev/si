@@ -505,6 +505,54 @@ SIInput opens to keyboard settings. **Setup** explains how to add the
 keyboard. SI declares Simplified Chinese (`zh-Hans`) as its primary keyboard
 language for the system's keyboard list and globe menu; Chinese and English
 conversion remain enabled together.
+
+**Typing → Keyboard layout** selects **Standard QWERTY** (the default) or the
+experimental **Grouped QWERTY** layout. SIInput saves this choice in the existing
+App Group settings file. Reopen SIKeyboard in another app to apply it; Full
+Access is not required. Missing or unknown layout identifiers use Standard QWERTY.
+An active spelling retains its layout until it is committed, cancelled or reset.
+
+Grouped letters keep the following rows:
+
+```text
+QW  ER  TY  UI  OP
+AS  DF   G  HJ  KL
+⇧   ZX   CVB   NM   ⌫
+```
+
+Each letter has a visual cap inside one shared key. G occupies one letter unit;
+ZX/CVB/NM divide the space between Shift and Delete in a 2:3:2 ratio. Shift affects
+the next letter/group, and Delete removes one group or exact grapheme at the
+composition caret. Numbers, symbols, comma/period, Space, emoji, Return and the
+system globe keep the normal SI positions and actions. Hold a group to choose
+one exact letter. Chinese and English remain enabled together.
+
+Grouped input appears as explicit source groups such as `[nm][ui][hj][as][op]`.
+Space confirms the first displayed candidate; tapping a candidate commits it.
+Prefix choices consume only their source groups and leave the remainder editable.
+Return commits the exact displayed source, including unresolved brackets, rather
+than guessing a spelling. Exact letters retain an **As Typed** choice. Hold Space
+to move the caret one group/grapheme at a time. Host marked-text offsets use UTF-16.
+
+Grouped conversion uses bounded Rust dictionary/word-gram search with the shared
+candidate-window shortlist. It does not yet use typo correction, completion,
+initials, host ranking context, AI ranking, personal phrases or Personal Learning
+preferences. Exact words and composed prefixes are available within its bounds;
+a missing or unfinished match can leave only the explicit source candidate.
+Grouped confirmations do not train guessed spellings. Literal grouped/unknown
+submissions also exclude the field from later Sentence Learning.
+
+**Customize → Layout lab** and **Try keyboard** now use the same real keyboard
+view/session as SIKeyboard, including its function keys and candidate strip.
+The lab's selector edits the same saved layout preference. The former separate
+Thumb wings mock keyboard is removed. Warm up, then start a timed trial and type
+and confirm the supplied sentence. Timing begins on the first letter-key action;
+Finish reports elapsed time, letter-key presses per minute, Delete actions and
+edit distance between committed text and the target. Uncommitted marked text is
+not counted as output. Results remain on the page only; the target is never sent
+to decoding and no touch coordinates or typing history are saved. Faster typing,
+conversion quality and physical-device compatibility remain unverified.
+
 Select **Try keyboard**, type `nihao` and press Space. Practice
 underlines the spelling in the text area. In other apps, SI shows the
 letters as you type in fields that support marked text. Choosing a
@@ -531,7 +579,9 @@ Automatic visual wrapping is unavailable to the extension. Lift your finger to s
 without selecting a candidate or adding a space.
 Return inserts the original spelling, including when the key
 shows a search icon. Shift affects the next letter. **123** and **#+=**
-open numbers and symbols.
+open numbers and symbols. Entering punctuation on either page automatically
+returns to the Pinyin letter keyboard. Digits and non-punctuation symbols such
+as currency, plus and equals signs keep the current page open.
 On the main keyboard, the punctuation key next to **123** always shows `，`
 and `。`: tap for comma or slide up and release for period. The smiley sits
 between Space and Return. On the number and symbol pages, that smiley becomes
@@ -566,8 +616,20 @@ Only a tap inserts a suggestion. Space still inserts a space when idle.
 Turning it off keeps quick replies available.
 
 Open SIInput once to initialize the shared settings. **Typing** contains
-correction, ranking, suggestions and smart spacing. **Customize** groups
-appearance, personal phrases, quick commands and learning information.
+correction, ranking, suggestions, smart spacing and **Key vibration**.
+Key vibration defaults to Off, with Light, Medium and Strong levels for
+supported devices. Practice applies changes immediately; reopen the system
+keyboard to apply them there. Vibration in other apps requires **Allow Full
+Access** under **Settings → General → Keyboard → Keyboards → SI Keyboard**.
+This is an optional system permission; typing and learning work without it.
+SI keeps input processing on the device even when it is granted.
+Turning vibration on shows an access guide with **Open App Settings**;
+the same button remains available while vibration is enabled. The main app
+cannot verify the active keyboard's permission. SIKeyboard checks it before
+feedback and silently skips vibration if access is missing. The supported settings link
+opens SI's app page; open **Keyboards** there to allow access.
+**Customize** groups the layout lab, appearance, personal phrases, quick commands
+and learning information.
 Personal phrases support the SI JSON import and export format.
 The gear in practice opens the same controls without leaving practice.
 Reopen the system keyboard after edits.
@@ -597,7 +659,8 @@ targets inherit it through `Signing.xcconfig` in Debug and Release.
 
 To use the extension, go to **Settings → General → Keyboard → Keyboards →
 Add New Keyboard** and select SI Keyboard. Hold the globe key in a text
-field to switch keyboards. Full Access is unnecessary.
+field to switch keyboards. Full Access is optional and is needed only for
+key vibration in other apps.
 
 ## Requirements
 

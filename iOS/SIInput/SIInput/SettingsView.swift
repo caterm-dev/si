@@ -47,6 +47,7 @@ struct SettingsView: View {
                 }
                 if settings.ready {
                     SettingsGroup(title: "Typing", note: "Reopen the keyboard to apply changes.") {
+                        KeyboardLayoutSettings(layout: $settings.profile.keyboardLayout)
                         Toggle(isOn: $settings.profile.correction) {
                             SettingsLabel("Pinyin correction", "checkmark.circle.fill", .blue)
                         }
@@ -59,8 +60,12 @@ struct SettingsView: View {
                         Toggle(isOn: $settings.profile.smartSpacing) {
                             SettingsLabel("Smart word spacing", "space", .orange)
                         }
+                        KeyHapticsSettings(strength: $settings.profile.keyHaptics)
                     }
                     SettingsGroup(title: "Customize") {
+                        SettingsLink(title: "Layout lab", symbol: "keyboard", color: .orange) {
+                            LayoutLabView(settings: settings)
+                        }
                         SettingsLink(title: "Appearance", symbol: "paintpalette.fill", color: .purple,
                                      detail: settings.profile.theme.title) {
                             AppearanceSettings(profile: $settings.profile)

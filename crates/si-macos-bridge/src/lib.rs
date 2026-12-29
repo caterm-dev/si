@@ -2,6 +2,7 @@
 
 mod app_data;
 mod app_learning;
+mod grouped;
 mod models;
 mod note_vault;
 mod presentation;

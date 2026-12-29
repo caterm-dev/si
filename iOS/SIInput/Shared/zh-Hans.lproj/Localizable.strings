@@ -17,6 +17,18 @@
 "AI ranking" = "AI 排序";
 "Pinyin correction" = "拼音纠错";
 "Smart word spacing" = "智能空格";
+"Key vibration" = "按键振动";
+"Allow Full Access for vibration" = "为振动开启完全访问";
+"Not now" = "暂不";
+"In SI's app settings, open Keyboards and enable Allow Full Access. Only the active SI keyboard can check this permission. If it is already enabled, return to typing. SI keeps input on this device." = "在 SI 的应用设置中，进入“键盘”并开启“允许完全访问”。此权限只能由正在运行的 SI 键盘检查。若已开启，可返回继续输入。SI 在本机处理输入。";
+"Unable to open Settings" = "无法打开设置";
+"Open Settings → General → Keyboard → Keyboards → SI Keyboard and enable Allow Full Access." = "请打开“设置”→“通用”→“键盘”→“键盘”→“SI Keyboard”，开启“允许完全访问”。";
+"In other apps, key vibration requires Allow Full Access in Settings → General → Keyboard → Keyboards → SI Keyboard. SI processes input on this device." = "在其他 App 中使用按键振动，需要前往“设置”→“通用”→“键盘”→“键盘”→“SI Keyboard”，开启“允许完全访问”。SI 在本机处理输入。";
+"Typing and learning do not require Full Access. Key vibration in other apps does." = "普通输入和学习功能无需完全访问。在其他 App 中使用按键振动需要开启此权限。";
+"Off" = "关闭";
+"Light vibration" = "轻";
+"Medium vibration" = "中";
+"Strong vibration" = "强";
 "Punctuation" = "标点符号";
 "Quick commands" = "快捷命令";
 "Personal phrases" = "个人短语";
@@ -194,3 +206,22 @@
 "Switch symbol language" = "切换符号语言";
 "Chinese symbols" = "中文符号";
 "English symbols" = "英文符号";
+
+"Layout lab" = "布局实验室";
+"Standard QWERTY" = "标准全键盘";
+"Next phrase" = "下一句";
+"Reset" = "重置";
+"Finish trial" = "完成测试";
+"Start timed trial" = "开始计时测试";
+"Time: %@ s" = "耗时：%@ 秒";
+"Backspaces: %lld" = "退格次数：%lld";
+"Remaining edits: %lld" = "拼写误差：%lld";
+"Letter-key presses/min: %@" = "字母键次数/分钟：%@";
+
+"Grouped QWERTY" = "合并全键盘";
+"Keyboard layout" = "键盘布局";
+"Experimental: grouped keys share their letters. Hold for an exact letter. AI ranking and personal dictionaries are not yet used for grouped candidates." = "实验功能：轻点匹配键内所有字母，长按指定单个字母。合并候选暂不使用 AI 排序和个人词库。";
+"Practice with the real SI keyboard. This layout choice also applies to the keyboard in other apps when it next opens." = "使用真实的 SI 键盘练习。此布局设置也会在其他 App 下次打开 SI 键盘时生效。";
+"Confirm candidates into the field before finishing. Errors compare the committed text with the target sentence." = "请先选择候选上屏，再完成测试。误差按已上屏文字与目标句子的差异统计。";
+"Letters: %@" = "字母：%@";
+"Tap to match every letter; hold to choose one letter" = "轻点匹配键内所有字母，长按可选择一个字母";

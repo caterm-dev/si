@@ -24,6 +24,7 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.session.validDocument = { [weak self] in
             self?.hasCurrentDocument == true
         }
+        keyboard.allowsKeyFeedback = { [weak self] in self?.hasFullAccess == true }
         keyboard.emojiUsage = { [weak self] in
             guard let self, self.hasCurrentDocument, self.textDocumentProxy.isSecureTextEntry != true else { return nil }
             return self.emojiPreferences.usage
@@ -239,7 +240,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func showLearning() {
-        guard panel == nil, keyboard.session.input.buffer.isEmpty else { return }
+        guard panel == nil, keyboard.session.buffer.isEmpty else { return }
         keyboard.bar.showsLearningNotice = false
         let host = UIHostingController(rootView: LearningPanel(language: keyboard.session.profile.displayLanguage,
                                                                learning: learning, sentences: sentences) { [weak self] in

@@ -119,7 +119,8 @@ keyboard. On touch down, the key highlights and the preview shows its title.
 The preview moves inward at the edges while its tip stays over the key.
 Reduce Motion skips the lift animation. Both the highlight and preview stay
 visible for 80 ms after a successful tap. The next press replaces them
-immediately. Cancellation, leaving the key, expansion and keyboard reset
+immediately. Automatic return from punctuation to letters clears the preview.
+Cancellation, leaving the key, expansion and keyboard reset
 clear the preview. Input still occurs on touch up inside the key.
 
 One `PunctuationKey` sits after the mode key and before the optional globe
@@ -137,7 +138,12 @@ the emoji button without changing that symbol choice. It does not change
 conversion languages, candidate requests or saved settings. Changing glyphs
 cancels any in-flight punctuation gesture and hides an obsolete key preview.
 Both punctuation actions send their displayed glyphs through
-`KeyboardSession.type`. The session uses fixed candidate-confirming boundaries
+`KeyboardSession.type`. After submitting punctuation from either the number or
+symbol page, `KeyboardView` returns to unshifted letters, including for the
+comma/period key and its accessibility actions. The view uses Swift's Unicode
+`Character.isPunctuation` classification; digits and other symbols keep their
+page. The view retains its symbol-language choice and leaves deferred
+confirmation in the session. The session uses fixed candidate-confirming boundaries
 without punctuation replacement, preserving deferred confirmation and
 English/code, prefix and correction safeguards. Standalone marks insert directly;
 punctuation candidates remain disabled. VoiceOver activation enters the displayed
@@ -147,15 +153,105 @@ announces its action and current Chinese/English symbol value.
 unknown legacy punctuation fields are ignored on read and omitted on save.
 
 SIInput opens directly to settings. Both the home screen and the sheet
-in **Try keyboard** bind to the same `KeyboardSettings` instance. Only the
-practice screen creates the app's `KeyboardView`. Appearance previews use
+in **Try keyboard** bind to the same `KeyboardSettings` instance. The practice
+and Layout Lab screens create the app's `KeyboardView`. Appearance previews use
 sample text and key shapes. The keyboard's Learning panel owns its navigation
 to data management and keeps both learning stores private to the extension.
+
+`KeyboardLayout` defines the Standard and experimental Grouped letter rows for
+Settings, practice, Layout Lab and SIKeyboard. `KeyboardProfile.keyboardLayoutID`
+is optional in the existing App Group snapshot; missing/unknown values select
+Standard. The extension reads the saved layout on appearance. `KeyboardSession`
+pins the layout used at composition start, deferring a later preference change
+until that composition ends or resets. Shift changes case, never input language.
+
+`KeyboardView` reuses its existing UIKit key buttons for both layouts. Grouped
+rows are `QW ER TY UI OP`, `AS DF G HJ KL` and `ZX CVB NM`. Decorative
+`GroupedKeyCaps` are noninteractive and hidden from accessibility; each group
+remains one button. Widths follow letter count, with G half a two-letter key and
+ZX/CVB/NM in a 2:3:2 ratio between the existing Shift/Delete buttons. The normal
+bottom row, symbol pages, globe, emoji and candidate expansion are shared.
+A group's context menu submits an exact letter. Menu revisions reject actions
+from a previous reset, layout/page or case configuration.
+
+`GroupedKeyboardSession` owns the per-client ambiguous composition. Each unit is
+an explicit letter group or an exact grapheme, with a unit-based editing caret.
+Exact runs re-form graphemes when scalars join after insertion or deletion.
+Marked text displays unresolved units as `[qw]` instead of inventing source
+letters; Return and the explicit literal candidate preserve these bytes. The
+adapter maps the displayed caret to UTF-16 for host marked text. A fresh request
+cancels its predecessor, and request identity plus the current document check
+reject late results. Candidate revisions reject obsolete taps. A pending Space
+or confirming punctuation queues subsequent input until the matching result is
+ready. Host resets cancel the request without editing the new field.
+
+Swift passes one 26-bit letter mask per source key plus a 64-bit capitalization
+mask to the isolated Rust grouped-query API. The optional prefix mode returns
+consumed key counts; Swift maps them back to exact displayed group boundaries.
+Rust traverses existing dictionary ranges and a bounded lexical lattice with
+shared unigram/word-gram scoring and deterministic ties. Whole results precede
+prefixes, whose consumed lengths decrease before scores are compared. Prefix
+scores use only their consumed input. English output honors source case bits.
+Both languages participate in the same ranking; no language positions are
+reserved. Swift applies the existing Rust candidate-window shortlist and appends
+no labels to committed text. Prefix commits mark only the exact remaining groups.
+
+Grouped search retains 64 states per position, up to 32 whole interpretations
+and 24 prefixes (eight retained alternatives per source span before the prefix
+limit), at most 64 source keys, 4,096 dictionary nodes and 256 lexical edges per
+language/start, 32 homophones per spelling and 4,096 output bytes. It can miss
+paths under these bounds. It has no completion, initials, correction, user model,
+host ranking context or neural reranking. Personal phrases and Personal Learning
+preferences are currently used only by Standard conversion. Grouped confirmations
+do not call the Personal Learning recorder; raw grouped/unknown submissions use
+the existing per-document Sentence Learning exclusion before insertion.
+Idle suggestions, ordinary Return learning and privacy checks retain their
+existing independent controls. No consent changes with the layout.
+
+The C result owns borrowed UTF-8 text/spelling buffers; Swift copies them before
+freeing it. The work handle permits concurrent cancellation and remains live
+through the query. Consumed offsets are source key counts, not bytes or UTF-16.
+Conversion stays off the main actor. The ordinary conversion ABI is unchanged.
+
+Layout Lab and Try keyboard both embed the same `KeyboardView` via `DemoKeyboard`.
+The lab's layout selector writes the same settings snapshot as the main app.
+The former separate SwiftUI geometry keyboard and Thumb wings layout are removed.
+`KeyboardLayoutTrial` starts a monotonic clock on the first letter-key action and
+counts actions rather than saving a key-event history. Finish compares committed
+practice text against the supplied target sentence using character edit distance;
+marked but uncommitted text is excluded. The timing includes correction and
+selection before Finish. Results are transient, reset for a new sample and lost
+on leaving the page. Leaving the active app cancels unfinished timing. The target
+never enters decoding. These measurements do not establish a speed improvement
+or real-host compatibility.
 
 SIInput owns the App Group settings snapshot. SIKeyboard reads it on
 appearance with Full Access off. Settings and the extension's private
 Personal Learning archive use separate actors and revision-ordered writes.
 The keyboard has no macOS AX, App Learning or vault integration.
+
+The optional key-haptics identifier in the shared profile defaults to Off
+for absent or unknown values. `KeyboardView` retains one view-attached UIKit
+impact feedback generator for Light, Medium or Strong feedback and removes
+the old interaction when the setting changes. Successful key actions,
+repeated Delete steps, candidate taps and emoji insertion trigger feedback;
+cancelled touches, scrolling and asynchronous conversion do not.
+Changing feedback alone leaves the session's spelling, caret and pending
+requests intact. Physical feedback depends on device and system support.
+The settings row renders its title separately from the menu Picker so it
+remains visible outside a Form. `RequestsOpenAccess` enables the optional
+system authorization for extension haptics. The controller supplies a live
+`hasFullAccess` check to the shared view; practice permits feedback without
+that keyboard permission. Full Access does not change learning consent,
+conversion or storage paths and adds no network operation.
+Turning vibration from Off to an enabled level presents an access guide in
+SIInput, with a user-initiated `UIApplication.openSettingsURLString` action
+and manual fallback instructions if opening fails. The settings row keeps
+that action available while enabled. The containing app does not instantiate
+a dummy input controller or infer permission from shared-container access.
+Only the real extension checks `hasFullAccess` before feedback. Missing
+permission silently skips vibration; authorization guidance stays in SIInput
+settings without occupying the candidate strip or changing learning consent.
 
 Only SIKeyboard connects the idle Return callback to Sentence Learning.
 The controller checks the active proxy, field type and selection before

@@ -1,4 +1,5 @@
 mod correction;
+mod grouped;
 mod prefix;
 mod rows;
 mod table;

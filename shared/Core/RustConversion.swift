@@ -79,6 +79,28 @@ final class RustConversion: @unchecked Sendable {
         withExtendedLifetime(self) { si_engine_trim_caches(engine) }
     }
 
+    func groupedCandidates(masks: [UInt32], uppercase: UInt64, prefixes: Bool, work: CandidateWork) -> [GroupedInputCandidate] {
+        let result = withExtendedLifetime((self, work)) {
+            masks.withUnsafeBufferPointer {
+                si_engine_grouped_candidates(engine, $0.baseAddress, $0.count, uppercase, prefixes, work.handle)
+            }
+        }
+        guard let result else { return [] }
+        defer { si_grouped_candidates_free(result) }
+        return (0..<si_grouped_candidates_count(result)).compactMap { index in
+            var row = SIGroupedCandidateView()
+            guard si_grouped_candidates_get(result, index, &row),
+                  let text = row.text, let spelling = row.spelling,
+                  let language = GroupedInputCandidate.Language(rawValue: row.language),
+                  row.score_bits.isFinite, (1...masks.count).contains(row.consumed_keys) else { return nil }
+            return GroupedInputCandidate(
+                text: String(decoding: UnsafeBufferPointer(start: text, count: row.text_bytes), as: UTF8.self),
+                spelling: String(decoding: UnsafeBufferPointer(start: spelling, count: row.spelling_bytes), as: UTF8.self),
+                language: language, consumedKeyCount: row.consumed_keys, score: row.score_bits,
+                lexicalTokenCount: row.lexical_tokens)
+        }
+    }
+
     func nextWords(after text: String) -> [String] {
         var words = [SIWordSuggestion](repeating: SIWordSuggestion(), count: 12)
         return withExtendedLifetime(self) {

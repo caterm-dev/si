@@ -27,6 +27,99 @@ After installing the updated app, verify SI is listed as Chinese rather
 than English in **Settings → General → Keyboard → Keyboards** and the
 system globe menu. Confirm both `nihao` and `hello` still convert.
 
+### Layout lab
+
+In **Typing → Keyboard layout**, check Standard QWERTY and Grouped QWERTY in
+both languages and at accessibility text sizes. Older/missing/unknown preferences
+must select Standard. Save Grouped, reopen SIKeyboard in Notes with Full Access
+off and verify the layout; repeat with Standard. Try keyboard and Layout Lab must
+use the same key/candidate UI and saved preference. In practice, change the layout
+while composing and verify the current source/caret/candidates remain usable until
+confirmation or cancellation; the next spelling uses the selected layout.
+
+Check rows `QW ER TY UI OP`, `AS DF G HJ KL` and `Shift / ZX CVB NM / Delete`.
+G is half a two-letter key; ZX/CVB/NM occupy 2:3:2 widths between the function keys.
+Tap each visual cap, its internal gap and padding: all submit the whole group
+once. Each group must be one VoiceOver button. Hold and select an exact letter;
+check no group is also submitted. Shift shows uppercase groups and resets after
+one letter/group; a shifted H plus `ello` can yield Hello. No input language
+changes. Check Delete, held Delete, Space, Return, symbols, comma/period, emoji,
+the system globe, candidate expansion, both orientations and both appearances.
+
+Type `NM UI HJ AS OP`. The marked source must be `[nm][ui][hj][as][op]`; tap
+你好 or Space to replace it once with 你好. Type Space immediately after the
+last group and another group immediately after Space; the latter must remain
+editable after the committed word. Choose the prefix 你 and verify the remaining
+`[hj][as][op]` stays marked. Hold Space to move the caret, delete/insert a group
+in the middle and check source boundaries. Test joined combining scalars and emoji
+with exact-letter input, plus arbitrary literal identifiers. Return during a
+composition submits its exact displayed source (including brackets), not an
+inferred spelling or newline. An idle Return retains the host action. Candidate
+labels and source decorations must never be appended to a lexical commit.
+
+Reset, switch fields or dismiss during pending conversion, a queued confirmation,
+a held key or an open exact-letter menu. Old results and menu actions must not
+insert into the new field. Secure fields must retain existing privacy checks.
+Chinese and English results remain eligible together. Grouped mode currently has
+no personal phrases, Personal Learning preferences, AI ranking, host ranking
+context, completion, typo correction or initials; do not claim parity with
+Standard ranking. Grouped selections must not record hypothetical spellings.
+Literal raw/unknown submissions exclude later field Sentence Learning.
+
+For a lab trial, warm up first, Start, type and confirm the supplied sentence,
+then Finish. The first letter-key action starts timing; results count elapsed
+time, letter-key actions/minute and Delete actions, with edit distance against
+committed output. Uncommitted marked text must not count as a completed sentence.
+Next phrase clears comparisons; Reset cancels timing. No target is passed into
+candidate generation. Use both layout orders and record device/orientation and
+practice time. Physical touch, live VoiceOver and speed gains remain unverified.
+
+The focused model suites are `KeyboardLayoutTests` and `GroupedKeyboardTests`,
+using the Swift fixture/linker arguments above. `KeyboardLayoutProbe.swift` adds
+offscreen UIKit geometry, Shift/menu dispatch, Delete, Return, Space/marked-text,
+page switching and Standard/Grouped controls to the runtime probe. Use the
+existing Release probe script with a booted simulator; it does not install SI.
+
+For the initial lab, all five focused model tests (including five edit-distance
+cases) and the unsigned Debug iOS app/extension build passed with Xcode 27.1.
+An offscreen SwiftUI renderer on the booted iOS 27.1 simulator produced both
+keyboards at 320, 393 and 740 points wide; the 320- and 393-point renders were
+visually inspected. This did not exercise physical touches, app navigation,
+VoiceOver or an actual timed typing comparison.
+
+For Grouped QWERTY, Cargo formatting and the full locked workspace suite passed,
+including four new grouped-decoder integration tests. Eight focused Swift layout
+tests passed, covering the exact 13-key map, triple-letter matching, deletion,
+explicit interpretation selection, invalid input and bridge cancellation. The
+unsigned Debug iOS app/extension build passed. An offscreen iOS 27.1 process using
+the packaged dictionary returned 你好/nihao for `NM UI HJ AS OP` and rendered
+the key geometry at 320, 393 and 740 points; the two portrait widths were visually
+inspected. This is not live candidate-strip, context-menu, multitouch, VoiceOver
+or typing-speed verification. Those remain manual checks above.
+
+For the separate visual letter caps and full-width third row, the unsigned Debug
+iOS app/extension build passed. Offscreen key renders at 320 and 393 points were
+visually inspected in light appearance. The same 13 shared buttons remain in the
+view; live touch routing, long press, VoiceOver and dark appearance remain manual.
+The subsequent letter-weighted widths also passed the unsigned Debug iOS build.
+Offscreen light renders at 320 and 393 points were inspected for the half-width
+G key, 2:3:2 third-row proportions and matching row bounds. Live checks remain
+manual as above.
+
+For the real-keyboard integration, the initial unsigned Debug iOS app/extension
+build passed. The preceding 51-test keyboard-model run passed 50 tests and failed
+the existing `keyboardTranslationsMatch` English alias (`Bilingual typing` maps
+to `Chinese + English`); this alias was left unchanged. A new regression fixture
+callback arity error was corrected, but its rerun was not executed because the
+automatic approval service could not complete review due to its usage limit.
+Subsequent code changes have syntax/format/localization checks only. The full
+locked Cargo workspace suite passed, including the new capitalization/prefix
+regression. Final Swift/iOS rebuilds and the new UIKit probe still require
+execution; do not treat the earlier successful build as validation of later edits.
+No installation or physical-device/host verification was performed.
+
+### Extension and practice
+
 In Notes, switch from the system keyboard to SI on a fresh launch. Repeat
 after dismissing the keyboard, then switch fields with a candidate request
 pending. Check that SI stays open, suggestions resume when the field is
@@ -84,6 +177,74 @@ Space and slide to move the caret. Edit the remainder with Delete and press Retu
 to submit the spelling. Check Clear, cancellation, quick commands, long
 delete, rotation, both appearances, VoiceOver and switching keyboards.
 
+In **Typing → Key vibration**, check Off (the default), Light, Medium and
+Strong in English and Simplified Chinese, including larger text and VoiceOver.
+On a supported physical iPhone, verify the three enabled levels in practice
+and after reopening SIKeyboard in Notes. Verify the title remains visible
+beside the strength menu, including at 320-point width and accessibility text
+sizes. With an enabled level, verify the Full Access instructions appear.
+With Full Access off, expect no extension vibration while typing, suggestions
+and learning remain available. In system Settings, confirm **Allow Full
+Access** is offered; explicitly enable it and reopen the keyboard to test
+vibration. Revoke it and verify feedback stops without changing learning
+consent. Practice feedback must remain independent of keyboard Full Access.
+Switch from Off to each enabled strength and verify the access guide offers
+**Open App Settings** and **Not now**. Selecting Not now preserves the chosen
+strength and practice feedback. Switching enabled strengths must not repeat
+the alert. The persistent settings button opens SI's app settings; navigate
+to **Keyboards → Allow Full Access**. Exercise a rejected settings URL and
+verify manual instructions remain available. The app must not claim a live
+permission result or request it automatically on launch. In the extension,
+an enabled strength without access silently skips vibration. Verify there is
+no vibration-permission notice in the candidate strip and idle suggestions
+or quick replies stay available. Grant/revoke access and reopen the keyboard:
+verify feedback follows the permission while ordinary conversion stays available.
+Check letters, Shift, numbers, symbols, comma/period, Space, Return, candidate
+taps, emoji and held Delete. Automatic Shift reset and punctuation page
+changes must not cause a second pulse. Cancel a touch, scroll candidates and
+hold Space to move the caret: no insertion feedback should occur. Switch
+levels in practice with spelling and conversion pending; preserve the
+spelling, caret and candidates. Verify Off stops feedback and the selected
+level survives app relaunch. Simulator builds and profile/session tests do
+not establish physical haptic strength or extension-host delivery.
+
+On December 26, 2026, the key-haptics revision passed the unsigned Debug
+iOS simulator app/extension build and all three focused compatibility,
+composition and profile-persistence tests. The full iOS adapter suite passed
+42 of 43 tests; the existing English `Bilingual typing` → `Chinese + English`
+translation still fails the test's key-equals-value assertion. A temporary
+offscreen UIKit probe on the arm64 iPhone Duo simulator (iOS 27.1, Xcode 27.1)
+replaced the impact callback within its own process to count feedback calls.
+It checked generator reuse/removal, enabled levels and Off, key actions,
+cancelled punctuation tracking, automatic Shift/page reset, stale/fresh
+candidate taps and emoji insertion. It did not produce or measure physical
+feedback. Physical touch delivery, held Delete, extension hosts, Full Access
+states, VoiceOver and native appearance remain unverified for this revision.
+
+The follow-up fixes the hidden menu-Picker title by rendering a separate
+label and enables optional Full Access in the extension metadata. The Debug
+simulator app/extension build and the same three focused tests passed. The
+packaged extension declares `RequestsOpenAccess = true`. The temporary UIKit
+probe also passed denied/granted/revoked feedback checks without changing
+the profile. ImageRenderer output showed the separate title at 320-point
+width and accessibility size; its native Picker output is a placeholder,
+so this does not validate menu interaction or native appearance. Real-device
+authorization and actual feedback remain unverified.
+
+The access-guidance follow-up passed the Debug simulator app/extension build
+and the temporary offscreen UIKit probe. The probe checked the idle notice
+with denied access, its removal/restoration on simulated grant/revocation,
+Off clearing it, and unchanged spelling/revision during those transitions.
+These checks inject the access result; they do not grant a system permission.
+Alert/menu interaction, the real Settings handoff and device authorization
+still require the manual checks above.
+
+The later notice-removal change passed the Debug simulator app/extension
+build and localization validation. Missing vibration access now silently
+skips feedback; the earlier idle-notice checks are superseded. Access
+guidance and the Settings link remain in SIInput settings. Live host checks
+of the restored idle strip remain manual.
+
 Check the idle strip in practice and in the extension. In Notes search,
 check that quick replies, suggestions and conversion candidates stay sharp
 up to the edges while scrolling. Repeat in the expanded grid and in both
@@ -121,6 +282,14 @@ number-page punctuation and comma/period key switch to English. Open **#+=**
 and check that special symbols use the same choice; toggle back to Chinese
 there and return to numbers to verify both pages agree. Keys must insert the
 exact displayed glyphs, including parentheses, brackets and currency symbols.
+After each punctuation key on either page, verify an automatic return to
+unshifted Pinyin letters with Chinese comma/period and the smiley restored.
+Repeat with the comma/period key's tap, slide and VoiceOver actions in both
+symbol languages. Digits and non-punctuation symbols such as currency, plus
+and equals signs must keep the current page. Reopen numbers or symbols after
+each punctuation to continue; the last symbol-language choice must remain.
+Type the next Pinyin letter
+immediately while punctuation confirmation is pending and verify input order.
 Return to letters and check that `，`/`。` and the smiley return. Reopen numbers
 and check that its last symbol choice remains. Switch while holding a symbol
 or punctuation key: no old preview or pending punctuation choice may commit.
@@ -133,6 +302,14 @@ The [offscreen probe](../Tools/SIRuntimeBenchmark/PunctuationKeyProbe.swift)
 checks selection, slide-out releases in every direction, cancellation, symbol-language
 switching, exact glyphs, session wiring and bottom-row layout;
 physical touch routing and live VoiceOver still require these manual checks.
+
+On December 26, 2026, the unsigned Debug iOS simulator app/extension build and
+the updated offscreen punctuation probe passed on the arm64 iPhone Duo simulator
+(iOS 27.1, Xcode 27.1). The probe checked automatic return to letters for both
+symbol languages and both pages, retained symbol choice, accessibility actions,
+and punctuation followed immediately by a letter during pending conversion.
+Physical touch delivery, extension hosts, live VoiceOver and native appearance
+remain unverified for this revision.
 
 On December 25, 2026, the Debug iOS simulator app/extension build and the
 punctuation-key offscreen probe passed on the arm64 iPhone Duo simulator

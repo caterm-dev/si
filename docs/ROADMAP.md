@@ -11,6 +11,9 @@ Swift owns InputMethodKit, client-local session state and candidate-window UI.
 The iOS and iPadOS keyboard preview shares Rust conversion, shortlisting
 and Swift composition. Device memory limits, host behavior and iPad layouts
 still require validation. A Linux input-method frontend remains unimplemented.
+The iOS app can save Standard or experimental Grouped QWERTY for the extension;
+Layout Lab uses the same key/session UI. Grouped ranking is bounded and lacks
+Standard's AI/personalization stages. Physical-device checks remain pending.
 Native host behavior and parity with the earlier Chinese ranking still
 require verification. See [architecture](ARCHITECTURE.md#rust-conversion)
 and [bridge checks](TESTING.md#automated-checks).
