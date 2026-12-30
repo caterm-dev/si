@@ -538,6 +538,26 @@ struct KeyboardTests {
         #expect(text == "，。,.!?/【】￥")
     }
 
+    @Test func numberPageThreePeriodsAreOneExactKey() {
+        for symbols in KeyboardSymbols.allCases {
+            let rows = symbols.numberRows
+            #expect(rows.map(\.count) == [10, 10, 7])
+            #expect(rows[1].last == "...")
+            #expect(rows.flatMap { $0 }.filter { $0 == "..." }.count == 1)
+            #expect(!symbols.symbolRows.flatMap { $0 }.contains("..."))
+        }
+        for layout in KeyboardLayout.allCases {
+            let keyboard = KeyboardSession()
+            var profile = keyboard.profile
+            profile.keyboardLayout = layout
+            keyboard.apply(profile)
+            var output = ""
+            keyboard.insert = { output += $0 }
+            keyboard.type("...")
+            #expect(output == "..." && Array(output.utf8) == [46, 46, 46])
+        }
+    }
+
     @Test func punctuationAndCancellation() async throws {
         let keyboard = KeyboardSession()
         var text = ""

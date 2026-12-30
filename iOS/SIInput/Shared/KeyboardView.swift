@@ -79,7 +79,9 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
             : UIColor(red: 0, green: 0.34, blue: 0.74, alpha: 1)
     }
 
-    static func height(compact: Bool) -> CGFloat { compact ? 208 : 264 }
+    static func height(compact: Bool, layout: KeyboardLayout = .standard) -> CGFloat {
+        compact ? 208 : (layout == .standard ? 280 : 264)
+    }
 
     let session = KeyboardSession()
     var displaySpelling: ((KeyboardSpelling) -> Void)?
@@ -147,7 +149,7 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
         space.cancelTracking(with: nil)
         punctuationKey.cancelTracking(with: nil)
         endSpaceDrag()
-        repeatTask?.cancel()
+        cancelDeleteHold()
         session.reset()
         shifted = false
         page = .letters
@@ -159,9 +161,9 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
     private enum Page {
         case letters, numbers, symbols, emoji
 
-        func rows(symbols: KeyboardSymbols) -> [String] {
+        func rows(symbols: KeyboardSymbols) -> [[String]] {
             switch self {
-            case .letters: ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+            case .letters: KeyboardLayout.standard.rows
             case .numbers: symbols.numberRows
             case .symbols: symbols.symbolRows
             case .emoji: []
@@ -204,6 +206,7 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
     private var previewDismissal: Task<Void, Never>?
     private let shift = UIButton(type: .custom)
     private let delete = UIButton(type: .custom)
+    private let deleteHold = UILongPressGestureRecognizer()
     private let mode = UIButton(type: .custom)
     private let emoji = UIButton(type: .custom)
     private let space = UIButton(type: .custom)
@@ -231,8 +234,10 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
             self.showStatus()
             CandidateEngine.prepareRankingModel(enabled: self.session.profile.ranking)
         }
-        for row in page.rows(symbols: symbols) {
-            let buttons = row.map { _ in
+        for index in 0..<3 {
+            let capacity = [Page.letters, .numbers, .symbols]
+                .map { $0.rows(symbols: symbols)[index].count }.max() ?? 0
+            let buttons = (0..<capacity).map { _ in
                 let button = UIButton(type: .custom)
                 prepare(button, action: #selector(typeCharacter(_:)), characterKey: true)
                 button.addTarget(self, action: #selector(showPreview(_:)), for: [.touchDown, .touchDragEnter])
@@ -243,8 +248,17 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
         }
         prepare(shift, action: #selector(pressShift))
         prepare(delete, action: #selector(erase))
-        delete.addTarget(self, action: #selector(startRepeat), for: .touchDown)
-        delete.addTarget(self, action: #selector(stopRepeat), for: [.touchCancel, .touchDragExit, .touchUpOutside])
+        delete.addTarget(self, action: #selector(beginDelete), for: .touchDown)
+        delete.addTarget(self, action: #selector(stopRepeat), for: .touchDragExit)
+        delete.addTarget(self, action: #selector(cancelDelete), for: [.touchCancel, .touchUpOutside])
+        deleteHold.minimumPressDuration = 0.42
+        deleteHold.allowableMovement = .greatestFiniteMagnitude
+        // Recognizing a hold must leave ordinary button tracking and highlighting intact.
+        deleteHold.cancelsTouchesInView = false
+        deleteHold.delaysTouchesBegan = false
+        deleteHold.delaysTouchesEnded = false
+        deleteHold.addTarget(self, action: #selector(holdDelete(_:)))
+        delete.addGestureRecognizer(deleteHold)
         prepare(mode, action: #selector(toggleMode))
         prepare(emoji, action: #selector(toggleEmoji))
         prepare(space, action: #selector(insertSpace))
@@ -286,6 +300,14 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
 
     required init?(coder: NSCoder) { nil }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil {
+            delete.cancelTracking(with: nil)
+            cancelDeleteHold()
+        }
+    }
+
     private func prepare(_ key: UIButton, action: Selector?, characterKey: Bool = false) {
         key.accessibilityTraits.insert(.keyboardKey)
         key.titleLabel?.adjustsFontSizeToFitWidth = true
@@ -302,7 +324,8 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
         config.preferredSymbolConfigurationForImage = .init(pointSize: 19, weight: .regular)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { [weak self, weak key] attributes in
             var result = attributes
-            result.font = UIFont.systemFont(ofSize: characterKey && self?.page == .letters ? 26 : fontSize)
+            let letterSize: CGFloat = self?.session.layout == .standard ? 28 : 26
+            result.font = UIFont.systemFont(ofSize: characterKey && self?.page == .letters ? letterSize : fontSize)
             // Keep the glyph at full contrast while UIKit dims the pressed background.
             if key?.isHighlighted == true { result.foregroundColor = .systemBackground }
             return result
@@ -310,6 +333,10 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
         key.configuration = config
         key.configurationUpdateHandler = { [weak self] button in
             guard let self, var config = button.configuration else { return }
+            let largeKeys = self.session.layout == .standard
+            config.background.backgroundInsets = largeKeys
+                ? .init(top: 3, leading: 1.5, bottom: 3, trailing: 1.5)
+                : .init(top: 5.5, leading: 3, bottom: 5.5, trailing: 3)
             let actionKey = button === self.enter && self.returnKeyType != .default
             if button.isHighlighted || button === self.previewKey {
                 config.baseBackgroundColor = actionKey ? .label : Self.pressedColor
@@ -334,7 +361,8 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         let barHeight = min(44, bounds.height * 0.21)
-        let area = bounds.inset(by: UIEdgeInsets(top: barHeight, left: 3.5, bottom: 0, right: 3.5))
+        let margin: CGFloat = session.layout == .standard ? 2 : 3.5
+        let area = bounds.inset(by: UIEdgeInsets(top: barHeight, left: margin, bottom: 0, right: margin))
         let unit = area.width / 10
         let height = area.height / 4
         let expanded = bar.expanded
@@ -347,10 +375,19 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
             if key.isHidden, let punctuation = key as? PunctuationKey { punctuation.cancelTracking(with: nil) }
         }
         delete.isHidden = expanded
+        deleteHold.isEnabled = !expanded
+        if expanded {
+            delete.cancelTracking(with: nil)
+            cancelDelete()
+        }
         mode.isHidden = expanded
         for (index, buttons) in characterRows.enumerated() {
-            let groups = page == .letters ? session.layout.rows[index] : page.rows(symbols: symbols)[index].map(String.init)
-            let start = area.midX - CGFloat(buttons.count) * unit / 2
+            guard !showingEmoji else {
+                for button in buttons { button.isHidden = true }
+                continue
+            }
+            let groups = page == .letters ? session.layout.rows[index] : page.rows(symbols: symbols)[index]
+            let start = area.midX - CGFloat(groups.count) * unit / 2
             let side = index == 2 ? unit * 1.30 : 0
             var groupedX = area.minX + side
             let groupedUnit = (area.width - 2 * side) / CGFloat(max(1, groups.reduce(0) { $0 + $1.count }))
@@ -360,6 +397,10 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
                     let keyWidth = groupedUnit * CGFloat(groups[column].count)
                     button.frame = CGRect(x: groupedX, y: area.minY + CGFloat(index) * height, width: keyWidth, height: height)
                     groupedX += keyWidth
+                } else if page == .letters, session.layout == .standard {
+                    let keyWidth = (area.width - 2 * side) / CGFloat(groups.count)
+                    button.frame = CGRect(x: area.minX + side + CGFloat(column) * keyWidth,
+                                          y: area.minY + CGFloat(index) * height, width: keyWidth, height: height)
                 } else {
                     button.frame = CGRect(x: start + CGFloat(column) * unit, y: area.minY + CGFloat(index) * height,
                                           width: unit, height: height)
@@ -491,7 +532,7 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
         menuRevision = UUID()
         let revision = menuRevision
         renderedLayout = session.layout
-        let rows = page == .letters ? session.layout.rows : page.rows(symbols: symbols).map { $0.map(String.init) }
+        let rows = page == .letters ? session.layout.rows : page.rows(symbols: symbols)
         for (row, buttons) in zip(rows, characterRows) {
             for (index, button) in buttons.enumerated() {
                 let id = ObjectIdentifier(button)
@@ -499,6 +540,7 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
                 keyGroups[id] = letters
                 let grouped = page == .letters && session.layout == .grouped && letters.count > 1
                 button.configuration?.title = grouped ? nil : letters
+                button.setNeedsUpdateConfiguration()
                 groupCaps[id]?.isHidden = !grouped
                 if grouped {
                     let caps = groupCaps[id] ?? GroupedKeyCaps()
@@ -540,6 +582,9 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
         shift.accessibilityLabel = strings.text(page == .letters ? "Shift" : (page == .numbers ? "More symbols" : "Numbers"))
         shift.configuration?.image = page == .letters ? UIImage(systemName: shifted ? "shift.fill" : "shift") : nil
         shift.configuration?.title = page == .letters ? nil : (page == .numbers ? "#+=" : "123")
+        for key in [shift, delete, mode, globe, emoji, space, enter, punctuationKey] {
+            key.setNeedsUpdateConfiguration()
+        }
     }
 
     private func refreshPunctuationKey() {
@@ -635,30 +680,66 @@ final class KeyboardView: UIView, UIGestureRecognizerDelegate {
         refreshKeys()
     }
 
-    @objc private func startRepeat() {
-        repeatTask?.cancel()
+    @objc private func beginDelete() {
+        stopRepeat()
         repeated = false
-        repeatTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(420))
-            while !Task.isCancelled, self?.window != nil {
-                self?.repeated = true
-                self?.playKeyFeedback()
-                self?.session.backspace()
-                self?.didEraseKey?()
-                try? await Task.sleep(for: .milliseconds(85))
+    }
+
+    @objc private func holdDelete(_ gesture: UILongPressGestureRecognizer) {
+        switch gesture.state {
+        case .began, .changed:
+            guard !delete.isHidden, delete.isEnabled, window != nil,
+                  delete.bounds.contains(gesture.location(in: delete)) else {
+                stopRepeat()
+                return
             }
+            startRepeat()
+        case .ended:
+            stopRepeat()
+        default:
+            cancelDelete()
         }
     }
 
-    @objc private func stopRepeat() { repeatTask?.cancel() }
+    private func startRepeat() {
+        guard repeatTask == nil else { return }
+        repeated = true
+        repeatTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(85)) } catch { return }
+                guard let self, !Task.isCancelled, self.window != nil,
+                      !self.delete.isHidden, self.delete.isEnabled else { return }
+                self.eraseOnce()
+            }
+        }
+        eraseOnce()
+    }
+
+    @objc private func stopRepeat() {
+        repeatTask?.cancel()
+        repeatTask = nil
+    }
+
+    @objc private func cancelDelete() {
+        stopRepeat()
+        repeated = false
+    }
+
+    private func cancelDeleteHold() {
+        deleteHold.isEnabled = false
+        deleteHold.isEnabled = true
+        cancelDelete()
+    }
+
+    private func eraseOnce() {
+        playKeyFeedback()
+        session.backspace()
+        didEraseKey?()
+    }
 
     @objc private func erase() {
         stopRepeat()
-        if !repeated {
-            playKeyFeedback()
-            session.backspace()
-            didEraseKey?()
-        }
+        if !repeated { eraseOnce() }
         repeated = false
     }
 

@@ -57,5 +57,5 @@ cp "$extension/Emoji.txt" "$dest/"
 xcrun --sdk iphonesimulator swiftc -swift-version 6 -O -parse-as-library "${flags[@]}" -I "$products" \
     "$shared"/Model/{KeyboardLanguage,KeyboardLayout,KeyboardProfile,KeyboardSymbols,KeyboardSession,KeyboardSpelling,GroupedComposition,GroupedKeyboardSession,EmojiCatalog}.swift \
     "$shared"/{KeyboardView,GroupedKeyCaps,PunctuationKey,CandidateBar,CandidateLayout,KeyboardStrings,EmojiPanel}.swift \
-    "$tools/CandidateBarProbe.swift" "$tools/KeyboardLayoutProbe.swift" "$tools/EmojiPanelProbe.swift" "$tools/PunctuationKeyProbe.swift" "$products/SICore.o" -o "$dest/SIKeyboard"
+    "$tools/CandidateBarProbe.swift" "$tools/KeyboardLayoutProbe.swift" "$tools/DeleteKeyProbe.swift" "$tools/EmojiPanelProbe.swift" "$tools/PunctuationKeyProbe.swift" "$products/SICore.o" -o "$dest/SIKeyboard"
 xcrun simctl spawn "$device" "$dest/SIKeyboard"

@@ -107,12 +107,12 @@ func checkPunctuationKey() async throws {
     func button(_ label: String) -> UIButton {
         keyboard.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == label }!
     }
-    func checkRows(_ rows: [String], symbolPage: Bool = false) {
+    func checkRows(_ rows: [[String]], symbolPage: Bool = false) {
         let characterKeys = keyboard.subviews.compactMap { $0 as? UIButton }.filter {
             !$0.isHidden && $0.frame.minY < key.frame.minY &&
                 !["Shift", "Numbers", "More symbols", "Delete"].contains($0.accessibilityLabel ?? "")
         }
-        precondition(characterKeys.compactMap { $0.configuration?.title } == rows.flatMap { $0.map(String.init) })
+        precondition(characterKeys.compactMap { $0.configuration?.title } == rows.flatMap { $0 })
         for character in characterKeys {
             let title = character.configuration!.title!
             keyboard.perform(NSSelectorFromString("typeCharacter:"), with: character)

@@ -29,6 +29,60 @@ system globe menu. Confirm both `nihao` and `hello` still convert.
 
 ### Layout lab
 
+Tap Delete quickly at its center and lower-right corner, including the padding
+outside the rounded face. Both must delete once and show the pressed highlight
+from touch down until release. Hold for repeat and verify the highlight stays on
+throughout deletion, then clears on release. Slide out and back, cancel,
+expand candidates, reset and dismiss while held; check no stuck highlight or
+late deletion. Repeat in practice and an extension host, Standard/Grouped,
+portrait/landscape, light/dark and with VoiceOver. `DeleteKeyProbe.swift` checks
+offscreen hit areas and production action callbacks; it does not inject physical
+touches or establish live host compatibility.
+
+Delete uses normal button tracking plus an independent long-press recognizer.
+Verify that recognition does not cancel the button's pressed appearance or
+delay a short tap. Its callback probe drives gesture phases separately from
+button highlight state; native recognition/touch delivery still needs a live
+check. Test release callbacks in both orders without an extra deletion, moving
+outside and back during a hold, and VoiceOver activation immediately after
+cancelling a hold.
+
+On December 30, 2026, the independent-long-press revision passed the unsigned
+Debug iOS app/extension build with Xcode 27.1 and the offscreen probe on the
+booted iOS 27.1 iPhone Duo simulator. The probe covered ordinary highlighted
+state and center/corner hit areas in Standard/Grouped, light/dark and
+320/393/740-point widths; no deletion before gesture recognition; repeated
+deletion, both release callback orders, reentry, cancellation followed by
+activation, reset and detachment. Live touch recognition, extension hosts and
+VoiceOver remain unverified. No app was installed.
+
+On the number page, check the second row's trailing `...` in both Chinese and
+English symbols, both keyboard layouts and narrow portrait/landscape widths.
+One tap must insert exactly three ASCII periods and return to letters. Verify
+the symbol page and standard letter rows have no extra visible key. Repeat with
+a composition pending: Return must preserve the exact source plus `...`.
+The unsigned Debug iOS app/extension build and two focused symbol tests passed.
+An offscreen UIKit callback probe checked the second row, exact output and return
+to letters for both layouts/symbol languages at 320, 393 and 740 points. The
+number-page render was inspected; physical touch and host behavior remain manual.
+
+For Standard QWERTY, check the 280-point portrait and unchanged 208-point
+landscape surfaces in practice, Layout Lab and extension hosts. Check 320- and
+393-point portrait widths and narrow landscape: the second letter row spans the
+width, and Z–M fills Shift/Delete's intervening space without overlap. Letter-key
+faces retain a 3-point horizontal and 6-point vertical gap. Test edge taps,
+Shift/Delete, punctuation, the globe, rotation, both themes and VoiceOver.
+Check the 28-point letter titles fit the narrower first-row keys in both cases.
+Switch back to Grouped and verify its previous height and spacing return.
+The unsigned Debug iOS app/extension build passed for the larger Standard keys.
+A synthetic offscreen UIKit probe checked 320/393-point portrait and 740-point
+landscape geometry, 26 keys without overlap, Shift/Delete boundaries, globe/Space
+space and restoration of Grouped spacing. Light portrait renders were inspected;
+live touches, real-host sizing and dark appearance remain manual checks.
+The 280-point/28-point-type adjustment also passed the unsigned Debug build and
+the same three-width geometry probe; the updated light portrait render was
+visually inspected.
+
 In **Typing → Keyboard layout**, check Standard QWERTY and Grouped QWERTY in
 both languages and at accessibility text sizes. Older/missing/unknown preferences
 must select Standard. Save Grouped, reopen SIKeyboard in Notes with Full Access
@@ -341,6 +395,18 @@ In the extension, reopen the panel to verify frequent choices and tones.
 Clear them via **…**, disable remembering, then reopen after more taps.
 Verify that practice still has its defaults. The [UIKit probe](../Tools/SIRuntimeBenchmark/EmojiPanelProbe.swift)
 checks the catalog, category jumps, cell reuse and variant insertion offscreen.
+
+On December 30, 2026, an offscreen UIKit probe on the arm64 iPhone Duo
+simulator (iOS 27.1, Xcode 27.1) reproduced an `Index out of range` trap
+on the first layout after opening Emoji: ordinary character-key layout
+indexed the emoji page's empty rows. Skipping those hidden rows passed
+the immediate-open regression and the expanded emoji probe, including
+Standard and Grouped layouts, pending spelling, portrait/landscape sizes,
+category navigation, variants, repeated taps and ABC return. All four
+`EmojiTests` and the unsigned Debug simulator app/extension build passed.
+The reported iPhone 17 crash in WeChat still requires verification with
+the updated keyboard on that device. Live touch, VoiceOver and host-app
+behavior were not verified by the offscreen probe.
 
 With Pinyin correction enabled, type `nihoa` and check that the suggestion
 你好 leaves `ni hoa` visible in practice and `nihoa` in the host field.

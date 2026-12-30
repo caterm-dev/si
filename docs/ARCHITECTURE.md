@@ -105,7 +105,9 @@ allow single steps and cancellation of a spelling.
 The host return key type determines the action icon.
 
 The shared `EmojiPanel` uses a horizontal collection view with reusable
-cells. On first open, `EmojiCatalog` reads the [bundled data](../iOS/EMOJI.md)
+cells. Emoji layout hides and skips the ordinary character-key rows, since
+the emoji page has no letter, number or symbol rows. On first open,
+`EmojiCatalog` reads the [bundled data](../iOS/EMOJI.md)
 and checks complete sequences with Core Text off the main actor. The
 keyboard initially displays a built-in selection. The extension keeps
 bounded [frequent choices](PRIVACY.md#ios-keyboard) in its own preferences
@@ -123,6 +125,17 @@ immediately. Automatic return from punctuation to letters clears the preview.
 Cancellation, leaving the key, expansion and keyboard reset
 clear the preview. Input still occurs on touch up inside the key.
 
+Delete is an ordinary `UIButton` using the same highlighted-state styling as
+the other function keys. An attached `UILongPressGestureRecognizer` recognizes
+a hold after 420 ms without cancelling or delaying button touches. It does not
+control highlighting. Recognition deletes once and starts an 85 ms asynchronous
+repeat loop; there is no application-owned long-press detection timer. Moving
+outside the key stops repeat; reentering resumes an already recognized hold.
+Release, cancellation, reset, expansion and window detachment stop repeat.
+A repeated hold does not add another deletion on release, regardless of button
+and gesture callback order. Cancellation clears that suppression so later
+accessibility activation can delete normally.
+
 One `PunctuationKey` sits after the mode key and before the optional globe
 and Space on the letter, number and symbol pages. The emoji button sits
 between Space and Return. Punctuation uses button tracking to select comma on tap or period
@@ -133,7 +146,11 @@ reset or detachment clears the pending choice.
 The main keyboard always shows and submits Chinese `，` and `。`. On the
 number and symbol pages, the emoji button becomes a symbol-language button.
 One view-local `KeyboardSymbols` value selects both pages' rows and their
-comma/period glyphs. Returning to letters restores Chinese punctuation and
+comma/period glyphs. Rows contain key strings rather than individual characters,
+so the number page's second-row `...` is one key that submits all three ASCII
+periods in one action. Both symbol languages include it. The view allocates enough
+buttons for the largest page row and hides spare buttons on shorter rows.
+Returning to letters restores Chinese punctuation and
 the emoji button without changing that symbol choice. It does not change
 conversion languages, candidate requests or saved settings. Changing glyphs
 cancels any in-flight punctuation gesture and hides an obsolete key preview.
@@ -171,6 +188,14 @@ rows are `QW ER TY UI OP`, `AS DF G HJ KL` and `ZX CVB NM`. Decorative
 remains one button. Widths follow letter count, with G half a two-letter key and
 ZX/CVB/NM in a 2:3:2 ratio between the existing Shift/Delete buttons. The normal
 bottom row, symbol pages, globe, emoji and candidate expansion are shared.
+Standard QWERTY uses a 280-point portrait surface (208 in landscape), 2-point
+side margins and key-face insets of 1.5 points horizontally and 3 vertically.
+Its nine-letter second row spans the available width, and its seven-letter
+third row spans the interval between Shift and Delete. Both button frames and
+visible faces grow; its letter titles use 28-point type and the ordinary letter
+order stays the same. Grouped retains
+its 264-point portrait height and previous spacing. App previews and the keyboard
+controller choose height using the selected layout.
 A group's context menu submits an exact letter. Menu revisions reject actions
 from a previous reset, layout/page or case configuration.
 

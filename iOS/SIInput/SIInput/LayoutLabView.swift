@@ -62,7 +62,8 @@ struct LayoutLabView: View {
             DemoKeyboard(text: $text, marked: $marked, profile: settings.profile,
                          recordGroup: recordGroup, recordDelete: recordDelete)
                 .id(resetID)
-                .frame(height: KeyboardView.height(compact: verticalSize == .compact))
+                .frame(height: KeyboardView.height(compact: verticalSize == .compact,
+                                                  layout: settings.profile.keyboardLayout))
                 .allowsHitTesting(!trial.isFinished)
                 .background(alignment: .bottom) {
                     Color(uiColor: KeyboardView.background).ignoresSafeArea(edges: .bottom)

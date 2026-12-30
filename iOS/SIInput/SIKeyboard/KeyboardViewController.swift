@@ -114,6 +114,7 @@ final class KeyboardViewController: UIInputViewController {
                 self.profileReady = true
                 self.refreshDocument()
                 self.keyboard.apply(profile, memory: self.currentMemory)
+                self.view.setNeedsLayout()
                 self.showNoticeIfNeeded()
                 self.keyboard.session.refreshSuggestions()
             } catch {
@@ -232,7 +233,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
-        height?.constant = KeyboardView.height(compact: traitCollection.verticalSizeClass == .compact)
+        height?.constant = KeyboardView.height(compact: traitCollection.verticalSizeClass == .compact,
+                                              layout: keyboard.session.layout)
         if keyboard.globe.isHidden == needsInputModeSwitchKey {
             keyboard.globe.isHidden = !needsInputModeSwitchKey
             keyboard.setNeedsLayout()

@@ -83,6 +83,25 @@ func checkKeyboardLayouts() async throws -> KeyboardView {
         return title.count == 1 && title.allSatisfy { $0.isASCII && $0.isLowercase }
     }
     precondition(letters.count == 26)
+    for size in [CGSize(width: 320, height: 280), CGSize(width: 393, height: 280), CGSize(width: 740, height: 208)] {
+        keyboard.frame.size = size
+        keyboard.layoutIfNeeded()
+        let row = letters.filter { $0.configuration?.title == "a" || $0.configuration?.title == "l" }
+            .sorted { $0.frame.minX < $1.frame.minX }
+        let q = letters.first { $0.configuration?.title == "q" }!
+        let z = letters.first { $0.configuration?.title == "z" }!
+        let m = letters.first { $0.configuration?.title == "m" }!
+        precondition(row.count == 2 && abs(row[0].frame.minX - q.frame.minX) < 0.01)
+        precondition(row[0].frame.width > q.frame.width)
+        precondition(abs(z.frame.minX - shift.frame.maxX) < 0.01)
+        precondition(abs(m.frame.maxX - delete.frame.minX) < 0.01)
+        precondition(z.frame.width > q.frame.width)
+        let insets = q.configuration!.background.backgroundInsets
+        precondition(insets.leading == 1.5 && insets.top == 3)
+        for pair in zip(letters, letters.dropFirst()) where pair.0.frame.minY == pair.1.frame.minY {
+            precondition(pair.0.frame.maxX <= pair.1.frame.minX + 0.01)
+        }
+    }
     profile.keyboardLayout = .grouped
     keyboard.apply(profile)
     keyboard.layoutIfNeeded()

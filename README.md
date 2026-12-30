@@ -512,6 +512,11 @@ App Group settings file. Reopen SIKeyboard in another app to apply it; Full
 Access is not required. Missing or unknown layout identifiers use Standard QWERTY.
 An active spelling retains its layout until it is committed, cancelled or reset.
 
+Standard QWERTY uses larger key faces with narrower gaps. Its second letter row
+fills the width, and the third fills the space between Shift and Delete. Portrait
+height is 280 points before the system safe area; landscape remains 208 points.
+Letter titles use 28-point type. Letter order and function-key positions are preserved.
+
 Grouped letters keep the following rows:
 
 ```text
@@ -580,7 +585,9 @@ without selecting a candidate or adding a space.
 Return inserts the original spelling, including when the key
 shows a search icon. Shift affects the next letter. **123** and **#+=**
 open numbers and symbols. Entering punctuation on either page automatically
-returns to the Pinyin letter keyboard. Digits and non-punctuation symbols such
+returns to the Pinyin letter keyboard. The number page's second row ends with
+an `...` key in both symbol languages; one tap inserts three ASCII periods.
+Digits and non-punctuation symbols such
 as currency, plus and equals signs keep the current page open.
 On the main keyboard, the punctuation key next to **123** always shows `，`
 and `。`: tap for comma or slide up and release for period. The smiley sits
@@ -597,11 +604,16 @@ upward drag. VoiceOver offers an **Insert period** action.
 Press a letter, number or symbol to highlight the key in blue and see
 the enlarged character above your finger. With Reduce Motion enabled,
 the preview appears without animation.
+Delete stays highlighted from touch down until release, including while
+deleting repeatedly. Sliding out or cancelling clears the feedback.
+It uses ordinary button highlighting, with a separate system long-press gesture
+for continuous deletion.
 
 Tap the smiley to browse emoji. Swipe horizontally or tap a category
 at the bottom. Hold a marked tile to choose a skin tone or two-person
 combination. Slide and release or tap a variant. Tap multiple emoji in
-sequence and use **ABC** to return to letters. During composition, emoji
+sequence and use **ABC** to return to the selected Standard or Grouped
+letter layout. During composition, emoji
 stay editable with the spelling. The panel uses the device font and the
 [Unicode Emoji 17.0 catalog](iOS/EMOJI.md). The system keyboard remembers
 up to 30 frequently used emoji by default. Open **…** on the idle emoji

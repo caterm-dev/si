@@ -2,11 +2,7 @@ import UIKit
 
 @MainActor
 func checkEmojiPanel() async throws {
-    guard let catalog = await EmojiCatalog.bundled.value else { preconditionFailure("Missing emoji catalog") }
-    let total = catalog.sections.joined().reduce(0) { $0 + $1.choices.count }
-    print("Supported emoji", total)
-    precondition(catalog.sections.count == 9)
-    let keyboard = KeyboardView(frame: CGRect(x: 0, y: 0, width: 393, height: 264))
+    let keyboard = KeyboardView(frame: CGRect(x: 0, y: 0, width: 393, height: 280))
     var commits: [String] = []
     var usage = EmojiUsage()
     keyboard.emojiUsage = { usage }
@@ -23,7 +19,13 @@ func checkEmojiPanel() async throws {
     }
     func open() async throws -> (EmojiPanel, UICollectionView) {
         tap(smile)
+        // Exercise emoji layout immediately, before yielding for catalog loading.
+        keyboard.layoutIfNeeded()
         let panel = keyboard.subviews.compactMap { $0 as? EmojiPanel }.first!
+        precondition(!panel.isHidden && panel.frame.width == keyboard.bounds.width)
+        precondition(keys.filter { !$0.isHidden }.allSatisfy {
+            $0 === keyboard.globe || $0.configuration?.title == "ABC" || $0.accessibilityLabel == "Delete"
+        })
         let grid = panel.subviews.compactMap { $0 as? UICollectionView }.first!
         for _ in 0..<100 where grid.numberOfSections < 10 {
             try await Task.sleep(for: .milliseconds(5))
@@ -33,10 +35,14 @@ func checkEmojiPanel() async throws {
         return (panel, grid)
     }
     let (panel, grid) = try await open()
+    guard let catalog = await EmojiCatalog.bundled.value else { preconditionFailure("Missing emoji catalog") }
+    let total = catalog.sections.joined().reduce(0) { $0 + $1.choices.count }
+    print("Supported emoji", total)
+    precondition(catalog.sections.count == 9)
     let navigation = panel.subviews.compactMap { $0 as? UIScrollView }.first { $0 !== grid }!
     let categories = navigation.subviews.compactMap { $0 as? UIButton }
     precondition(categories.count == 10)
-    for (width, height) in [(393, 264), (844, 208), (320, 264)] {
+    for (width, height) in [(393, 280), (844, 208), (320, 280)] {
         keyboard.overrideUserInterfaceStyle = width == 844 ? .dark : .light
         keyboard.frame.size = CGSize(width: width, height: height)
         keyboard.layoutIfNeeded()
@@ -94,4 +100,31 @@ func checkEmojiPanel() async throws {
     precondition(commits.count == 3)
     fresh.delegate?.collectionView?(fresh, didSelectItemAt: first)
     precondition(commits.count == 4 && usage.ranked == ["👍", "🤝"])
+
+    // Revisit both layouts with and without marked spelling, including rotation.
+    for layout in KeyboardLayout.allCases {
+        for composing in [false, true] {
+            keyboard.reset()
+            var profile = KeyboardProfile()
+            profile.keyboardLayout = layout
+            profile.ranking = false
+            keyboard.apply(profile)
+            if composing { keyboard.session.type("ni") }
+            let spelling = keyboard.session.buffer
+            let (panel, _) = try await open()
+            for size in [CGSize(width: 393, height: 280), CGSize(width: 844, height: 208)] {
+                keyboard.frame.size = size
+                keyboard.layoutIfNeeded()
+                panel.layoutIfNeeded()
+                precondition(panel.composing == composing && keyboard.bar.isHidden != composing)
+                precondition(keyboard.session.buffer == spelling)
+            }
+            tap(keys.first { $0.configuration?.title == "ABC" }!)
+            keyboard.layoutIfNeeded()
+            precondition(panel.superview == nil && !smile.isHidden)
+            precondition(keyboard.session.buffer == spelling)
+            precondition(keys.contains { !$0.isHidden && ($0.configuration?.title == "q" || $0.menu != nil) })
+        }
+    }
+    keyboard.reset()
 }

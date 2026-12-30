@@ -7,6 +7,7 @@ struct CandidateBarProbe {
     static func main() async throws {
         let ready = await CandidateEngine.prepareResources()
         precondition(ready)
+        try await checkDeleteKey()
         _ = try await checkKeyboardLayouts()
         try await checkPunctuationKey()
         try await checkEmojiPanel()

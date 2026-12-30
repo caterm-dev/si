@@ -60,7 +60,8 @@ struct PracticeView: View {
 
             DemoKeyboard(text: $text, marked: $marked, profile: settings.profile)
                 .id(resetID)
-                .frame(height: KeyboardView.height(compact: verticalSize == .compact))
+                .frame(height: KeyboardView.height(compact: verticalSize == .compact,
+                                                  layout: settings.profile.keyboardLayout))
                 .background(alignment: .bottom) {
                     Color(uiColor: KeyboardView.background)
                         .ignoresSafeArea(edges: .bottom)
